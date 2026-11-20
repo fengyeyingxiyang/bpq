@@ -136,7 +136,7 @@ def test_clear_extracted_lets_a_bad_extraction_be_redone(client):
     # clear pending + adopted entries of this manual only
     client.post("/api/admin/entries", headers=H, json={"series": "ACS580", "code": "MINE", "name": "手工录入"})
     res = client.post(f"/api/admin/docs/{doc}/clear-extracted", headers=H).json()
-    assert res == {"candidates": 0, "entries": 7}
+    assert res == {"candidates": 0, "entries": 7, "undo": True}
     left = client.get("/api/admin/entries", headers=H).json()
     assert [e["code"] for e in left] == ["MINE"]
     assert not client.post("/api/diagnose", data={"code": "2310", "series": "ACS580"}).json()["entries"]
@@ -178,7 +178,7 @@ def test_purge_auto_keeps_typed_entries(client):
     doc = make_manual(client, "ABB_ACS580_firmware_manual", ABB_STYLE)
     _extract_and_accept(client, doc)
     client.post("/api/admin/entries", headers=H, json={"series": "ACS580", "code": "MINE", "name": "手工录入"})
-    assert client.post("/api/admin/entries/purge-auto", headers=H).json() == {"entries": 7}
+    assert client.post("/api/admin/entries/purge-auto", headers=H).json() == {"entries": 7, "undo": True}
     assert [e["code"] for e in client.get("/api/admin/entries", headers=H).json()] == ["MINE"]
 
 

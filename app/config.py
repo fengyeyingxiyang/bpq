@@ -84,6 +84,20 @@ class Settings:
         if len(raw_token) >= 2 and raw_token[0] == raw_token[-1] and raw_token[0] in "\"'":
             raw_token = raw_token[1:-1].strip()  # docker env_file keeps quotes literally; drop them
         self.admin_token = raw_token  # empty = admin features disabled
+        # who may log in: ADMIN_TOKEN (name "管理员"), ADMIN_TOKENS="张三:令牌1,李四:令牌2" (named admins, so the
+        # audit log shows who did what) and VIEW_TOKEN / VIEW_TOKENS (read-only: look, but change nothing)
+        self._extra_tokens: list[tuple[str, str, str]] = []  # (name, token, role)
+        for var, role in (("ADMIN_TOKENS", "admin"), ("VIEW_TOKEN", "viewer"), ("VIEW_TOKENS", "viewer")):
+            for part in os.getenv(var, "").split(","):
+                part = part.strip().strip("\"'")
+                if not part:
+                    continue
+                name, sep, tok = part.partition(":")
+                if not sep:
+                    name, tok = ("查看者" if role == "viewer" else "管理员"), part
+                name, tok = name.strip()[:20] or "未命名", tok.strip()
+                if tok:
+                    self._extra_tokens.append((name, tok, role))
         self.site_title = os.getenv("SITE_TITLE", "").strip()[:40]  # default page title; the admin page can override it
         self.max_upload_mb = float(os.getenv("MAX_UPLOAD_MB", "60"))
         # after a manual (PDF) is uploaded/scanned, look for its fault table automatically; results wait for review
@@ -114,6 +128,12 @@ class Settings:
         self.openai_key = os.getenv("OPENAI_API_KEY", "")
         self.openai_base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         self.ollama_base = os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434").rstrip("/")
+
+    @property
+    def tokens(self) -> list[tuple[str, str, str]]:
+        """Everyone who may log in: (name, token, role)."""
+        base = [("管理员", self.admin_token, "admin")] if self.admin_token else []
+        return base + self._extra_tokens
 
     def admin_hint(self) -> dict:
         """Why admin is off, for the login page (shown only when ADMIN_TOKEN is empty)."""

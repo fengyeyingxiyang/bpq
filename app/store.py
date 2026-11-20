@@ -117,6 +117,9 @@ def _snippet(text: str, patterns: list[re.Pattern], size: int = 700) -> str:
     return text[:size] + ("…" if len(text) > size else "")
 
 
+PRIVATE_DIRS = ("undo", "_backups")
+
+
 class StoreError(ValueError):
     """Bad input from the admin (message is safe to show)."""
 
@@ -296,6 +299,9 @@ class LocalStore:
             self._save_entries()
 
     def delete_auto_entries(self, doc_id: str = "", doc_title: str = "") -> int:
+        return len(self.pop_auto_entries(doc_id, doc_title))
+
+    def pop_auto_entries(self, doc_id: str = "", doc_title: str = "") -> list[dict]:
         """Remove entries that were extracted from a manual (all of them, or one manual's). Typed-in entries are kept.
 
         Entries adopted before doc_id was recorded are matched by their source text ("<manual title> 第N页（自动提取…").
@@ -309,11 +315,28 @@ class LocalStore:
                 return e.get("doc_id") == doc_id or (not e.get("doc_id") and bool(doc_title) and str(e.get("source", "")).startswith(doc_title + " 第"))
 
             keep = [e for e in self._entries if not mine(e)]
-            n = len(self._entries) - len(keep)
-            if n:
+            gone = [e for e in self._entries if mine(e)]
+            if gone:
                 self._entries = keep
                 self._save_entries()
-            return n
+            return gone
+
+    def restore_entries(self, items: list[dict]) -> int:
+        """Put back entries that were removed (those whose id is already present are skipped)."""
+        with self._lock:
+            have = {e["id"] for e in self._entries}
+            add = [e for e in items if e.get("id") and e["id"] not in have]
+            if add:
+                self._entries += add
+                self._save_entries()
+            return len(add)
+
+    def get_entry(self, entry_id: str) -> dict:
+        with self._lock:
+            for e in self._entries:
+                if e["id"] == entry_id:
+                    return dict(e)
+        raise KeyError(entry_id)
 
     def _save_entries(self) -> None:
         _atomic_write(self.root / "entries.json", json.dumps(self._entries, ensure_ascii=False, indent=1))
@@ -701,6 +724,53 @@ class LocalStore:
             with self._lock:
                 for p in self.root.rglob("*"):
                     if p.is_file() and not p.name.endswith(".tmp"):
-                        if p.name == "llm.json" and p.parent == self.root:
+                        rel = p.relative_to(self.root)
+                        if len(rel.parts) == 1 and p.name == "llm.json":
                             continue  # holds API keys; a backup zip gets copied around
+                        if rel.parts[0] in PRIVATE_DIRS or (len(rel.parts) == 1 and p.name.startswith("audit")):
+                            continue  # undo snapshots, automatic safety copies, audit log: not part of a backup
                         z.write(p, p.relative_to(self.root))
+
+    def restore_zip(self, data: bytes, keep_copies: int = 3) -> dict:
+        """Replace the local knowledge with the contents of a backup zip (made by export_zip).
+
+        The current state is first saved as a zip in _backups/, so a wrong restore can itself be undone.
+        """
+        try:
+            z = zipfile.ZipFile(io.BytesIO(data))
+            names = z.namelist()
+        except zipfile.BadZipFile:
+            raise StoreError("这不是有效的备份文件（zip）")
+        good = [n for n in names if not n.endswith("/")]
+        for n in good:
+            parts = Path(n).parts
+            if n.startswith(("/", "\\")) or ".." in parts or ":" in parts[0]:
+                raise StoreError("备份文件里有不安全的路径，已拒绝")
+        if not any(n == "entries.json" or (n.startswith("docs/") and n.endswith("/meta.json")) or n == "candidates.json" for n in good):
+            raise StoreError("这个 zip 里没有找到词条或资料，不像是本系统导出的备份")
+        if sum(i.file_size for i in z.infolist()) > 4 * 1024**3:
+            raise StoreError("备份文件解压后过大")
+        with self._lock:
+            safety = self.root / "_backups"
+            safety.mkdir(exist_ok=True)
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            self.export_zip(safety / f"before-restore-{stamp}.zip")
+            for old in sorted(safety.glob("before-restore-*.zip"))[:-keep_copies]:
+                old.unlink(missing_ok=True)
+            keep = {"llm.json", "audit.jsonl", "audit.old.jsonl"}
+            for p in list(self.root.iterdir()):
+                if p.name in keep or p.name in PRIVATE_DIRS:
+                    continue
+                shutil.rmtree(p) if p.is_dir() else p.unlink(missing_ok=True)
+            (self.root / "docs").mkdir(exist_ok=True)
+            for n in good:
+                parts = Path(n).parts
+                if parts[0] in PRIVATE_DIRS or n in keep:
+                    continue
+                dest = self.root / n
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(n) as src, open(dest, "wb") as out:
+                    shutil.copyfileobj(src, out)
+            self._term_cache.clear()
+            self._load()
+        return {"entries": len(self._entries), "docs": len(self._docs), "safety_copy": f"before-restore-{stamp}.zip"}

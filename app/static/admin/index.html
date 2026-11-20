@@ -53,7 +53,8 @@
   .files .f { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; padding: 4px 0; }
   .files img { height: 44px; border-radius: 6px; border: 1px solid var(--line); vertical-align: middle; margin-right: 8px; }
   a { color: var(--brand); }
-  .hide { display: none; }
+  .hide { display: none !important; }
+  #undoBar:not(.hide) { display: flex; }
 </style>
 </head>
 <body>
@@ -87,6 +88,8 @@
       <button data-tab="tools">备份/工具</button>
     </div>
     <div id="stats" class="sub" style="margin-top:8px"></div>
+    <div id="roBar" class="msg err hide" style="margin-top:8px"></div>
+    <div id="undoBar" class="msg ok hide" style="margin-top:8px;gap:10px;align-items:center;flex-wrap:wrap"><span id="undoText" style="flex:1;min-width:200px"></span><button id="btnUndo">撤销上一次清除</button></div>
 
     <!-- docs -->
     <section id="tab-docs">
@@ -241,6 +244,18 @@
         <div class="actions"><button class="primary" id="btnExport">下载备份 zip</button></div>
       </div>
       <div class="card">
+        <h2>从备份恢复</h2>
+        <div class="sub">选择之前“下载备份”得到的 zip。恢复会<b>用备份里的内容替换</b>现在的条目、资料和待审核（大模型设置保留）。替换前会自动在服务器 local/_backups 里留一份当前状态的安全副本。</div>
+        <div class="actions"><input type="file" id="restoreFile" accept=".zip"><button id="btnRestore">恢复备份</button></div>
+        <div id="restoreMsg"></div>
+      </div>
+      <div class="card">
+        <h2>操作记录</h2>
+        <div class="sub">谁在什么时间改了什么（新增/修改/删除/清除/撤销/恢复）。多人使用时，可在 .env 里用 <code>ADMIN_TOKENS=张三:令牌1,李四:令牌2</code> 给每人单独的令牌，记录里就会显示名字；<code>VIEW_TOKEN=令牌</code> 是只能看、不能改的账号。</div>
+        <div class="actions"><button id="btnAudit">查看最近记录</button></div>
+        <div id="auditList" class="sub" style="margin-top:8px;max-height:320px;overflow:auto"></div>
+      </div>
+      <div class="card">
         <h2>重新读取手册库</h2>
         <div class="sub">手工修改了 data 文件夹里的 .psv 手册文件后点这里，不用重启。</div>
         <div class="actions"><button id="btnReload">重新读取</button></div>
@@ -291,7 +306,7 @@
       fill($('dKind'), Object.keys(j.kinds).map(function (k) { return [k, j.kinds[k]]; }));
       fill($('eReset'), [['', '（不填）']].concat(Object.keys(j.reset_labels).map(function (k) { return [k, j.reset_labels[k]]; })));
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
-      showStats(j.stats);
+      showStats(j.stats); showUndo(j);
       loadDocs(); loadEntries(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadLlm();
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
@@ -304,7 +319,21 @@
     $('stats').textContent = '资料 ' + s.docs + ' 份 · 已索引 ' + s.pages + ' 页 · 本厂条目 ' + s.entries + ' 条' +
       (meta && meta.llm_vision ? '' : ' · 未配置看图大模型（图片只作附件）');
   }
-  function refreshStats() { api('GET', '/ping').then(function (j) { meta = j; showStats(j.stats); }).catch(function () {}); }
+  function fmtTs(t) { var d = new Date(t * 1000), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+  function showUndo(j) {
+    var u = (j.undo || [])[0], ro = j.role === 'viewer';
+    $('roBar').classList.toggle('hide', !ro);
+    if (ro) $('roBar').textContent = '当前是只读账号（' + j.who + '）：可以查看，不能修改。';
+    $('undoBar').classList.toggle('hide', !u || ro);
+    if (u) $('undoText').textContent = '最近一次清除：' + u.action + '（' + fmtTs(u.ts) + '，' + u.who + '）— 词条 ' + u.entries + '，待审核 ' + u.candidates;
+  }
+  function refreshStats() { api('GET', '/ping').then(function (j) { meta = j; showStats(j.stats); showUndo(j); }).catch(function () {}); }
+  $('btnUndo').onclick = function () {
+    api('POST', '/undo').then(function (j) {
+      msg('docMsg', '已撤销「' + j.action + '」：恢复词条 ' + j.entries + ' 条，待审核 ' + j.candidates + ' 条。');
+      loadDocs(); loadEntries(); loadCands(); refreshStats();
+    }).catch(function (e) { alert(e.message); });
+  };
   $('btnLogin').onclick = function () { token = $('token').value.trim(); if (token) enter(); };
   $('token').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnLogin').click(); });
   $('btnLogout').onclick = function () { token = ''; try { sessionStorage.removeItem('adm'); } catch (e) {} location.reload(); };
@@ -667,6 +696,25 @@
         document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
       });
     }).catch(function (e) { msg('toolMsg', e.message, 'err'); });
+  };
+  $('btnRestore').onclick = function () {
+    var f = $('restoreFile').files[0];
+    if (!f) { msg('restoreMsg', '请先选择备份 zip 文件', 'err'); return; }
+    if (!confirm('用「' + f.name + '」替换现在的全部条目、资料和待审核？\n\n替换前会自动保存一份当前状态的安全副本。')) return;
+    var fd = new FormData(); fd.append('file', f);
+    fetch('/api/admin/restore', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.detail || ('恢复失败 HTTP ' + r.status)); return j; });
+    }).then(function (j) {
+      msg('restoreMsg', '已恢复：条目 ' + j.entries + ' 条，资料 ' + j.docs + ' 份。恢复前的状态保存在服务器 local/_backups/' + j.safety_copy);
+      loadDocs(); loadEntries(); loadCands(); refreshStats();
+    }).catch(function (e) { msg('restoreMsg', e.message, 'err'); });
+  };
+  $('btnAudit').onclick = function () {
+    api('GET', '/audit?limit=200').then(function (rows) {
+      $('auditList').innerHTML = rows.length ? rows.map(function (r) {
+        return '<div>' + esc(fmtTs(r.ts)) + ' · <b>' + esc(r.who) + '</b> · ' + esc(r.detail || r.action) + (r.status >= 400 ? ' <span style="color:#c00">（失败 ' + r.status + '）</span>' : '') + '</div>';
+      }).join('') : '还没有记录。';
+    }).catch(function (e) { $('auditList').textContent = e.message; });
   };
   $('btnReload').onclick = function () {
     api('POST', '/reload').then(function (j) { msg('toolMsg', '已读取：' + j.series + ' 个系列，' + j.entries + ' 条。'); }).catch(function (e) { msg('toolMsg', e.message, 'err'); });

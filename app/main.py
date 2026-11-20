@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .config import BUNDLE_DIR, FROZEN, Settings, bundled_data_dir, data_file
 from . import importer, llmcfg, ocr
+from .audit import Audit, Snapshots
 from .expert import Expert
 from .extract import (
     quality_warnings,
@@ -44,7 +45,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("app")
 
 settings = Settings()
-log.info("admin features: %s", "enabled" if settings.admin_token else f"DISABLED (ADMIN_TOKEN empty) {settings.admin_hint()}")
+log.info("admin features: %s", "enabled" if settings.tokens else f"DISABLED (ADMIN_TOKEN empty) {settings.admin_hint()}")
 kb = KnowledgeBase(settings.data_dir, fallback_dir=bundled_data_dir() if FROZEN else None)
 llmcfg.apply(settings, llmcfg.load(settings))  # options saved from the admin page win over .env
 llm = LLM(settings)
@@ -52,6 +53,8 @@ expert = Expert(settings.data_dir)
 plans = Plans(settings.data_dir)
 store = LocalStore(settings.local_dir)
 candidates = Candidates(settings.local_dir)
+audit = Audit(settings.local_dir)
+snaps = Snapshots(settings.local_dir)
 kb.set_local(store.entry_objects())
 
 @asynccontextmanager
@@ -540,8 +543,8 @@ def health() -> dict:
         "model": llm.model if llm.enabled else "",
         "series": len(kb.series),
         "entries": len(kb.entries),
-        "admin": bool(settings.admin_token),
-        "admin_hint": None if settings.admin_token else settings.admin_hint(),
+        "admin": bool(settings.tokens),
+        "admin_hint": None if settings.tokens else settings.admin_hint(),
         "profile": "small" if settings.small_model else "full",
         "families": len(expert.families),
         "plans": len(plans.plans),
@@ -765,9 +768,17 @@ async def diagnose(
 
 
 # --------------------------------------------------------------------- admin
+# viewers (read-only tokens) may not read these even with GET: they hold secrets or personal logs
+_ADMIN_ONLY_GET = ("/api/admin/export", "/api/admin/llm", "/api/admin/audit", "/api/admin/undo")
+
+
 def require_admin(request: Request) -> None:
-    """Admin API is off unless ADMIN_TOKEN is set; the token is sent as a Bearer / X-Admin-Token header."""
-    if not settings.admin_token:
+    """Admin API is off unless a token is configured; the token is sent as a Bearer / X-Admin-Token header.
+
+    Admin tokens may do everything; view tokens (VIEW_TOKEN) only read. request.state.who / .role tell the handlers
+    and the audit log who is calling.
+    """
+    if not settings.tokens:
         raise HTTPException(503, "管理功能未启用：程序没有读到 ADMIN_TOKEN。请看下方的检查提示")
     ip, now = _client_ip(request), time.monotonic()
     fails = _admin_fail[ip]
@@ -777,9 +788,38 @@ def require_admin(request: Request) -> None:
         raise HTTPException(429, "令牌错误次数过多，请 5 分钟后再试")
     auth = request.headers.get("authorization", "")
     given = auth[7:] if auth.lower().startswith("bearer ") else request.headers.get("x-admin-token", "")
-    if not hmac.compare_digest(given.encode(), settings.admin_token.encode()):
+    hit = None
+    for name, token, role in settings.tokens:  # compare against every token so timing does not tell which one matched
+        if hmac.compare_digest(given.encode(), token.encode()) and hit is None:
+            hit = (name, role)
+    if hit is None:
         fails.append(now)
         raise HTTPException(401, "管理令牌不正确")
+    request.state.who, request.state.role = hit
+    if hit[1] == "viewer":
+        if request.method not in ("GET", "HEAD") or request.url.path.rstrip("/") in _ADMIN_ONLY_GET:
+            raise HTTPException(403, "当前是只读令牌，不能修改数据；需要管理员令牌")
+
+
+def _note(request: Request, text: str) -> None:
+    """What the audit log should say about this request (set by the handler)."""
+    request.state.audit_detail = text
+
+
+@app.middleware("http")
+async def _audit_admin_changes(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/admin/") and request.method not in ("GET", "HEAD", "OPTIONS") and hasattr(request.state, "who"):
+        audit.add(
+            request.state.who,
+            request.state.role,
+            _client_ip(request),
+            f"{request.method} {path[len('/api/admin'):]}",
+            getattr(request.state, "audit_detail", ""),
+            response.status_code,
+        )
+    return response
 
 
 _tasks: set = set()
@@ -805,9 +845,12 @@ def _refresh_entries() -> None:
 
 
 @admin.get("/ping")
-def admin_ping() -> dict:
+def admin_ping(request: Request) -> dict:
     return {
         "ok": True,
+        "who": request.state.who,
+        "role": request.state.role,
+        "undo": snaps.list()[:1],
         "stats": store.stats(),
         "llm_vision": llm.can_see,
         "ocr": ocr.status(),
@@ -875,7 +918,7 @@ def admin_entries() -> list[dict]:
 
 
 @admin.post("/entries")
-def admin_add_entry(body: EntryIn) -> dict:
+def admin_add_entry(body: EntryIn, request: Request) -> dict:
     data = body.model_dump(exclude_none=True)
     data["series"] = kb.canonical_series(data["series"]) if data["series"].strip() else ""
     try:
@@ -883,11 +926,12 @@ def admin_add_entry(body: EntryIn) -> dict:
     except StoreError as exc:
         raise _bad(exc)
     _refresh_entries()
+    _note(request, f"新增 {entry['series']} {entry['code']}")
     return entry
 
 
 @admin.put("/entries/{entry_id}")
-def admin_update_entry(entry_id: str, body: EntryIn) -> dict:
+def admin_update_entry(entry_id: str, body: EntryIn, request: Request) -> dict:
     data = body.model_dump(exclude_none=True)
     data["series"] = kb.canonical_series(data["series"]) if data["series"].strip() else ""
     try:
@@ -897,45 +941,93 @@ def admin_update_entry(entry_id: str, body: EntryIn) -> dict:
     except KeyError:
         raise HTTPException(404, "条目不存在")
     _refresh_entries()
+    _note(request, f"修改 {entry['series']} {entry['code']}")
     return entry
 
 
 @admin.delete("/entries/{entry_id}")
-def admin_delete_entry(entry_id: str) -> dict:
+def admin_delete_entry(entry_id: str, request: Request) -> dict:
     try:
+        old = store.get_entry(entry_id)
         store.delete_entry(entry_id)
     except KeyError:
         raise HTTPException(404, "条目不存在")
+    snaps.save("删除词条", request.state.who, [old], [])
     _refresh_entries()
+    _note(request, f"删除 {old['series']} {old['code']} {old.get('name', '')[:40]}")
     return {"ok": True}
 
 
-def _clear_extracted(doc_id: str, doc_title: str) -> dict:
+def _clear_extracted(doc_id: str, doc_title: str, request: Request) -> dict:
     """Throw away everything the program extracted from one manual: pending candidates and adopted entries."""
-    cands = len(candidates.pop(doc_id=doc_id))
-    ents = store.delete_auto_entries(doc_id, doc_title)
+    cands = candidates.pop(doc_id=doc_id)
+    ents = store.pop_auto_entries(doc_id, doc_title)
     if ents:
         _refresh_entries()
-    return {"candidates": cands, "entries": ents}
+    snaps.save(f"清除《{doc_title}》提取结果", request.state.who, ents, cands)
+    _note(request, f"清除《{doc_title}》：词条 {len(ents)}，待审核 {len(cands)}")
+    return {"candidates": len(cands), "entries": len(ents), "undo": bool(ents or cands)}
 
 
 @admin.post("/docs/{doc_id}/clear-extracted")
-def admin_clear_extracted(doc_id: str) -> dict:
+def admin_clear_extracted(doc_id: str, request: Request) -> dict:
     """Start over for one manual: remove its pending candidates and the entries adopted from it."""
     try:
         title = store.get_doc(doc_id)["title"]
     except KeyError:
         raise HTTPException(404, "资料不存在")
-    return _clear_extracted(doc_id, title)
+    return _clear_extracted(doc_id, title, request)
 
 
 @admin.post("/entries/purge-auto")
-def admin_purge_auto_entries() -> dict:
+def admin_purge_auto_entries(request: Request) -> dict:
     """Remove every entry extracted from a manual (typed-in entries stay)."""
-    n = store.delete_auto_entries()
-    if n:
+    gone = store.pop_auto_entries()
+    if gone:
         _refresh_entries()
-    return {"entries": n}
+    snaps.save("清除全部自动提取词条", request.state.who, gone, [])
+    _note(request, f"清除全部自动提取词条 {len(gone)} 条")
+    return {"entries": len(gone), "undo": bool(gone)}
+
+
+@admin.get("/undo")
+def admin_undo_list() -> list[dict]:
+    return snaps.list()
+
+
+@admin.post("/undo")
+def admin_undo(request: Request) -> dict:
+    """Put back what the last bulk delete removed."""
+    snap = snaps.take()
+    if not snap:
+        raise HTTPException(404, "没有可以撤销的清除记录")
+    n_e = store.restore_entries(snap["entries"])
+    n_c = candidates.restore(snap["candidates"])
+    if n_e:
+        _refresh_entries()
+    _note(request, f"撤销「{snap['action']}」：恢复词条 {n_e}，待审核 {n_c}")
+    return {"action": snap["action"], "entries": n_e, "candidates": n_c, "more": len(snaps.list())}
+
+
+@admin.get("/audit")
+def admin_audit(limit: int = 200) -> list[dict]:
+    return audit.tail(max(1, min(limit, 1000)))
+
+
+@admin.post("/restore")
+async def admin_restore(request: Request, file: UploadFile = File(...)) -> dict:
+    """Restore a backup zip (from 下载备份). The current state is saved first as a safety copy."""
+    data = await file.read()
+    if len(data) > settings.max_upload_mb * 1024 * 1024 * 5:
+        raise HTTPException(413, "备份文件太大")
+    try:
+        res = await run_in_threadpool(store.restore_zip, data)
+    except StoreError as exc:
+        raise _bad(exc)
+    candidates.reload()
+    _refresh_entries()
+    _note(request, f"恢复备份 {file.filename}：词条 {res['entries']}，资料 {res['docs']}")
+    return res
 
 
 class LlmIn(BaseModel):
@@ -1118,20 +1210,22 @@ async def admin_update_doc(
 
 
 @admin.delete("/docs/{doc_id}")
-def admin_delete_doc(doc_id: str, purge: bool = False) -> dict:
+def admin_delete_doc(doc_id: str, request: Request, purge: bool = False) -> dict:
     """Delete a document. Its pending candidates always go; the entries adopted from it only with purge=true."""
     try:
         title = store.get_doc(doc_id)["title"]
         store.delete_doc(doc_id)
     except KeyError:
         raise HTTPException(404, "资料不存在")
-    cands = len(candidates.pop(doc_id=doc_id))
-    ents = 0
+    cands = candidates.pop(doc_id=doc_id)
+    ents: list[dict] = []
     if purge:
-        ents = store.delete_auto_entries(doc_id, title)
+        ents = store.pop_auto_entries(doc_id, title)
         if ents:
             _refresh_entries()
-    return {"ok": True, "candidates": cands, "entries": ents}
+    snaps.save(f"删除资料《{title}》", request.state.who, ents, cands)
+    _note(request, f"删除资料《{title}》（词条 {len(ents)}，待审核 {len(cands)}；文件不可撤销）")
+    return {"ok": True, "candidates": len(cands), "entries": len(ents), "undo": bool(ents or cands)}
 
 
 @admin.get("/catalog")
@@ -1249,6 +1343,7 @@ def _to_int(v: str) -> int | None:
 @admin.post("/docs/{doc_id}/extract")
 async def admin_extract(
     doc_id: str,
+    request: Request,
     mode: str = Form("auto"),
     brand: str = Form(""),
     series: str = Form(""),
@@ -1267,7 +1362,7 @@ async def admin_extract(
     except KeyError:
         raise HTTPException(404, "资料不存在")
     if clear_old:
-        _clear_extracted(doc_id, title)
+        _clear_extracted(doc_id, title, request)
     if mode not in ("auto", "rule", "llm"):
         mode = "auto"
     if mode == "llm" and not llm.enabled:
@@ -1308,9 +1403,11 @@ async def admin_accept_candidates(body: AcceptIn) -> dict:
 
 
 @admin.post("/candidates/discard")
-def admin_discard_candidates(body: AcceptIn) -> dict:
+def admin_discard_candidates(body: AcceptIn, request: Request) -> dict:
     gone = candidates.pop(ids=body.ids or None, doc_id=body.doc or None)
-    return {"removed": len(gone)}
+    snaps.save("丢弃待审核条目", request.state.who, [], gone)
+    _note(request, f"丢弃待审核 {len(gone)} 条")
+    return {"removed": len(gone), "undo": bool(gone)}
 
 
 @admin.post("/reload")

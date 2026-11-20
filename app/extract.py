@@ -507,6 +507,23 @@ class Candidates:
                 self._save()
             return taken
 
+    def restore(self, items: list[dict]) -> int:
+        """Put back candidates that were removed (ids already present are skipped)."""
+        with self._lock:
+            have = {c["id"] for c in self._items}
+            add = [c for c in items if c.get("id") and c["id"] not in have]
+            if add:
+                self._items += add
+                self._save()
+            return len(add)
+
+    def reload(self) -> None:
+        with self._lock:
+            try:
+                self._items = json.loads(self.path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                self._items = []
+
     def count(self) -> int:
         with self._lock:
             return len(self._items)
