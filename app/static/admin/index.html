@@ -164,6 +164,7 @@
             <div><label for="eSeries">系列（必填）</label><input id="eSeries" list="seriesList" placeholder="如 ATV320"></div>
             <div><label for="eCode">故障代码（必填）</label><input id="eCode" placeholder="如 OCF"></div>
           </div>
+          <label for="eBrand">品牌（可空；查询页下拉框按品牌分组，留空时按型号自动判断）</label><input id="eBrand" placeholder="如 ABB、台达、汇川">
           <label for="eName">故障名称</label><input id="eName">
           <label for="eCause">可能原因</label><textarea id="eCause"></textarea>
           <label for="eRemedy">处理办法</label><textarea id="eRemedy"></textarea>
@@ -175,7 +176,9 @@
           <div id="enMsg"></div>
         </form>
       </div>
-      <div class="card"><h2>本厂条目</h2><div id="enList" class="sub">加载中…</div></div>
+      <div class="card"><h2>本厂条目</h2>
+        <div class="actions"><button class="danger" id="enPurgeAuto">删除全部“手册自动提取”的条目</button></div>
+        <div id="enList" class="sub">加载中…</div></div>
     </section>
 
     <!-- tools -->
@@ -191,6 +194,7 @@
           <button class="primary" id="cAcceptAll">采用全部</button>
           <button id="cAcceptSel">采用勾选的</button>
           <button class="danger" id="cDiscard">丢弃勾选的</button>
+          <button class="danger" id="cDiscardAll">丢弃全部待审核</button>
         </div>
         <div id="cMsg"></div>
         <div id="cList" class="sub">加载中…</div>
@@ -301,6 +305,7 @@
     if (mode === null) return;
     var m = pages.match(/(\d+)\s*[-~到至]\s*(\d+)/), one = pages.match(/^\s*(\d+)\s*$/);
     var fd = new FormData();
+    if (confirm('重新提取前，先清除这份手册上一次提取的结果吗？\n\n确定＝清除旧的（待审核和已采用的）再提取，适合上一次偏差大要重来；\n取消＝保留。注意：已经采用的代码在重新采用时会被跳过，旧条目不会被新结果覆盖。')) fd.append('clear_old', 'true');
     fd.append('mode', mode.trim() || 'auto'); fd.append('brand', brand.trim()); fd.append('series', series.trim());
     if (m) { fd.append('page_from', m[1]); fd.append('page_to', m[2]); } else if (one) { fd.append('page_from', one[1]); fd.append('page_to', one[1]); }
     api('POST', '/docs/' + id + '/extract', fd).then(function () { msg('docMsg', '已开始提取，完成后到“待审核”页查看。'); pollJobs(); })
@@ -312,7 +317,8 @@
       cands = list; $('candN').textContent = list.length ? '(' + list.length + ')' : '';
       $('cList').innerHTML = list.length ? list.map(function (c) {
         return '<div class="item" data-cid="' + esc(c.id) + '"><div class="top"><label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" class="csel" style="width:auto"> <b>' + esc(c.code) + '</b></label>' +
-          '<div class="tag">' + esc((c.brand || '') + ' ' + (c.series || '')) + (c.page ? ' · 第' + esc(c.page) + '页' : '') + '</div></div>' +
+          '<div class="tag">' + esc(c.doc_title || '') + (c.page ? ' · 第' + esc(c.page) + '页' : '') + (c.confidence === 'low' ? ' · 可信度低' : '') + '</div></div>' +
+          '<div class="row2"><div><input data-f="brand" value="' + esc(c.brand || '') + '" placeholder="品牌（如 ABB）"></div><div><input data-f="series" list="seriesList" value="' + esc(c.series || '') + '" placeholder="系列（如 ACS580，必填）"></div></div>' +
           '<input data-f="name" value="' + esc(c.name) + '" placeholder="名称">' +
           '<textarea data-f="cause" rows="2" placeholder="原因">' + esc(c.cause) + '</textarea>' +
           '<textarea data-f="remedy" rows="2" placeholder="处理办法">' + esc(c.remedy) + '</textarea></div>';
@@ -343,6 +349,11 @@
     var ids = selIds(); if (!ids.length) { msg('cMsg', '请先勾选条目。', 'warn'); return; }
     apiJson('POST', '/candidates/discard', { ids: ids }).then(function () { loadCands(); }).catch(function (e) { msg('cMsg', e.message, 'err'); });
   };
+  $('cDiscardAll').onclick = function () {
+    if (!cands.length) { msg('cMsg', '没有待审核的条目。', 'warn'); return; }
+    if (!confirm('丢弃全部 ' + cands.length + ' 条待审核条目？它们还没进入查询页，丢弃后到“资料”页对手册点“提取故障码”可重新提取。')) return;
+    apiJson('POST', '/candidates/discard', { ids: cands.map(function (c) { return c.id; }) }).then(function (j) { msg('cMsg', '已丢弃 ' + j.removed + ' 条。'); loadCands(); }).catch(function (e) { msg('cMsg', e.message, 'err'); });
+  };
   // ---- docs
   var docs = [];
   function loadDocs() {
@@ -352,17 +363,25 @@
         return '<div class="item"><div class="top"><div><b>' + esc(d.title) + '</b><div class="tag">' + esc(d.kind_label) +
           (d.series ? ' · ' + esc(d.series) : '') + (d.codes.length ? ' · 代码 ' + esc(d.codes.join(',')) : '') +
           ' · ' + d.files.length + ' 个文件</div><div class="tag">' + esc(d.text) + '</div></div>' +
-          '<div class="btns">' + (d.kind === 'manual' ? '<button class="small" data-ext="' + esc(d.id) + '">提取故障码</button>' : '') + '<button class="small" data-edit="' + esc(d.id) + '">编辑</button>' +
+          '<div class="btns">' + (d.kind === 'manual' ? '<button class="small" data-ext="' + esc(d.id) + '">提取故障码</button><button class="small danger" data-clr="' + esc(d.id) + '">清除提取结果</button>' : '') + '<button class="small" data-edit="' + esc(d.id) + '">编辑</button>' +
           '<button class="small danger" data-del="' + esc(d.id) + '">删除</button></div></div></div>';
       }).join('') : '还没有资料。';
     }).catch(function (e) { $('docList').textContent = e.message; });
   }
   $('docList').onclick = function (ev) {
-    var id = ev.target.dataset.edit, del = ev.target.dataset.del, ext = ev.target.dataset.ext;
+    var id = ev.target.dataset.edit, del = ev.target.dataset.del, ext = ev.target.dataset.ext, clr = ev.target.dataset.clr;
     if (ext) { extractDoc(ext); return; }
+    if (clr) {
+      if (!confirm('清除这份手册的提取结果？\n\n会删除：待审核里属于它的条目，以及已经“采用”并出现在查询页的条目。\n不会删除：手册文件本身、手工录入的条目。\n清除后可再点“提取故障码”重新提取。')) return;
+      api('POST', '/docs/' + clr + '/clear-extracted').then(function (j) {
+        msg('docMsg', '已清除：待审核 ' + j.candidates + ' 条，已采用 ' + j.entries + ' 条。可以重新提取了。'); loadCands(); loadEntries(); refreshStats();
+      }).catch(function (e) { msg('docMsg', e.message, 'err'); });
+      return;
+    }
     if (del) {
       if (!confirm('确定删除这份资料及其全部文件？')) return;
-      api('DELETE', '/docs/' + del).then(function () { loadDocs(); refreshStats(); }).catch(function (e) { msg('docMsg', e.message, 'err'); });
+      var purge = confirm('这份手册提取并已“采用”的故障条目要一起删除吗？\n\n确定＝一起删除；取消＝只删手册，已采用的条目保留。');
+      api('DELETE', '/docs/' + del + '?purge=' + (purge ? 'true' : 'false')).then(function () { loadDocs(); loadCands(); loadEntries(); refreshStats(); }).catch(function (e) { msg('docMsg', e.message, 'err'); });
     } else if (id) {
       api('GET', '/docs/' + id).then(startEditDoc).catch(function (e) { msg('docMsg', e.message, 'err'); });
     }
@@ -492,13 +511,19 @@
     api('GET', '/entries').then(function (list) {
       entries = list;
       $('enList').innerHTML = list.length ? list.map(function (e) {
-        return '<div class="item"><div class="top"><div><b>' + esc(e.code) + '</b> · ' + esc(e.series) + ' · ' + esc(e.name) +
+        return '<div class="item"><div class="top"><div><b>' + esc(e.code) + '</b> · ' + esc((e.brand ? e.brand + ' ' : '') + e.series) + ' · ' + esc(e.name) +
+          (e.auto ? ' <span class="tag">手册自动提取</span>' : '') +
           '<div class="tag">原因：' + esc(e.cause) + '</div><div class="tag">处理：' + esc(e.remedy) + '</div></div>' +
           '<div class="btns"><button class="small" data-edit="' + esc(e.id) + '">编辑</button>' +
           '<button class="small danger" data-del="' + esc(e.id) + '">删除</button></div></div></div>';
       }).join('') : '还没有本厂条目。';
     }).catch(function (e) { $('enList').textContent = e.message; });
   }
+  $('enPurgeAuto').onclick = function () {
+    if (!confirm('删除所有“手册自动提取”的条目？手工录入的条目不受影响。删除后可重新提取。')) return;
+    api('POST', '/entries/purge-auto').then(function (j) { msg('enMsg', '已删除 ' + j.entries + ' 条自动提取的条目。'); loadEntries(); refreshStats(); })
+      .catch(function (e) { msg('enMsg', e.message, 'err'); });
+  };
   $('enList').onclick = function (ev) {
     var id = ev.target.dataset.edit, del = ev.target.dataset.del;
     if (del) {
@@ -507,7 +532,7 @@
     } else if (id) {
       var e = entries.filter(function (x) { return x.id === id; })[0]; if (!e) return;
       editEntry = e; $('enFormTitle').textContent = '编辑故障条目';
-      $('eSeries').value = e.series; $('eCode').value = e.code; $('eName').value = e.name;
+      $('eSeries').value = e.series; $('eBrand').value = e.brand || ''; $('eCode').value = e.code; $('eName').value = e.name;
       $('eCause').value = e.cause; $('eRemedy').value = e.remedy; $('eReset').value = e.reset || '';
       $('enCancel').classList.remove('hide'); window.scrollTo(0, 0);
     }
@@ -516,7 +541,7 @@
   $('enCancel').onclick = function () { resetEnForm(); msg('enMsg', ''); };
   $('enForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var o = { series: $('eSeries').value, code: $('eCode').value, name: $('eName').value, cause: $('eCause').value, remedy: $('eRemedy').value, reset: $('eReset').value };
+    var o = { series: $('eSeries').value, brand: $('eBrand').value.trim(), code: $('eCode').value, name: $('eName').value, cause: $('eCause').value, remedy: $('eRemedy').value, reset: $('eReset').value };
     apiJson(editEntry ? 'PUT' : 'POST', '/entries' + (editEntry ? '/' + editEntry.id : ''), o).then(function () {
       resetEnForm(); msg('enMsg', '已保存，查询页立即生效。'); loadEntries(); refreshStats();
       api('GET', '/ping').then(function (j) { $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join(''); });

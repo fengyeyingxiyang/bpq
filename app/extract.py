@@ -48,6 +48,20 @@ BRANDS: dict[str, tuple[list[str], list[str]]] = {
 }
 
 
+def guess_brand(text: str) -> str:
+    """Brand for a series/model name such as 'ACS580' or 'VFD-EL' ('' when unsure). Only whole-name matches count."""
+    t = re.sub(r"\s+", " ", (text or "").strip())
+    if not t:
+        return ""
+    low = t.lower()
+    for brand, (keys, rxs) in BRANDS.items():
+        if any(k == low or low.startswith(k + " ") for k in keys):
+            return brand
+        if any(re.fullmatch(rx, t, re.I) for rx in rxs):
+            return brand
+    return ""
+
+
 def detect_brand_series(filename: str, pages: list[dict]) -> tuple[str, str]:
     """Best guess (brand, series) from the file name (weight 5) and the first pages; '' when unsure."""
     head = " ".join(p["text"] for p in pages[:6])[:12000]

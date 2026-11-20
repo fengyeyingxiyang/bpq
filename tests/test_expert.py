@@ -73,3 +73,33 @@ def test_prompt_contains_expert_block(monkeypatch):
     assert "<expert>" in prompt and "过电流" in prompt
     monkeypatch.setattr(main.settings, "small_model", True)
     assert main.SMALL_SYSTEM_PROMPT and "示例" in main.SMALL_SYSTEM_PROMPT
+
+
+def test_new_families_and_ask_field_everywhere(ex):
+    assert {"emc", "encoder"} <= set(ex.families)
+    for f in ex.families.values():
+        assert len(f.get("ask", [])) >= 3 and len(f.get("field", [])) >= 2, f["id"]
+
+
+def test_brand_codes_are_scoped_to_the_entry_brand(ex):
+    # ABB 2310 / Delta ocA / Inovance Err02 / Siemens F30001 / Danfoss 13 all mean "overcurrent" for their own brand
+    for brand, code in [("ABB", "2310"), ("台达", "ocA"), ("汇川", "Err02"), ("西门子", "F30001"), ("丹佛斯", "13"), ("英威腾", "OC2")]:
+        fams = ex.classify([code], [{"code": code, "brand": brand, "name": "", "cause": ""}])
+        assert fams and fams[0]["id"] == "overcurrent", (brand, code)
+    # the same bare code under another brand must not borrow Danfoss's meaning
+    other = ex.classify([], [{"code": "13", "brand": "施耐德", "name": "x", "cause": "y"}])
+    assert not other
+
+
+def test_intermittent_symptom_points_to_emc(ex):
+    assert ex.classify([], [], "没有规律，偶发跳闸，旁边有焊机")[0]["id"] == "emc"
+    assert ex.classify([], [], "编码器反馈不对")[0]["id"] == "encoder"
+
+
+def test_prompt_and_plain_answer_carry_field_tips_and_questions(ex):
+    fams = ex.classify(["OCF"], [])
+    full = ex.for_prompt(fams)
+    assert "现场经验" in full and "追问" in full
+    assert "现场经验" not in ex.for_prompt(fams, compact=True)  # small models get the short form
+    plain = main._plain_answer([], False, [], ex.for_user(fams))
+    assert "现场经验" in plain and "请补充" in plain

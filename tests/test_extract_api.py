@@ -118,3 +118,97 @@ def test_no_fault_table_gives_clear_error(client):
 def test_extract_requires_admin(client):
     assert client.post("/api/admin/docs/x/extract", data={"mode": "rule"}).status_code == 401
     assert client.get("/api/admin/candidates").status_code == 401
+
+
+def _extract_and_accept(client, doc):
+    jid = client.post(f"/api/admin/docs/{doc}/extract", headers=H, data={"mode": "rule"}).json()["job"]
+    assert wait_job(client, jid)["state"] == "done"
+    return client.post("/api/admin/candidates/accept", headers=H, json={"doc": doc}).json()
+
+
+def test_clear_extracted_lets_a_bad_extraction_be_redone(client):
+    doc = make_manual(client, "ABB_ACS580_firmware_manual", ABB_STYLE)
+    assert _extract_and_accept(client, doc)["added"] == 7
+    # without clearing, adopted codes are skipped, so the old entries would stay
+    jid = client.post(f"/api/admin/docs/{doc}/extract", headers=H, data={"mode": "rule"}).json()["job"]
+    wait_job(client, jid)
+    assert client.post("/api/admin/candidates/accept", headers=H, json={"doc": doc}).json()["skipped"] == 7
+    # clear pending + adopted entries of this manual only
+    client.post("/api/admin/entries", headers=H, json={"series": "ACS580", "code": "MINE", "name": "手工录入"})
+    res = client.post(f"/api/admin/docs/{doc}/clear-extracted", headers=H).json()
+    assert res == {"candidates": 0, "entries": 7}
+    left = client.get("/api/admin/entries", headers=H).json()
+    assert [e["code"] for e in left] == ["MINE"]
+    assert not client.post("/api/diagnose", data={"code": "2310", "series": "ACS580"}).json()["entries"]
+    # and a fresh extraction can be adopted again
+    assert _extract_and_accept(client, doc)["added"] == 7
+
+
+def test_extract_with_clear_old_replaces_previous_results(client):
+    doc = make_manual(client, "ABB_ACS580_firmware_manual", ABB_STYLE)
+    assert _extract_and_accept(client, doc)["added"] == 7
+    jid = client.post(f"/api/admin/docs/{doc}/extract", headers=H, data={"mode": "rule", "clear_old": "true"}).json()["job"]
+    wait_job(client, jid)
+    assert client.get("/api/admin/entries", headers=H).json() == []
+    assert client.post("/api/admin/candidates/accept", headers=H, json={"doc": doc}).json()["added"] == 7
+
+
+def test_delete_doc_drops_candidates_and_optionally_adopted_entries(client):
+    doc = make_manual(client, "ABB_ACS580_firmware_manual", ABB_STYLE)
+    jid = client.post(f"/api/admin/docs/{doc}/extract", headers=H, data={"mode": "rule"}).json()["job"]
+    wait_job(client, jid)
+    assert client.get("/api/admin/candidates", headers=H).json()
+    assert client.delete(f"/api/admin/docs/{doc}", headers=H).json()["candidates"] == 7
+    assert client.get("/api/admin/candidates", headers=H).json() == []
+    doc2 = make_manual(client, "ABB_ACS580_firmware_manual", ABB_STYLE)
+    assert _extract_and_accept(client, doc2)["added"] == 7
+    assert client.delete(f"/api/admin/docs/{doc2}", headers=H).json()["entries"] == 0  # kept unless purge
+    assert len(client.get("/api/admin/entries", headers=H).json()) == 7
+    client.post("/api/admin/entries/purge-auto", headers=H)
+    # entries adopted before doc_id was recorded are found by their source text
+    doc3 = make_manual(client, "ABB_ACS580_firmware_manual", ABB_STYLE)
+    _extract_and_accept(client, doc3)
+    for e in main.store._entries:
+        e["doc_id"] = ""
+    assert client.delete(f"/api/admin/docs/{doc3}?purge=true", headers=H).json()["entries"] == 7
+    assert client.get("/api/admin/entries", headers=H).json() == []
+
+
+def test_purge_auto_keeps_typed_entries(client):
+    doc = make_manual(client, "ABB_ACS580_firmware_manual", ABB_STYLE)
+    _extract_and_accept(client, doc)
+    client.post("/api/admin/entries", headers=H, json={"series": "ACS580", "code": "MINE", "name": "手工录入"})
+    assert client.post("/api/admin/entries/purge-auto", headers=H).json() == {"entries": 7}
+    assert [e["code"] for e in client.get("/api/admin/entries", headers=H).json()] == ["MINE"]
+
+
+def test_editing_an_adopted_entry_keeps_brand_and_origin(client):
+    doc = make_manual(client, "ABB_ACS580_firmware_manual", ABB_STYLE)
+    _extract_and_accept(client, doc)
+    e = next(x for x in client.get("/api/admin/entries", headers=H).json() if x["code"] == "2310")
+    r = client.put(f"/api/admin/entries/{e['id']}", headers=H, json={"series": e["series"], "code": e["code"], "name": "改过"})
+    assert r.status_code == 200
+    e2 = next(x for x in client.get("/api/admin/entries", headers=H).json() if x["id"] == e["id"])
+    assert e2["brand"] == "ABB" and e2["auto"] is True and e2["doc_id"] == doc and "第1页" in e2["source"]
+    brands = {s["id"]: s["brand"] for s in client.get("/api/series").json()}
+    assert brands["ACS580"] == "ABB"
+
+
+def test_new_series_gets_a_brand_group_in_the_dropdown(client):
+    # typed in by hand without a brand: the brand is guessed from the model name, not dumped under "其他"
+    client.post("/api/admin/entries", headers=H, json={"series": "VFD-EL", "code": "ocA", "name": "加速中过电流"})
+    client.post("/api/admin/entries", headers=H, json={"series": "我的特殊机型", "code": "E1", "name": "x"})
+    client.post("/api/admin/entries", headers=H, json={"series": "GD200A", "brand": "英威腾", "code": "OC1", "name": "x"})
+    r = client.get("/api/series")
+    assert r.headers["cache-control"] == "no-store"
+    by = {s["id"]: s for s in r.json()}
+    assert by["VFD-EL"]["brand"] == "台达" and by["VFD-EL"]["title"] == "台达 VFD-EL"
+    assert by["GD200A"]["brand"] == "英威腾"
+    assert by["我的特殊机型"]["brand"] == ""  # unknown stays in "其他"; the admin can type a brand
+
+
+def test_guess_brand():
+    from app.extract import guess_brand
+
+    assert guess_brand("ACS580") == "ABB" and guess_brand("ATV320") == "施耐德" and guess_brand("FC-302") == "丹佛斯"
+    assert guess_brand("Siemens") == "西门子" and guess_brand("") == "" and guess_brand("普通变频器") == ""

@@ -21,6 +21,7 @@ class Expert:
     def __init__(self, data_dir: str | Path):
         self.families: dict[str, dict] = {}
         self._code_map: dict[str, str] = {}
+        self._brand_map: dict[tuple[str, str], str] = {}  # (brand, code) -> family: same code means different things per brand
         self._symptoms: list[dict] = []
         path = data_file(data_dir, "expert/families.json")
         try:
@@ -32,6 +33,9 @@ class Expert:
             self.families[fam["id"]] = fam
             for c in fam.get("codes", []):
                 self._code_map.setdefault(norm(c), fam["id"])
+            for brand, codes in fam.get("brand_codes", {}).items():
+                for c in codes:
+                    self._brand_map.setdefault((brand, norm(c)), fam["id"])
         self._symptoms = doc.get("symptoms", [])
         log.info("expert knowledge: %d fault families", len(self.families))
 
@@ -49,9 +53,14 @@ class Expert:
             if fid:
                 add(fid, 10)
         for e in entries:
-            fid = self._code_map.get(norm(e.get("code", "")))
+            code = norm(e.get("code", ""))
+            fid = self._brand_map.get((e.get("brand", ""), code))
             if fid:
-                add(fid, 6)
+                add(fid, 8)  # a brand-specific hit is the most reliable signal
+            else:
+                fid = self._code_map.get(code)
+                if fid:
+                    add(fid, 6)
             hay = f"{e.get('name', '')} {e.get('cause', '')}".lower()
             for fam in self.families.values():
                 if any(k.lower() in hay for k in fam.get("keywords", [])):
@@ -80,6 +89,10 @@ class Expert:
             lines.append("建议排查顺序：" + "；".join(f"({i}){s}" for i, s in enumerate(f["steps"][:5 if compact else None], 1)))
             lines.append("不要这样做：" + "；".join(f["avoid"]))
             lines.append("遇到这种情况停止并联系厂家：" + f["stop"])
+            if not compact and f.get("field"):
+                lines.append("现场经验：" + "；".join(f["field"]))
+            if f.get("ask"):
+                lines.append("需要向用户追问（用户没说明时在回答最后提出）：" + "；".join(f["ask"][: 2 if compact else None]))
             out.append("\n".join(lines))
         return "\n\n".join(out)
 
@@ -95,6 +108,8 @@ class Expert:
                 "steps": f["steps"],
                 "avoid": f["avoid"],
                 "stop": f["stop"],
+                "ask": f.get("ask", []),
+                "field": f.get("field", []),
             }
             for f in fams
         ]

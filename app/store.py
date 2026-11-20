@@ -253,6 +253,7 @@ class LocalStore:
             "brand": s("brand", 40),
             "source": s("source", 200),
             "auto": bool(data.get("auto")),  # extracted from a manual by the program, not typed by a person
+            "doc_id": s("doc_id", 20),  # the manual an auto entry came from (lets the admin clear one manual's results)
         }
         if not out["code"]:
             raise StoreError("请填写故障代码")
@@ -279,7 +280,8 @@ class LocalStore:
         with self._lock:
             for e in self._entries:
                 if e["id"] == entry_id:
-                    e.update(self._clean_entry(data))
+                    # fields the edit form does not send (brand, source, origin) must survive an edit
+                    e.update(self._clean_entry({**e, **data}))
                     e["updated"] = int(time.time())
                     self._save_entries()
                     return dict(e)
@@ -292,6 +294,26 @@ class LocalStore:
             if len(self._entries) == n:
                 raise KeyError(entry_id)
             self._save_entries()
+
+    def delete_auto_entries(self, doc_id: str = "", doc_title: str = "") -> int:
+        """Remove entries that were extracted from a manual (all of them, or one manual's). Typed-in entries are kept.
+
+        Entries adopted before doc_id was recorded are matched by their source text ("<manual title> 第N页（自动提取…").
+        """
+        with self._lock:
+            def mine(e: dict) -> bool:
+                if not e.get("auto"):
+                    return False
+                if not doc_id:
+                    return True
+                return e.get("doc_id") == doc_id or (not e.get("doc_id") and bool(doc_title) and str(e.get("source", "")).startswith(doc_title + " 第"))
+
+            keep = [e for e in self._entries if not mine(e)]
+            n = len(self._entries) - len(keep)
+            if n:
+                self._entries = keep
+                self._save_entries()
+            return n
 
     def _save_entries(self) -> None:
         _atomic_write(self.root / "entries.json", json.dumps(self._entries, ensure_ascii=False, indent=1))

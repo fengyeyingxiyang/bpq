@@ -90,16 +90,25 @@ class KnowledgeBase:
         self.series = {k: dict(v) for k, v in self._base_series.items()}
         self._alias = dict(self._base_alias)
         self.entries, self._index = [], {}
+        from .extract import guess_brand  # late import: extract imports this module
+
         for e in self._local:
             if e.series not in self.series:
                 self.series[e.series] = {
                     "id": e.series,
-                    "title": f"{e.brand} {e.series}".strip(),
+                    "title": e.series,
                     "source": "现场录入 / 手册自动提取",
-                    "brand": e.brand,
+                    "brand": "",
                     "count": 0,
                 }
                 self._alias[norm(e.series)] = e.series
+            info = self.series[e.series]
+            if not info["brand"] and info["source"].startswith("现场录入"):
+                # the first entry with a brand names it; otherwise guess it from the model name (ACS580 -> ABB)
+                brand = e.brand or guess_brand(e.series)
+                if brand:
+                    info["brand"] = brand
+                    info["title"] = f"{brand} {e.series}"
         for e in self._local + self._base_entries:
             self.entries.append(e)
             self._index.setdefault(norm(e.code), []).append(e)
