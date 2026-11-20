@@ -98,6 +98,11 @@ _STOP = {
     "CAUSES", "REASON", "ACTION", "ACTIONS", "SOLUTION", "REACTION", "RESET", "TRIP", "FAULTS", "ALARMS", "TABLE",
     "MOTOR", "DRIVE", "POWER", "CHECK", "VALUE", "LEVEL", "LIMIT", "UNIT", "TIME", "FIRST", "SECOND", "MENU", "PARAM",
 }
+_COMMON_LOWER = {
+    "the", "and", "for", "are", "not", "use", "see", "can", "may", "all", "any", "its", "has", "was", "new", "old", "one",
+    "two", "each", "when", "with", "from", "this", "that", "then", "than", "note", "also", "only", "into", "over", "both",
+    "set", "run", "off", "yes", "ok", "if", "or", "in", "on", "to", "of", "is", "it", "as", "at", "by", "an", "be", "do",
+}
 # line-start code styles; each returns the code text or None
 _STYLES: dict[str, re.Pattern] = {
     # F07801, A501, E003, Err02, F-001, AL12, Fault 12
@@ -121,8 +126,14 @@ def _styled(line: str, style: str) -> str | None:
         return None
     code = m.group(1).strip()
     if style == "alpha":
-        if code.upper() in _STOP or code.islower() or code.isdigit() or len(code) < 2:
+        if code.upper() in _STOP or code.isdigit() or len(code) < 2:
             return None
+        if code.islower():
+            # all-lower-case codes exist (Delta ocd, ocn, ovd) but so do ordinary words: accept a short one only when the
+            # line goes on with a Capitalised title, as in a table row "ocd  Over-current during deceleration"
+            rest = line.strip()[len(code):].lstrip(" :：-–—|\t")
+            if not (2 <= len(code) <= 4 and rest[:1].isupper() and code not in _COMMON_LOWER):
+                return None
         if code.isupper() and len(code) > 5 and not any(c.isdigit() for c in code):
             return None  # long all-caps words are headings, not codes
     return code
@@ -235,6 +246,10 @@ def _split_body(body: str) -> tuple[str, str, str]:
         marks = [(m.start(), m.end(), "cause" if m.group("cause") else "remedy") for m in _LABEL_BARE.finditer(body)]
     if not marks:
         parts = [p for p in re.split(r"\n+", body.strip()) if p.strip()]
+        if parts and (len(parts) == 1 or len(parts[0]) > 70):
+            got = _split_inline(_flat(body))
+            if got:
+                return got[0][:200], got[1], got[2]
         name = parts[0].strip() if parts else ""
         return _flat(name)[:200], _flat(" ".join(parts[1:])), ""
     name = _flat(body[: marks[0][0]])
@@ -244,6 +259,92 @@ def _split_body(body: str) -> tuple[str, str, str]:
         stop = marks[i + 1][0] if i + 1 < len(marks) else len(body)
         (cause if kind == "cause" else remedy).append(_flat(body[end:stop]))
     return name[:200], "；".join(c for c in cause if c), "；".join(r for r in remedy if r)
+
+
+# --- layouts with no "Cause:" / "Remedy:" labels: "2310 Overcurrent Output current has exceeded the limit. Check the motor."
+_ACTION_EN = re.compile(
+    r"^(?:check|increase|decrease|reduce|replace|verify|ensure|make sure|reset|contact|try|lengthen|shorten|adjust|set|use|"
+    r"measure|inspect|clean|switch|repeat|refer|see|change|remove|tighten|wait|let|allow|fault reset|power|if)\b", re.I)
+_ACTION_CN = re.compile(r"^(?:请)?(?:检查|增大|增加|减小|减少|更换|确认|降低|延长|缩短|调整|设置|复位|联系|清洁|清理|测量|排除|重新|断开|拧紧|修改|加大|提高|查看|参考|核对|适当)")
+_SENT_SPLIT_EN = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
+_SENT_SPLIT_CN = re.compile(r"(?<=[。；;！!])\s*")
+
+
+def _cause_remedy(rest: str, cn: bool) -> tuple[str, str]:
+    sents = [x.strip() for x in (_SENT_SPLIT_CN if cn else _SENT_SPLIT_EN).split(rest) if x.strip()]
+    act = _ACTION_CN if cn else _ACTION_EN
+    join = "" if cn else " "
+    for i, sent in enumerate(sents):
+        if act.match(sent):
+            return join.join(sents[:i]).strip(" ;；"), join.join(sents[i:]).strip(" ;；")
+    return join.join(sents), ""
+
+
+def _inline_en(text: str) -> tuple[str, str, str] | None:
+    words = text.split()
+    if len(words) < 5:
+        return None
+    caps = words[0].isupper() and len(words[0]) > 3  # OVERCURRENT, EARTH LEAKAGE
+    name = [words[0]]
+    for w in words[1:7]:
+        if caps:
+            if not (w.isupper() and w.isalpha()):
+                break
+        elif not (w[0].islower() or (w.isupper() and len(w) <= 6) or w[0].isdigit()):
+            break
+        name.append(w)
+    rest = " ".join(words[len(name):])
+    if len(rest) < 12 or not rest[0].isupper():
+        return None
+    cause, remedy = _cause_remedy(rest, cn=False)
+    return " ".join(name), cause, remedy
+
+
+def _inline_cn(text: str) -> tuple[str, str, str] | None:
+    m = re.match(r"^([一-鿿][一-鿿A-Za-z0-9（）()/\-]{1,13})[\s，,：:]+(.{6,})$", text)
+    if not m:
+        return None
+    cause, remedy = _cause_remedy(m.group(2), cn=True)
+    return m.group(1), cause, remedy
+
+
+def _split_inline(flat: str) -> tuple[str, str, str] | None:
+    return (_inline_cn(flat) if re.match(r"^[一-鿿]", flat) else _inline_en(flat))
+
+
+# Siemens-style info lines between the title and "Cause:" (not part of the name)
+_META = re.compile(r"^\s*(?:Reaction|Acknowledge|Message\s+value|Fault\s+value|Drive\s+object|Message\s+class|Fault\s+class|Reaction\s+upon)\b[^:：\n]*[:：]\s*(.*)$", re.I | re.M)
+
+
+def _strip_meta(body: str) -> tuple[str, str]:
+    """-> (body without the info lines, text of the 'Acknowledge' line)."""
+    ack = ""
+    m = re.search(r"^\s*Acknowledge\s*[:：]\s*(.+)$", body, re.I | re.M)
+    if m:
+        ack = m.group(1)
+    return _META.sub("", body), ack
+
+
+def _quality(item: dict) -> list[str]:
+    """Reasons to look at this entry closely when reviewing."""
+    warn: list[str] = []
+    if not item["name"]:
+        warn.append("没有读到名称")
+    elif len(item["name"]) > 80:
+        warn.append("名称很长，可能把原因/处理办法也算进了名称")
+    if not item["cause"] and not item["remedy"]:
+        warn.append("没有读到原因和处理办法")
+    elif not item["remedy"]:
+        warn.append("没有读到处理办法")
+    if item["name"] and item["name"] == item["cause"]:
+        warn.append("名称和原因相同")
+    txt = item["name"] + item["cause"] + item["remedy"]
+    if txt and sum(1 for c in txt if c in "�\ufffd" or "\ue000" <= c <= "\uf8ff") / len(txt) > 0.05:
+        warn.append("文字像乱码，请对照原页")
+    return warn
+
+
+quality_warnings = _quality  # also applied to entries a language model produced
 
 
 def _strip_running_lines(pages: list[dict]) -> dict[int, str]:
@@ -278,6 +379,8 @@ def parse_rules(pages: list[dict], style: str, wanted: list[int]) -> list[dict]:
     for n, (i, code, rest) in enumerate(starts):
         end = starts[n + 1][0] if n + 1 < len(starts) else len(stream)
         body = "\n".join([rest] + [ln for _, ln in stream[i + 1 : end]]).strip()
+        body, ack = _strip_meta(body)
+        body = body.strip()
         if len(body) < 3:
             continue
         name, cause, remedy = _split_body(body)
@@ -288,11 +391,13 @@ def parse_rules(pages: list[dict], style: str, wanted: list[int]) -> list[dict]:
             "name": name[:200],
             "cause": cause[:2000],
             "remedy": remedy[:3000],
-            "reset": _reset_guess(f"{cause} {remedy}"),
+            "reset": _reset_guess(f"{cause} {remedy}") or ("power" if re.search(r"power\s*on", ack, re.I) else ""),
             "page": stream[i][0],
-            "confidence": "high" if (cause and remedy) else ("medium" if (cause or remedy) else "low"),
             "mode": "rule",
         }
+        item["warn"] = _quality(item)
+        item["confidence"] = "low" if any("很长" in w or "没有读到名称" in w or "没有读到原因" in w or "乱码" in w for w in item["warn"]) else (
+            "high" if (cause and remedy) else "medium")
         key = norm(item["code"])
         old = cands.get(key)
         if not old or len(item["cause"] + item["remedy"]) > len(old["cause"] + old["remedy"]):

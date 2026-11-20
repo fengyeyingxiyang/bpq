@@ -88,6 +88,8 @@ class Settings:
         self.max_upload_mb = float(os.getenv("MAX_UPLOAD_MB", "60"))
         # after a manual (PDF) is uploaded/scanned, look for its fault table automatically; results wait for review
         self.auto_extract = _bool("AUTO_EXTRACT", True)
+        self.auto_ocr = _bool("AUTO_OCR", True)  # scanned PDFs are read with OCR on upload when an engine is installed
+        self.ocr_max_pages = max(1, int(os.environ.get("OCR_MAX_PAGES", "800") or 800))  # scanned pages read per document
         self.auto_accept_extract = _bool("AUTO_ACCEPT_EXTRACT", False)  # True: enable extracted entries without review
         self.max_import_mb = float(os.getenv("MAX_IMPORT_MB", "200"))  # official manuals are big
         self.load_llm_env()

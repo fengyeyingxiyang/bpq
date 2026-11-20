@@ -196,6 +196,7 @@
           <button class="danger" id="cDiscard">丢弃勾选的</button>
           <button class="danger" id="cDiscardAll">丢弃全部待审核</button>
         </div>
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="cOnlyWarn" style="width:auto"> 只看需要核对的（可信度低或带 ⚠ 提示）</label>
         <div id="cMsg"></div>
         <div id="cList" class="sub">加载中…</div>
       </div>
@@ -384,16 +385,50 @@
   function loadCands() {
     api('GET', '/candidates').then(function (list) {
       cands = list; $('candN').textContent = list.length ? '(' + list.length + ')' : '';
-      $('cList').innerHTML = list.length ? list.map(function (c) {
+      var shown = $('cOnlyWarn').checked ? list.filter(function (c) { return c.confidence === 'low' || (c.warn && c.warn.length); }) : list;
+      $('cList').innerHTML = shown.length ? shown.map(function (c) {
         return '<div class="item" data-cid="' + esc(c.id) + '"><div class="top"><label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" class="csel" style="width:auto"> <b>' + esc(c.code) + '</b></label>' +
           '<div class="tag">' + esc(c.doc_title || '') + (c.page ? ' · 第' + esc(c.page) + '页' : '') + (c.confidence === 'low' ? ' · 可信度低' : '') + '</div></div>' +
+          ((c.warn && c.warn.length) ? '<div class="tag" style="background:var(--warn-bg);color:var(--warn-text);border-radius:8px;padding:4px 8px;margin:4px 0">⚠ ' + c.warn.map(esc).join('；') + '</div>' : '') +
           '<div class="row2"><div><input data-f="brand" value="' + esc(c.brand || '') + '" placeholder="品牌（如 ABB）"></div><div><input data-f="series" list="seriesList" value="' + esc(c.series || '') + '" placeholder="系列（如 ACS580，必填）"></div></div>' +
           '<input data-f="name" value="' + esc(c.name) + '" placeholder="名称">' +
           '<textarea data-f="cause" rows="2" placeholder="原因">' + esc(c.cause) + '</textarea>' +
-          '<textarea data-f="remedy" rows="2" placeholder="处理办法">' + esc(c.remedy) + '</textarea></div>';
-      }).join('') : '没有待审核的条目。';
+          '<textarea data-f="remedy" rows="2" placeholder="处理办法">' + esc(c.remedy) + '</textarea>' +
+          '<div class="btns"><button type="button" class="small" data-src="1">看原页</button></div><div class="src" hidden></div></div>';
+      }).join('') : (list.length ? '没有需要核对的条目（已隐藏 ' + list.length + ' 条看起来正常的）。' : '没有待审核的条目。');
     }).catch(function (e) { $('cList').textContent = e.message; });
   }
+  $('cOnlyWarn').onchange = loadCands;
+  // original page next to the entry: what the program read from the manual (+ the page as a picture)
+  function fetchBlob(path) {
+    return fetch('/api/admin' + path, { headers: { 'Authorization': 'Bearer ' + token } }).then(function (r) {
+      if (!r.ok) throw new Error('这一页无法显示为图片'); return r.blob();
+    });
+  }
+  $('cList').addEventListener('click', function (ev) {
+    if (!ev.target.dataset.src) return;
+    var it = ev.target.closest('.item'), box = it.querySelector('.src');
+    if (!box.hidden) { box.hidden = true; ev.target.textContent = '看原页'; return; }
+    var c = cands.filter(function (x) { return x.id === it.dataset.cid; })[0];
+    if (!c || !c.page) { box.hidden = false; box.textContent = '这条没有页码。'; return; }
+    box.hidden = false; box.textContent = '读取中…'; ev.target.textContent = '收起原页';
+    api('GET', '/docs/' + c.doc_id + '/page/' + c.page).then(function (p) {
+      var t = esc(p.text || '（这一页没有读到文字）');
+      t = t.split(esc(c.code)).join('<mark>' + esc(c.code) + '</mark>');
+      box.innerHTML = '<div class="tag">第 ' + p.page + ' 页程序读到的文字' + (p.ocr ? '（OCR 识别，可能有错字）' : '') + '：</div>' +
+        '<pre style="white-space:pre-wrap;font-size:13px;max-height:280px;overflow:auto;background:var(--soft,#f3f5f8);padding:8px;border-radius:8px;margin:4px 0">' + t + '</pre>' +
+        (p.image ? '<button type="button" class="small" data-img="1">显示页面图片</button> ' : '') +
+        (p.pdf ? '<a href="' + esc(p.url) + '#page=' + p.page + '" target="_blank" rel="noopener">打开 PDF 第 ' + p.page + ' 页</a>' : '') + '<div class="pic"></div>';
+      var b = box.querySelector('[data-img]');
+      if (b) b.onclick = function () {
+        b.disabled = true; b.textContent = '加载中…';
+        fetchBlob('/docs/' + c.doc_id + '/page/' + c.page + '/image').then(function (blob) {
+          box.querySelector('.pic').innerHTML = '<img style="max-width:100%;border:1px solid var(--line);border-radius:8px;margin-top:6px" alt="原页图片" src="' + URL.createObjectURL(blob) + '">';
+          b.remove();
+        }).catch(function (e) { b.textContent = e.message; });
+      };
+    }).catch(function (e) { box.textContent = e.message; });
+  });
   $('cList').addEventListener('change', function (ev) {
     var f = ev.target.dataset.f, it = ev.target.closest('.item');
     if (!f || !it) return;
@@ -432,13 +467,18 @@
         return '<div class="item"><div class="top"><div><b>' + esc(d.title) + '</b><div class="tag">' + esc(d.kind_label) +
           (d.series ? ' · ' + esc(d.series) : '') + (d.codes.length ? ' · 代码 ' + esc(d.codes.join(',')) : '') +
           ' · ' + d.files.length + ' 个文件</div><div class="tag">' + esc(d.text) + '</div></div>' +
-          '<div class="btns">' + (d.kind === 'manual' ? '<button class="small" data-ext="' + esc(d.id) + '">提取故障码</button><button class="small danger" data-clr="' + esc(d.id) + '">清除提取结果</button>' : '') + '<button class="small" data-edit="' + esc(d.id) + '">编辑</button>' +
+          '<div class="btns">' + (d.files.some(function (f) { return f.type === 'pdf' && f.scanned; }) && meta && meta.ocr && meta.ocr.pdf ? '<button class="small" data-ocr="' + esc(d.id) + '">识别扫描页（OCR）</button>' : '') + (d.kind === 'manual' ? '<button class="small" data-ext="' + esc(d.id) + '">提取故障码</button><button class="small danger" data-clr="' + esc(d.id) + '">清除提取结果</button>' : '') + '<button class="small" data-edit="' + esc(d.id) + '">编辑</button>' +
           '<button class="small danger" data-del="' + esc(d.id) + '">删除</button></div></div></div>';
       }).join('') : '还没有资料。';
     }).catch(function (e) { $('docList').textContent = e.message; });
   }
   $('docList').onclick = function (ev) {
-    var id = ev.target.dataset.edit, del = ev.target.dataset.del, ext = ev.target.dataset.ext, clr = ev.target.dataset.clr;
+    var id = ev.target.dataset.edit, del = ev.target.dataset.del, ext = ev.target.dataset.ext, clr = ev.target.dataset.clr, ocrId = ev.target.dataset.ocr;
+    if (ocrId) {
+      api('POST', '/docs/' + ocrId + '/ocr').then(function () { msg('docMsg', '已开始 OCR 识别，约每页 1–3 秒，完成后会自动查找故障码表。进度见下方任务列表。'); pollJobs(); })
+        .catch(function (e) { msg('docMsg', e.message, 'err'); });
+      return;
+    }
     if (ext) { extractDoc(ext); return; }
     if (clr) {
       if (!confirm('清除这份手册的提取结果？\n\n会删除：待审核里属于它的条目，以及已经“采用”并出现在查询页的条目。\n不会删除：手册文件本身、手工录入的条目。\n清除后可再点“提取故障码”重新提取。')) return;
@@ -460,7 +500,7 @@
     if (!editDoc) { $('docFiles').innerHTML = ''; return; }
     $('docFiles').innerHTML = editDoc.files.filter(function (f) { return removed.indexOf(f.name) < 0; }).map(function (f) {
       var thumb = f.type === 'image' ? '<img src="' + esc(f.url) + '" alt="">' : '';
-      var note = f.type === 'pdf' ? (f.scanned ? '（扫描件，无文字）' : '（' + f.pages + ' 页）') : (f.type === 'image' && f.has_summary ? '（已识别文字）' : '');
+      var note = f.type === 'pdf' ? (f.ocr ? '（OCR 识别 ' + (f.ocr_pages || 0) + ' 页，可能有错字' + (f.scanned ? '，仍有页没读到文字' : '') + '）' : f.scanned ? '（扫描件，无文字' + (meta && meta.ocr && meta.ocr.pdf ? '，可点“识别扫描页”' : '') + '）' : '（' + f.pages + ' 页）') : (f.type === 'image' && f.has_summary ? '（已识别文字）' : '');
       return '<div class="f"><span>' + thumb + '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.orig) + '</a> ' + esc(note) +
         '</span><button type="button" class="small danger" data-rm="' + esc(f.name) + '">移除</button></div>';
     }).join('');

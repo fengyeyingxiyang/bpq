@@ -15,16 +15,17 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from .config import BUNDLE_DIR, FROZEN, Settings, bundled_data_dir, data_file
-from . import importer, llmcfg
+from . import importer, llmcfg, ocr
 from .expert import Expert
 from .extract import (
+    quality_warnings,
     guess_brand,
     LLM_PROMPT,
     LLM_SYSTEM,
@@ -292,6 +293,14 @@ async def _run_extract(jid: str, doc_id: str, mode: str, brand: str, series: str
                 items = await _llm_extract(jid, pages, wanted)
             if not items:
                 raise ExtractError("找到了疑似故障码表的页，但没有切分出条目。可以改用“大模型提取”，或缩小页码范围再试")
+            for it in items:
+                it.setdefault("warn", quality_warnings(it))
+            ocr_pages = {p["page"] for p in pages if p.get("ocr")}
+            for it in items:
+                if it.get("page") in ocr_pages:
+                    it["warn"] = [*it.get("warn", []), "这一页是 OCR 识别的，请对照原页图片核对"]
+                    if it.get("confidence") == "high":
+                        it["confidence"] = "medium"
             meta = {"brand": brand, "series": series_id, "doc_title": doc["title"]}
             new = candidates.replace_for_doc(doc_id, items, meta)
             if series_id and not doc.get("series"):
@@ -314,6 +323,73 @@ def _start_extract(doc_id: str, mode: str = "auto", brand: str = "", series: str
     title = store.get_doc(doc_id)["title"]
     jid = importer.jobs.start(f"提取故障码：{title}")
     task = asyncio.create_task(_run_extract(jid, doc_id, mode, brand, series, page_from, page_to, auto_accept))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+    return jid
+
+
+_ocr_sem = asyncio.Semaphore(1)  # OCR is CPU heavy: one document at a time
+
+
+async def _run_ocr(jid: str, doc_id: str, then_extract: bool) -> None:
+    """Read the text of scanned PDF pages (and of photographed pages when no vision model is set) with OCR."""
+    async with _ocr_sem:
+        try:
+            doc = store.get_doc(doc_id)
+            blank = await run_in_threadpool(store.blank_pages, doc_id)
+            todo: dict[str, list[int]] = {}
+            for name, page in blank:
+                todo.setdefault(name, []).append(page)
+            total = sum(len(v) for v in todo.values())
+            cap = settings.ocr_max_pages
+            done_n = failed = 0
+            for name, pages_ in todo.items():
+                data = (await run_in_threadpool(store.file_path, doc_id, name))[0].read_bytes()
+                got: dict[int, str] = {}
+                for page in pages_:
+                    if done_n >= cap:
+                        break
+                    try:
+                        got[page] = await asyncio.to_thread(ocr.ocr_pdf_page, data, page - 1)
+                    except Exception as exc:  # noqa: BLE001
+                        failed += 1
+                        log.warning("ocr page %s of %s failed: %s", page, name, exc)
+                    done_n += 1
+                    if done_n % 10 == 0 and got:
+                        await run_in_threadpool(store.set_ocr_pages, doc_id, name, got)  # searchable while it runs
+                        got = {}
+                    _set_job(jid, f"OCR 识别中 {done_n}/{min(total, cap)} 页…")
+                if got:
+                    await run_in_threadpool(store.set_ocr_pages, doc_id, name, got)
+            imgs = 0
+            if not llm.can_see:
+                for f in doc["files"]:
+                    if f["type"] == "image" and not f.get("has_summary"):
+                        path, _ = await run_in_threadpool(store.file_path, doc_id, f["name"])
+                        try:
+                            text = await asyncio.to_thread(ocr.ocr_bytes, path.read_bytes())
+                        except Exception as exc:  # noqa: BLE001
+                            log.warning("ocr image failed: %s", exc)
+                            continue
+                        if len(text) >= 10:
+                            await run_in_threadpool(store.set_file_summary, doc_id, f["name"], text)
+                            imgs += 1
+            if todo and failed >= max(1, done_n // 2):
+                raise ExtractError(f"OCR 失败太多（{failed}/{done_n} 页），请检查服务器的 OCR 安装")
+            msg = f"OCR 完成：识别 {done_n - failed} 页" + (f"，图片 {imgs} 张" if imgs else "") + (f"，{failed} 页失败" if failed else "")
+            if total > cap:
+                msg += f"（共 {total} 页，按设置只读前 {cap} 页）"
+            started = then_extract and _maybe_auto_extract(doc_id)
+            importer.jobs.done(jid, True, msg + ("，已开始查找故障码表" if started else "") + "。OCR 文字难免有错，请抽查。")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("ocr job failed: %s", exc)
+            importer.jobs.done(jid, False, str(exc) if isinstance(exc, (ExtractError, KeyError, StoreError)) else "OCR 失败：" + exc.__class__.__name__)
+
+
+def _start_ocr(doc_id: str, then_extract: bool = True) -> str:
+    title = store.get_doc(doc_id)["title"]
+    jid = importer.jobs.start(f"OCR 识别：{title}")
+    task = asyncio.create_task(_run_ocr(jid, doc_id, then_extract))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
     return jid
@@ -734,11 +810,63 @@ def admin_ping() -> dict:
         "ok": True,
         "stats": store.stats(),
         "llm_vision": llm.can_see,
+        "ocr": ocr.status(),
         "kinds": KINDS,
         "reset_labels": {k: v for k, v in RESET_LABELS.items() if k},
         "series": [s["id"] for s in kb.series_list()],
         "max_upload_mb": settings.max_upload_mb,
     }
+
+
+@admin.post("/docs/{doc_id}/ocr")
+def admin_ocr(doc_id: str) -> dict:
+    """Read the text of the scanned pages of this document with OCR (background job)."""
+    try:
+        store.get_doc(doc_id)
+    except KeyError:
+        raise HTTPException(404, "资料不存在")
+    st = ocr.status()
+    if not st["engine"]:
+        raise HTTPException(400, "服务器没有安装 OCR：请安装 tesseract-ocr（含 chi_sim 中文数据）或 pip 安装 rapidocr-onnxruntime，详见 README。")
+    if not st["pdf"]:
+        raise HTTPException(400, "服务器缺少 pypdfium2，无法把 PDF 页转成图片：pip install pypdfium2")
+    if not store.blank_pages(doc_id) and not any(f["type"] == "image" for f in store.get_doc(doc_id)["files"]):
+        raise HTTPException(400, "这份资料里没有需要识别的扫描页")
+    return {"job": _start_ocr(doc_id, then_extract=True)}
+
+
+@admin.get("/docs/{doc_id}/page/{page}")
+def admin_doc_page(doc_id: str, page: int) -> dict:
+    """The text the program read from one page of a manual (to check an extracted entry against its source)."""
+    info = store.page_info(doc_id, page)
+    if not info:
+        raise HTTPException(404, "没有这一页")
+    pdf = info["file"].lower().endswith(".pdf")
+    url = f"/api/docs/{doc_id}/files/{info['file']}" if info["file"] else ""
+    return {**info, "pdf": pdf, "url": url, "image": pdf and ocr.can_render()}
+
+
+@admin.get("/docs/{doc_id}/page/{page}/image")
+async def admin_doc_page_image(doc_id: str, page: int) -> Response:
+    """The page as a picture (PDF only), rendered on demand."""
+    info = store.page_info(doc_id, page)
+    if not info or not info["file"].lower().endswith(".pdf"):
+        raise HTTPException(404, "没有这一页的图片")
+    if not ocr.can_render():
+        raise HTTPException(404, "服务器缺少 pypdfium2，无法显示页面图片")
+    path, _ = store.file_path(doc_id, info["file"])
+
+    def render() -> bytes:
+        buf = io.BytesIO()
+        ocr.render_page(path.read_bytes(), page - 1, 1.6).convert("RGB").save(buf, format="JPEG", quality=82)
+        return buf.getvalue()
+
+    try:
+        data = await asyncio.to_thread(render)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("page render failed: %s", exc)
+        raise HTTPException(404, "这一页无法显示为图片")
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
 
 
 @admin.get("/entries")
@@ -901,6 +1029,7 @@ async def _read_limited(up: UploadFile) -> bytes:
 async def _ingest_files(doc_id: str, files: list[UploadFile], ai_read: bool) -> list[str]:
     """Store uploads; returns warnings. One bad file does not stop the others."""
     warnings: list[str] = []
+    need_ocr = False
     for up in files:
         if not up.filename:
             continue
@@ -912,7 +1041,11 @@ async def _ingest_files(doc_id: str, files: list[UploadFile], ai_read: bool) -> 
             continue
         if info["type"] == "pdf":
             if info.get("scanned"):
-                warnings.append(f"{up.filename}：这是扫描版 PDF，没有可检索的文字，只能下载查看。")
+                if ocr.status()["pdf"] and settings.auto_ocr:
+                    need_ocr = True
+                    warnings.append(f"{up.filename}：这是扫描版 PDF，已开始用 OCR 识别文字（后台进行，约每页 1–3 秒），完成后可检索。")
+                else:
+                    warnings.append(f"{up.filename}：这是扫描版 PDF，没有可检索的文字。服务器装了 OCR 后，可在资料里点“识别扫描页（OCR）”。")
             else:
                 warnings.append(f"{up.filename}：已读取 {info['pages']} 页文字，可按故障代码检索。")
         elif info["type"] == "image" and ai_read:
@@ -928,6 +1061,8 @@ async def _ingest_files(doc_id: str, files: list[UploadFile], ai_read: bool) -> 
             except LLMError as exc:
                 log.warning("drawing read failed: %s", exc)
                 warnings.append(f"{up.filename}：图片文字识别失败（图片已保存）。")
+    if need_ocr:
+        _start_ocr(doc_id, then_extract=settings.auto_extract)
     return warnings
 
 

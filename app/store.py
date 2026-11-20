@@ -358,6 +358,8 @@ class LocalStore:
                     "size": f.get("size", 0),
                     "pages": f.get("pages", 0),
                     "scanned": f.get("scanned", False),
+                    "ocr": f.get("ocr", False),
+                    "ocr_pages": f.get("ocr_pages", 0),
                     "has_summary": bool(f.get("summary")),
                     "url": f"/api/docs/{doc['id']}/files/{f['name']}",
                 }
@@ -392,9 +394,48 @@ class LocalStore:
             return self._doc_view(doc)
 
     def doc_pages(self, doc_id: str) -> list[dict]:
-        """Extracted text pages of a document: [{"page": n, "text": ...}, ...]."""
+        """Extracted text pages of a document: [{"page": n, "text": ..., "ocr": True when read by OCR}, ...]."""
         with self._lock:
-            return [{"page": p["page"], "text": p["text"]} for p in self._pages.get(doc_id, [])]
+            return [
+                {"page": p["page"], "text": p["text"], **({"ocr": True} if p.get("ocr") else {})}
+                for p in self._pages.get(doc_id, [])
+            ]
+
+    def blank_pages(self, doc_id: str) -> list[tuple[str, int]]:
+        """(file name, page) of PDF pages that have (almost) no text, i.e. scanned pages."""
+        with self._lock:
+            return [
+                (p["file"], p["page"])
+                for p in self._pages.get(doc_id, [])
+                if str(p.get("file", "")).lower().endswith(".pdf") and len(p["text"].strip()) < 20
+            ]
+
+    def set_ocr_pages(self, doc_id: str, file_name: str, texts: dict[int, str]) -> None:
+        """Store OCR text for pages of one PDF and refresh the file's flags and the search index."""
+        with self._lock:
+            doc = self._docs.get(doc_id)
+            if not doc:
+                raise KeyError(doc_id)
+            for p in self._pages.get(doc_id, []):
+                if p.get("file") == file_name and p["page"] in texts:
+                    p["text"], p["ocr"] = clean_text(texts[p["page"]].strip()), True
+            mine = [p for p in self._pages.get(doc_id, []) if p.get("file") == file_name]
+            chars = sum(len(p["text"]) for p in mine)
+            for f in doc["files"]:
+                if f["name"] == file_name:
+                    f["scanned"] = bool(mine) and chars < 30 * len(mine)
+                    f["ocr"] = True
+                    f["ocr_pages"] = sum(1 for p in mine if p.get("ocr"))
+            doc["updated"] = int(time.time())
+            self._save_doc(doc_id)
+            self._reindex()
+
+    def page_info(self, doc_id: str, page: int) -> dict | None:
+        with self._lock:
+            for p in self._pages.get(doc_id, []):
+                if p["page"] == page:
+                    return {"page": page, "file": p.get("file", ""), "text": p["text"], "ocr": bool(p.get("ocr"))}
+        return None
 
     def update_doc(self, doc_id: str, title: str, kind: str, series: str, codes, text: str) -> dict:
         title, kind, text = self._check_meta(title, kind, text)

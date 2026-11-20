@@ -74,7 +74,7 @@ def test_abb_numeric_codes():
     style, pg = ex.locate_pages(ABB_STYLE)
     assert style == "number" and pg == [1]
     by = {i["code"]: i for i in ex.parse_rules(ABB_STYLE, style, pg)}
-    assert len(by) == 7 and "Overcurrent" in by["2310"]["name"] and "motor cable" in (by["2310"]["name"] + by["2310"]["cause"])
+    assert len(by) == 7 and "Overcurrent" in by["2310"]["name"] and "motor cable" in by["2310"]["remedy"] and by["2310"]["name"] == "Overcurrent"
 
 
 def test_siemens_labels():
