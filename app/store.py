@@ -660,4 +660,6 @@ class LocalStore:
             with self._lock:
                 for p in self.root.rglob("*"):
                     if p.is_file() and not p.name.endswith(".tmp"):
+                        if p.name == "llm.json" and p.parent == self.root:
+                            continue  # holds API keys; a backup zip gets copied around
                         z.write(p, p.relative_to(self.root))

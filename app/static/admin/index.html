@@ -202,6 +202,31 @@
     </section>
     <section id="tab-tools" class="hide">
       <div class="card">
+        <h2>大模型设置（可选）</h2>
+        <div class="sub">不设置（选“不用大模型”）＝纯模板：故障查询只显示库里的条目和排查清单，改造方案只显示方案模板，现场离线也能用。设置后＝模板＋大模型：模型会按你的设备情况改写，但仍以模板和手册为准。保存后立即生效，不用重启。密钥只保存在服务器的 local 文件夹里，不会出现在备份 zip 中。</div>
+        <div id="llmNow" class="sub"></div>
+        <label for="lProv">模型类型</label>
+        <select id="lProv">
+          <option value="none">不用大模型（纯模板）</option>
+          <option value="anthropic">Claude（Anthropic）</option>
+          <option value="openai">OpenAI 或兼容接口（通义千问、DeepSeek 等）</option>
+          <option value="ollama">本地 Ollama</option>
+        </select>
+        <div id="lKeyBox"><label for="lKey">API 密钥</label><input id="lKey" type="password" autocomplete="new-password" placeholder="留空＝不修改已保存的密钥"><div class="sub" id="lKeyState"></div></div>
+        <div id="lMore">
+          <label for="lModel">模型名称（留空用默认）</label><input id="lModel" placeholder="">
+          <label for="lBase">接口地址（留空用默认；兼容接口、代理或 Ollama 地址填这里）</label><input id="lBase" placeholder="">
+          <div class="row2">
+            <div><label for="lProf">回答风格</label>
+              <select id="lProf"><option value="auto">自动</option><option value="small">精简（小模型）</option><option value="full">完整（大模型）</option></select></div>
+            <div><label for="lVis">能看图的模型</label>
+              <select id="lVis"><option value="1">是（支持拍照识别）</option><option value="0">否</option></select></div>
+          </div>
+        </div>
+        <div class="actions"><button class="primary" id="btnLlm">保存</button><button id="btnLlmTest">测试连接</button><button class="danger hide" id="btnLlmClearKey">清除已保存的密钥</button></div>
+        <div id="llmMsg"></div>
+      </div>
+      <div class="card">
         <h2>页面标题</h2>
         <div class="sub">显示在查询页顶部和浏览器标签上，例如“××矿选煤厂变频器故障查询系统”。保存后刷新查询页即生效。标题留空保存＝恢复默认。</div>
         <label for="siteT">标题（最多 40 字）</label><input id="siteT" maxlength="40" placeholder="××厂变频器故障查询系统">
@@ -266,7 +291,7 @@
       fill($('eReset'), [['', '（不填）']].concat(Object.keys(j.reset_labels).map(function (k) { return [k, j.reset_labels[k]]; })));
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
       showStats(j.stats);
-      loadDocs(); loadEntries(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite();
+      loadDocs(); loadEntries(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadLlm();
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
       $('login').classList.remove('hide'); $('app').classList.add('hide');
@@ -275,7 +300,7 @@
   }
   function fill(sel, pairs) { sel.innerHTML = pairs.map(function (p) { return '<option value="' + esc(p[0]) + '">' + esc(p[1]) + '</option>'; }).join(''); }
   function showStats(s) {
-    $('stats').textContent = '资料 ' + s.docs + ' 份 · 文件 ' + s.files + ' 个 · 本厂条目 ' + s.entries + ' 条' +
+    $('stats').textContent = '资料 ' + s.docs + ' 份 · 已索引 ' + s.pages + ' 页 · 本厂条目 ' + s.entries + ' 条' +
       (meta && meta.llm_vision ? '' : ' · 未配置看图大模型（图片只作附件）');
   }
   function refreshStats() { api('GET', '/ping').then(function (j) { meta = j; showStats(j.stats); }).catch(function () {}); }
@@ -291,6 +316,50 @@
     };
   });
 
+
+  // ---- LLM settings
+  var llmDefaults = { anthropic: '', openai: '', ollama: '' };
+  function showLlm(v) {
+    $('lProv').value = v.provider; $('lModel').value = v.model || ''; $('lBase').value = v.base_url || '';
+    $('lModel').placeholder = v.default_model ? '默认：' + v.default_model : '';
+    $('lProf').value = v.profile || 'auto'; $('lVis').value = v.vision ? '1' : '0'; $('lKey').value = '';
+    $('llmNow').textContent = '当前：' + (v.enabled ? '模板＋大模型（' + v.effective_model + '）' : '纯模板');
+    syncLlmFields(v);
+  }
+  function syncLlmFields(v) {
+    var p = $('lProv').value, needsKey = p === 'anthropic' || p === 'openai';
+    $('lKeyBox').classList.toggle('hide', !needsKey); $('lMore').classList.toggle('hide', p === 'none');
+    var has = v && v.provider === p && v.has_key;
+    $('lKeyState').textContent = needsKey ? (has ? '已保存密钥（' + v.key_hint + '）。不修改就留空。' : '还没有密钥。') : '';
+    $('btnLlmClearKey').classList.toggle('hide', !has);
+    $('lBase').placeholder = p === 'openai' ? '默认 https://api.openai.com/v1；通义千问填 https://dashscope.aliyuncs.com/compatible-mode/v1' : p === 'ollama' ? '如 http://192.168.1.10:11434' : p === 'anthropic' ? '默认 https://api.anthropic.com' : '';
+  }
+  var llmView = null;
+  function loadLlm() { api('GET', '/llm').then(function (v) { llmView = v; showLlm(v); }).catch(function (e) { msg('llmMsg', e.message, 'err'); }); }
+  $('lProv').onchange = function () {
+    // each provider keeps its own model/address: reload what is stored for the chosen one
+    api('GET', '/llm').then(function (v) { llmView = v; $('lModel').value = v.provider === $('lProv').value ? (v.model || '') : ''; $('lBase').value = v.provider === $('lProv').value ? (v.base_url || '') : ''; syncLlmFields(v); });
+  };
+  function saveLlm(clearKey) {
+    var o = { provider: $('lProv').value, model: $('lModel').value, base_url: $('lBase').value, vision: $('lVis').value === '1', profile: $('lProf').value, api_key: $('lKey').value, clear_key: !!clearKey };
+    return apiJson('PUT', '/llm', o).then(function (v) { llmView = v; showLlm(v); return v; });
+  }
+  $('btnLlm').onclick = function () {
+    saveLlm(false).then(function (v) {
+      var warn = v.needs_key && !v.has_key ? '（还没有填密钥，暂时按纯模板运行）' : '';
+      msg('llmMsg', '已保存：' + (v.enabled ? '模板＋大模型' : '纯模板') + warn + '。', warn ? 'warn' : 'ok');
+    }).catch(function (e) { msg('llmMsg', e.message, 'err'); });
+  };
+  $('btnLlmClearKey').onclick = function () {
+    if (!confirm('清除这个模型已保存的密钥？清除后如果没有其他来源的密钥，会回到纯模板。')) return;
+    saveLlm(true).then(function () { msg('llmMsg', '已清除密钥。'); }).catch(function (e) { msg('llmMsg', e.message, 'err'); });
+  };
+  $('btnLlmTest').onclick = function () {
+    msg('llmMsg', '测试中，请稍等…');
+    saveLlm(false).then(function () { return api('POST', '/llm/test'); })
+      .then(function (r) { msg('llmMsg', r.message, r.ok ? 'ok' : 'err'); })
+      .catch(function (e) { msg('llmMsg', e.message, 'err'); });
+  };
 
   // ---- fault-code extraction / review
   function extractDoc(id) {

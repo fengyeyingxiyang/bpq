@@ -90,6 +90,14 @@ class Settings:
         self.auto_extract = _bool("AUTO_EXTRACT", True)
         self.auto_accept_extract = _bool("AUTO_ACCEPT_EXTRACT", False)  # True: enable extracted entries without review
         self.max_import_mb = float(os.getenv("MAX_IMPORT_MB", "200"))  # official manuals are big
+        self.load_llm_env()
+
+        self.max_image_mb = float(os.getenv("MAX_IMAGE_MB", "10"))
+        self.rate_limit_per_min = int(os.getenv("RATE_LIMIT_PER_MIN", "20"))
+        self.trust_proxy = _bool("TRUST_PROXY", False)
+
+    def load_llm_env(self) -> None:
+        """(Re)read the LLM options from the environment; the admin page's saved options are applied on top."""
         self.provider = _provider()  # none | anthropic | openai | ollama
         self.model = os.getenv("LLM_MODEL", "")
         self.vision = _bool("LLM_VISION", True)
@@ -104,10 +112,6 @@ class Settings:
         self.openai_key = os.getenv("OPENAI_API_KEY", "")
         self.openai_base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
         self.ollama_base = os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434").rstrip("/")
-
-        self.max_image_mb = float(os.getenv("MAX_IMAGE_MB", "10"))
-        self.rate_limit_per_min = int(os.getenv("RATE_LIMIT_PER_MIN", "20"))
-        self.trust_proxy = _bool("TRUST_PROXY", False)
 
     def admin_hint(self) -> dict:
         """Why admin is off, for the login page (shown only when ADMIN_TOKEN is empty)."""

@@ -72,6 +72,14 @@
   @keyframes s { to { transform: rotate(360deg); } }
   footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 18px; }
   [hidden] { display: none !important; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .modes button { min-height: 44px; font-weight: 600; }
+  .modes button.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+  .plan h3 { font-size: 16px; margin: 14px 0 4px; }
+  .plan ol, .plan ul { margin: 4px 0 8px; padding-left: 20px; }
+  .plan li { margin: 3px 0; }
+  .plan .confirm { background: var(--code-bg); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+  .plan .confirm b { display: block; margin-bottom: 2px; }
   .site { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
   .site h3 { font-size: 15px; margin: 4px 0 6px; }
   .note { font-size: 14px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
@@ -87,6 +95,11 @@
     <h1 id="siteTitle">变频器故障查询</h1>
     <div class="sub" id="siteSub">输入故障代码，或拍下面板照片，给出说明、原因和处理办法</div>
   </header>
+
+  <div class="modes">
+    <button type="button" id="modeFault" class="on">故障查询</button>
+    <button type="button" id="modePlan">改造方案</button>
+  </div>
 
   <form id="form" class="card" autocomplete="off">
     <div class="row">
@@ -115,6 +128,19 @@
       <button type="button" class="x" id="btnClear">移除</button>
     </div>
     <div class="history" id="history"></div>
+  </form>
+
+  <form id="planForm" class="card" autocomplete="off" hidden>
+    <div class="row">
+      <label for="pSeries">变频器系列（可选，选了会从手册里找相关页）</label>
+      <select id="pSeries"><option value="">不确定 / 不选</option></select>
+    </div>
+    <div class="row">
+      <label for="pNeed">想做什么改造</label>
+      <textarea id="pNeed" maxlength="1500" placeholder="如：把一台 22 kW 排水泵改成恒液位 PID 控制；或：皮带机双驱动功率不平衡怎么调；或：用 PLC 通过 Modbus 控制变频器"></textarea>
+    </div>
+    <div class="btns"><button type="submit" class="primary" id="btnPlan">生成改造方案</button></div>
+    <div class="sub" id="planMode" style="margin-top:8px"></div>
   </form>
 
   <div id="out"></div>
@@ -321,6 +347,83 @@
     show(h);
     $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  // ---- retrofit plans
+  function setMode(plan) {
+    $('modeFault').classList.toggle('on', !plan); $('modePlan').classList.toggle('on', plan);
+    $('form').hidden = plan; $('planForm').hidden = !plan; show('');
+  }
+  $('modeFault').onclick = function () { setMode(false); };
+  $('modePlan').onclick = function () {
+    setMode(true);
+    fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) {
+      $('planMode').textContent = h.llm && h.llm !== 'none'
+        ? '当前：方案模板 + 大模型（会结合你的设备情况改写，仍以模板和手册为准）'
+        : '当前：纯方案模板（未启用大模型）。描述越具体，匹配越准。';
+    }).catch(function () {});
+  };
+  // same grouped series choices as the fault form
+  var seriesFill = setInterval(function () {
+    if ($('series').options.length > 1) {
+      $('pSeries').innerHTML = $('series').innerHTML; clearInterval(seriesFill);
+    }
+  }, 300);
+  setTimeout(function () { clearInterval(seriesFill); }, 8000);
+
+  function planBlock(p, open) {
+    var h = '<details' + (open ? ' open' : '') + '><summary>' + esc(p.title) + '</summary><div class="plan">';
+    h += '<p class="tag">' + esc(p.summary) + '</p>';
+    if (p.confirm && p.confirm.length) {
+      h += '<div class="confirm"><b>先确认这些信息</b><ul>';
+      p.confirm.forEach(function (q) { h += '<li>' + esc(q) + '</li>'; });
+      h += '</ul></div>';
+    }
+    p.sections.forEach(function (sec) {
+      h += '<h3>' + esc(sec.title) + '</h3><ul>';
+      sec.items.forEach(function (t) { h += '<li>' + esc(t) + '</li>'; });
+      h += '</ul>';
+    });
+    if (p.safety && p.safety.length) h += '<div class="safety">' + p.safety.map(esc).join('<br>') + '</div>';
+    return h + '</div></details>';
+  }
+  function renderPlan(d) {
+    var h = '';
+    (d.warnings || []).forEach(function (w) { h += '<div class="notice warn">' + esc(w) + '</div>'; });
+    h += '<div class="card"><div class="chips"><span class="chip">' + (d.mode === 'template+llm' ? '模板 + 大模型' : '方案模板') + '</span>' +
+      (d.series ? '<span class="chip">' + esc(d.series) + '</span>' : '') + '</div>';
+    if (d.answer) h += '<h3 style="font-size:17px;margin:4px 0">针对你的需求</h3><div class="answer">' + md(d.answer) + '</div>';
+    d.plans.forEach(function (p, i) { h += planBlock(p, !d.answer && i === 0); });
+    if (d.notes && d.notes.length) {
+      h += '<div class="site"><h3>资料库里相关的内容（自动检索，请核对）</h3>';
+      d.notes.forEach(function (n) {
+        h += '<div class="note"><b>' + esc(n.title) + '</b> <span class="tag">' + esc(n.kind_label) + (n.page ? ' 第' + esc(n.page) + '页' : '') + '</span>' +
+          '<div class="snip">' + esc(n.snippet) + '</div>';
+        (n.files || []).forEach(function (f) {
+          if (f.type !== 'image') h += '<div><a href="' + esc(f.url) + (n.page ? '#page=' + esc(n.page) : '') + '" target="_blank" rel="noopener">打开 ' + esc(f.orig) + (n.page ? ' 第' + esc(n.page) + '页' : '') + '</a></div>';
+        });
+        h += '</div>';
+      });
+      h += '</div>';
+    }
+    h += '</div><div class="safety">' + esc(d.safety) + '</div>';
+    show(h);
+    $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('planForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var need = $('pNeed').value.trim();
+    if (need.length < 2) { show('<div class="notice err">请先写下想做的改造。</div>'); return; }
+    var fd = new FormData(); fd.append('need', need); fd.append('series', $('pSeries').value);
+    var btn = $('btnPlan'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span>生成中…'; show('');
+    fetch('/api/plan', { method: 'POST', body: fd }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.detail || ('请求失败（' + r.status + '）'));
+        return j;
+      });
+    }).then(renderPlan).catch(function (e) {
+      show('<div class="notice err">' + esc(e.message || '网络错误，请检查连接后重试') + '</div>');
+    }).then(function () { btn.disabled = false; btn.textContent = '生成改造方案'; });
+  });
 
   renderHist();
 })();

@@ -20,6 +20,11 @@ class LLM:
         self.provider = settings.provider
         self.model = settings.default_model()
 
+    def refresh(self) -> None:
+        """Re-read provider/model after the settings were changed from the admin page."""
+        self.provider = self.s.provider
+        self.model = self.s.default_model()
+
     @property
     def enabled(self) -> bool:
         if self.provider == "anthropic":
