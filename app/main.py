@@ -24,7 +24,16 @@ from starlette.concurrency import run_in_threadpool
 from .config import BUNDLE_DIR, FROZEN, Settings, bundled_data_dir, data_file
 from . import importer
 from .expert import Expert
-from .kb import RESET_LABELS, KnowledgeBase
+from .extract import (
+    LLM_PROMPT,
+    LLM_SYSTEM,
+    Candidates,
+    detect_brand_series,
+    locate_pages,
+    parse_rules,
+    verify_llm_entries,
+)
+from .kb import RESET_LABELS, KnowledgeBase, norm
 from .llm import LLM, LLMError, parse_json_object
 from .store import KINDS, LocalStore, StoreError
 
@@ -37,13 +46,16 @@ kb = KnowledgeBase(settings.data_dir, fallback_dir=bundled_data_dir() if FROZEN 
 llm = LLM(settings)
 expert = Expert(settings.data_dir)
 store = LocalStore(settings.local_dir)
+candidates = Candidates(settings.local_dir)
 kb.set_local(store.entry_objects())
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     """Pick up PDFs copied into local/inbox while the server was down (in the background, never blocks start)."""
     if store.inbox_dir.is_dir() and any(p.suffix.lower() == ".pdf" for p in store.inbox_dir.iterdir()):
-        asyncio.get_running_loop().run_in_executor(None, store.scan_inbox, kb.resolve_series, _catalog())
+        task = asyncio.create_task(_scan_and_extract())
+        _tasks.add(task)
+        task.add_done_callback(_tasks.discard)
     yield
 
 
@@ -57,6 +69,7 @@ SAFETY_NOTE = (
 SYSTEM_PROMPT = """你是工厂现场的变频器故障诊断助手，面向电气维修人员，用简体中文回答。
 规则：
 1. 故障含义、原因、处理办法必须以 <reference> 中的手册条目为依据，不得编造手册中没有的内容。
+1b. <reference> 里 origin 为 auto 的条目是程序从手册自动提取的、没有人工核对，引用时要说明“自动提取，建议对照原手册核对”。
 2. 如果 <reference> 为空或与问题不符，明确说“手册库中没有该代码的资料”，只能给出通用排查思路，并标注“非手册内容，仅供参考”。
 3. 同一代码在不同系列中含义可能不同，要说明回答对应哪个系列；用户没有指定系列时，列出各系列的差异。
 4. <site_notes> 是本厂管理员录入的接线说明、图纸文字、历史案例和手册页面摘录。与问题相关时要引用，并注明资料标题（有页码的写页码）；没有相关内容就不要提。接线和端子信息只能照抄资料原文，资料里没有就说没有，不要推测。
@@ -171,6 +184,154 @@ def _site() -> dict:
     return {"title": title or DEFAULT_TITLE, "subtitle": sub}
 
 
+# ------------------------------------------------- manual -> fault codes (any brand)
+_extract_sem = asyncio.Semaphore(1)
+MAX_LLM_PAGES = 120
+
+
+class ExtractError(ValueError):
+    pass
+
+
+def _set_job(jid: str, message: str) -> None:
+    if jid in importer.jobs.items:
+        importer.jobs.items[jid]["message"] = message
+
+
+async def _llm_extract(jid: str, pages: list[dict], wanted: list[int]) -> list[dict]:
+    if not llm.enabled:
+        raise ExtractError("没有配置大模型，请改用“规则提取”，或先在 .env 里配置大模型")
+    sel = [p for p in pages if p["page"] in set(wanted)][:MAX_LLM_PAGES]
+    found: dict[str, dict] = {}
+    failed = 0
+    for n, p in enumerate(sel, 1):
+        _set_job(jid, f"大模型整理第 {p['page']} 页（{n}/{len(sel)}）…")
+        try:
+            raw = await llm.chat(LLM_SYSTEM, LLM_PROMPT.format(page=p["text"][:6000]), None, "image/jpeg", 2500)
+            data = parse_json_object(raw)
+            items = data.get("entries", []) if isinstance(data, dict) else []
+            for it in verify_llm_entries(items if isinstance(items, list) else [], p["page"], p["text"]):
+                key = norm(it["code"])
+                old = found.get(key)
+                if not old or len(it["cause"] + it["remedy"]) > len(old["cause"] + old["remedy"]):
+                    found[key] = it
+        except LLMError as exc:
+            log.warning("llm extract failed on page %s: %s", p["page"], exc)
+            failed += 1
+    if sel and failed == len(sel):
+        raise ExtractError("大模型调用全部失败，请检查大模型设置后重试")
+    return list(found.values())
+
+
+def _accept(cands: list[dict], series_override: str = "", brand_override: str = "") -> tuple[int, int, list[str], list[str]]:
+    """Turn reviewed candidates into knowledge-base entries. Returns (added, skipped, errors, finished ids)."""
+    existing = {(e["series"], norm(e["code"])) for e in store.list_entries()}
+    added = skipped = 0
+    errors: list[str] = []
+    done: list[str] = []
+    for c in cands:
+        raw_series = (c.get("series") or series_override or "").strip()
+        if not raw_series:
+            errors.append(f"{c['code']}：没有填写系列")
+            continue
+        series_id = kb.canonical_series(raw_series)
+        has_manual = any(e.series == series_id and e.origin == "manual" for e in kb.lookup(c["code"], series_id))
+        if has_manual or (series_id, norm(c["code"])) in existing:
+            skipped += 1
+            done.append(c["id"])
+            continue
+        tag = "，低可信，请核对" if c.get("confidence") == "low" else ""
+        try:
+            store.add_entry({
+                "series": series_id,
+                "brand": c.get("brand") or brand_override,
+                "code": c["code"], "name": c.get("name", ""), "cause": c.get("cause", ""),
+                "remedy": c.get("remedy", ""), "reset": c.get("reset", ""),
+                "auto": True,
+                "source": f"{c.get('doc_title') or '手册'} 第{c.get('page', '?')}页（自动提取{tag}）",
+            })
+        except StoreError as exc:
+            errors.append(f"{c['code']}：{exc}")
+            continue
+        existing.add((series_id, norm(c["code"])))
+        added += 1
+        done.append(c["id"])
+    if added:
+        kb.set_local(store.entry_objects())
+    return added, skipped, errors, done
+
+
+async def _run_extract(jid: str, doc_id: str, mode: str, brand: str, series: str, page_from: int | None, page_to: int | None, auto_accept: bool) -> None:
+    async with _extract_sem:
+        try:
+            doc = store.get_doc(doc_id)
+            pages = await run_in_threadpool(store.doc_pages, doc_id)
+            if not pages:
+                raise ExtractError("这份资料没有可检索的文字（扫描版或图片 PDF），无法自动提取")
+            fname = next((f["orig"] for f in doc["files"] if f["type"] == "pdf"), doc["title"])
+            det_brand, det_series = await run_in_threadpool(detect_brand_series, fname, pages)
+            brand = (brand or det_brand).strip()
+            series_id = kb.canonical_series(series) if series.strip() else (doc.get("series") or det_series)
+            _set_job(jid, "查找故障码表所在的页…")
+            style, wanted = await run_in_threadpool(locate_pages, pages, page_from, page_to)
+            if not wanted:
+                raise ExtractError("没有在这份手册里找到故障码表。可以在“提取故障码”里手动填写故障码表所在的页码范围再试")
+            items: list[dict] = []
+            if mode in ("rule", "auto"):
+                _set_job(jid, f"按规则提取（{len(wanted)} 页）…")
+                items = await run_in_threadpool(parse_rules, pages, style, wanted)
+            if mode == "llm" or (mode == "auto" and llm.enabled and len(items) < 3):
+                items = await _llm_extract(jid, pages, wanted)
+            if not items:
+                raise ExtractError("找到了疑似故障码表的页，但没有切分出条目。可以改用“大模型提取”，或缩小页码范围再试")
+            meta = {"brand": brand, "series": series_id, "doc_title": doc["title"]}
+            new = candidates.replace_for_doc(doc_id, items, meta)
+            if series_id and not doc.get("series"):
+                await run_in_threadpool(store.update_doc, doc_id, doc["title"], doc["kind"], series_id, doc.get("codes", []), doc.get("text", ""))
+            low = sum(1 for c in new if c["confidence"] == "low")
+            if auto_accept and series_id:
+                added, skipped, errors, done = await run_in_threadpool(_accept, new)
+                candidates.pop(ids=done)
+                importer.jobs.done(jid, True, f"已自动启用 {added} 条，跳过 {skipped} 条（手册里已有或重复），{len(errors)} 条失败")
+            else:
+                hint = "" if series_id else "；没有识别出系列，采用时请填写系列"
+                importer.jobs.done(jid, True, f"提取到 {len(new)} 条（{low} 条可信度低），请到“待审核”里检查后采用{hint}")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("extract failed: %s", exc)
+            importer.jobs.done(jid, False, str(exc) if isinstance(exc, (ExtractError, LLMError, ValueError)) else "提取失败：" + exc.__class__.__name__)
+
+
+def _start_extract(doc_id: str, mode: str = "auto", brand: str = "", series: str = "", page_from: int | None = None,
+                   page_to: int | None = None, auto_accept: bool = False) -> str:
+    title = store.get_doc(doc_id)["title"]
+    jid = importer.jobs.start(f"提取故障码：{title}")
+    task = asyncio.create_task(_run_extract(jid, doc_id, mode, brand, series, page_from, page_to, auto_accept))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+    return jid
+
+
+def _maybe_auto_extract(doc_id: str) -> str | None:
+    """After a manual is uploaded/scanned: look for its fault table (results wait for review)."""
+    if not settings.auto_extract:
+        return None
+    try:
+        d = store.get_doc(doc_id)
+    except KeyError:
+        return None
+    if d["kind"] != "manual" or not any(f["type"] == "pdf" and not f.get("scanned") for f in d["files"]):
+        return None
+    return _start_extract(doc_id, auto_accept=settings.auto_accept_extract)
+
+
+async def _scan_and_extract() -> list[dict]:
+    results = await run_in_threadpool(store.scan_inbox, kb.resolve_series, _catalog())
+    for r in results:
+        if r.get("ok") and r.get("doc_id"):
+            _maybe_auto_extract(r["doc_id"])
+    return results
+
+
 # ---------------------------------------------------------------- rate limit
 _hits: dict[str, deque[float]] = defaultdict(deque)
 _admin_fail: dict[str, deque[float]] = defaultdict(deque)
@@ -222,7 +383,7 @@ def _plain_answer(entries: list[dict], approx: bool, notes: list[dict], fams: li
     if approx:
         lines.append("没有找到完全相同的代码，下面是最接近的条目，请核对面板显示：\n")
     for e in entries:
-        tag = "（现场录入）" if e.get("origin") == "local" else ""
+        tag = {"local": "（现场录入）", "auto": "（手册自动提取，未人工核对）"}.get(e.get("origin"), "")
         lines.append(f"### {e['code']}（{e['series']}）{e['name']}{tag}")
         lines.append(f"- **可能原因**：{e['cause']}")
         lines.append(f"- **处理办法**：{e['remedy']}")
@@ -581,6 +742,7 @@ async def admin_create_doc(
     codes: str = Form(""),
     text: str = Form(""),
     ai_read: bool = Form(True),
+    auto_extract: bool = Form(True),
     files: list[UploadFile] = File(default=[]),
 ) -> dict:
     series_id = kb.canonical_series(series) if series.strip() else ""
@@ -589,7 +751,10 @@ async def admin_create_doc(
     except StoreError as exc:
         raise _bad(exc)
     warnings = await _ingest_files(doc["id"], files, ai_read)
-    return {"doc": store.get_doc(doc["id"]), "warnings": warnings}
+    job = _maybe_auto_extract(doc["id"]) if auto_extract else None
+    if job:
+        warnings.append("已开始在手册里查找故障码表，结果会出现在“待审核”里。")
+    return {"doc": store.get_doc(doc["id"]), "warnings": warnings, "job": job}
 
 
 @admin.put("/docs/{doc_id}")
@@ -664,7 +829,7 @@ def admin_import_jobs() -> list[dict]:
 @admin.post("/scan-inbox")
 async def admin_scan_inbox() -> dict:
     """Import files copied into <local>/inbox (works with the PDFs you download yourself)."""
-    results = await run_in_threadpool(store.scan_inbox, kb.resolve_series, _catalog())
+    results = await _scan_and_extract()
     return {"results": results, "inbox": str(store.inbox_dir)}
 
 
@@ -717,6 +882,88 @@ def admin_set_site(body: SiteIn) -> dict:
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     tmp.replace(_site_path())
     return _site()
+
+
+class CandIn(BaseModel):
+    code: str = ""
+    name: str = ""
+    cause: str = ""
+    remedy: str = ""
+    reset: str = ""
+    series: str = ""
+    brand: str = ""
+
+
+class AcceptIn(BaseModel):
+    ids: list[str] = []
+    doc: str = ""
+    series: str = ""
+    brand: str = ""
+
+
+def _to_int(v: str) -> int | None:
+    v = (v or "").strip()
+    return int(v) if v.isdigit() else None
+
+
+@admin.post("/docs/{doc_id}/extract")
+async def admin_extract(
+    doc_id: str,
+    mode: str = Form("auto"),
+    brand: str = Form(""),
+    series: str = Form(""),
+    page_from: str = Form(""),
+    page_to: str = Form(""),
+    auto_accept: bool = Form(False),
+) -> dict:
+    """Find the fault table in an uploaded manual and turn it into entries (any brand)."""
+    try:
+        store.get_doc(doc_id)
+    except KeyError:
+        raise HTTPException(404, "资料不存在")
+    if mode not in ("auto", "rule", "llm"):
+        mode = "auto"
+    if mode == "llm" and not llm.enabled:
+        raise HTTPException(400, "没有配置大模型，请改用规则提取")
+    return {"job": _start_extract(doc_id, mode, brand, series, _to_int(page_from), _to_int(page_to), auto_accept)}
+
+
+@admin.get("/candidates")
+def admin_candidates(doc: str = "") -> list[dict]:
+    return candidates.list(doc or None)
+
+
+@admin.put("/candidates/{cid}")
+def admin_update_candidate(cid: str, body: CandIn) -> dict:
+    try:
+        return candidates.update(cid, body.model_dump(exclude_unset=True))
+    except KeyError:
+        raise HTTPException(404, "候选条目不存在")
+
+
+@admin.delete("/candidates/{cid}")
+def admin_delete_candidate(cid: str) -> dict:
+    candidates.pop(ids=[cid])
+    return {"ok": True}
+
+
+@admin.post("/candidates/accept")
+async def admin_accept_candidates(body: AcceptIn) -> dict:
+    """Enable reviewed candidates: the chosen ids, or every candidate of a document."""
+    pool = candidates.list(body.doc or None)
+    if body.ids:
+        pool = [c for c in pool if c["id"] in set(body.ids)]
+    elif not body.doc:
+        raise HTTPException(400, "请选择要采用的条目")
+    added, skipped, errors, done = await run_in_threadpool(_accept, pool, body.series, body.brand)
+    candidates.pop(ids=done)
+    return {"added": added, "skipped": skipped, "errors": errors[:20]}
+
+
+@admin.post("/candidates/discard")
+def admin_discard_candidates(body: AcceptIn) -> dict:
+    gone = candidates.pop(ids=body.ids or None, doc_id=body.doc or None)
+    return {"removed": len(gone)}
 
 
 @admin.post("/reload")

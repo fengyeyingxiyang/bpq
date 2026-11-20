@@ -19,7 +19,13 @@ RESET_LABELS = {
     "": "",
 }
 
-_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9]{1,5}(?:\.[A-Za-z])?")
+# letters+digits (OCF, SCF1, F07801), dotted (E.OC1), dashed (F-001, Err-02) and plain numbers (2310, ABB/Danfoss)
+_TOKEN_RE = re.compile(
+    r"[A-Za-z]\.[A-Za-z0-9]{2,5}"
+    r"|[A-Za-z]{1,4}[\-\s]\d{1,5}(?![A-Za-z0-9])"
+    r"|[A-Za-z][A-Za-z0-9]{1,5}(?:\.[A-Za-z])?"
+    r"|(?<![\d.])\d{2,5}(?![\d.])"
+)
 
 
 def norm(code: str) -> str:
@@ -37,7 +43,8 @@ class Entry:
     reset: str
     source: str
     id: str = ""
-    origin: str = "manual"  # manual = from the manuals in data/, local = entered by the admin
+    origin: str = "manual"  # manual = from data/*.psv, local = typed by the admin, auto = extracted from an uploaded manual
+    brand: str = ""
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -85,7 +92,13 @@ class KnowledgeBase:
         self.entries, self._index = [], {}
         for e in self._local:
             if e.series not in self.series:
-                self.series[e.series] = {"id": e.series, "title": e.series, "source": "现场录入", "count": 0}
+                self.series[e.series] = {
+                    "id": e.series,
+                    "title": f"{e.brand} {e.series}".strip(),
+                    "source": "现场录入 / 手册自动提取",
+                    "brand": e.brand,
+                    "count": 0,
+                }
                 self._alias[norm(e.series)] = e.series
         for e in self._local + self._base_entries:
             self.entries.append(e)
@@ -114,6 +127,7 @@ class KnowledgeBase:
             "id": series_id,
             "title": meta.get("title", series_id),
             "source": meta.get("source", ""),
+            "brand": meta.get("brand", ""),
             "count": 0,
         }
         self._base_series[series_id] = info
@@ -126,7 +140,7 @@ class KnowledgeBase:
             for code in code_field.split("/"):
                 code = code.strip()
                 if code:
-                    self._base_entries.append(Entry(series_id, code, name, cause, remedy, reset, info["source"]))
+                    self._base_entries.append(Entry(series_id, code, name, cause, remedy, reset, info["source"], brand=info["brand"]))
 
     # ---------------------------------------------------------------- series
     def resolve_series(self, text: str) -> str | None:
@@ -172,8 +186,8 @@ class KnowledgeBase:
             keys = list(self._index)
             for token in _TOKEN_RE.findall(text or ""):
                 n = norm(token)
-                if len(n) < 3:
-                    continue
+                if len(n) < 3 or n.isdigit():
+                    continue  # never fuzzy-match numbers: 2311 is not a typo of 2310
                 close = difflib.get_close_matches(n, keys, n=1, cutoff=0.8)
                 if close and close[0] not in seen:
                     seen.add(close[0])

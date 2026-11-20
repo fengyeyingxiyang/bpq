@@ -72,3 +72,15 @@ def test_atv900_series_and_codes():
     assert kb.lookup("BUF", "ATV900")[0].series == "ATV900"
     assert kb.lookup("INFD", "ATV900")[0].cause
     assert all(e.series != "ATV600" for e in kb.lookup("BUF", "ATV600"))  # falls back to other series
+
+
+def test_extract_codes_numeric_dotted_dashed(tmp_path):
+    from app.kb import KnowledgeBase
+    (tmp_path / "x.psv").write_text(
+        "# series: X1\n2310|过电流|a|b|\nE.OC1|加速过流|a|b|\nF-001|故障1|a|b|\nF07801|电机过流|a|b|\n", encoding="utf-8")
+    kb = KnowledgeBase(tmp_path)
+    assert kb.extract_codes("2310")[0] == ["2310"]
+    assert kb.extract_codes("E.OC1")[0] == ["E.OC1"]
+    assert kb.extract_codes("f-001")[0] == ["F-001"]
+    assert kb.extract_codes("F07801 报警")[0] == ["F07801"]
+    assert kb.extract_codes("2311")[0] == [] and kb.extract_codes("2311")[1] == []  # no fuzzy match on numbers

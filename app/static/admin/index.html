@@ -83,6 +83,7 @@
     <div class="tabs">
       <button data-tab="docs" class="on">资料</button>
       <button data-tab="entries">故障条目</button>
+      <button data-tab="review">待审核 <span id="candN"></span></button>
       <button data-tab="tools">备份/工具</button>
     </div>
     <div id="stats" class="sub" style="margin-top:8px"></div>
@@ -141,6 +142,8 @@
           <div class="files" id="docFiles"></div>
           <label style="display:flex;gap:8px;align-items:center;color:var(--text)">
             <input type="checkbox" id="dAi" checked style="width:auto"> 图片用大模型识别图中文字（需要配置能看图的大模型）</label>
+          <label style="display:flex;gap:8px;align-items:center;color:var(--text)">
+            <input type="checkbox" id="dExtract" checked style="width:auto"> 上传 PDF 手册后自动查找故障码表（任何品牌；结果先放到“待审核”）</label>
           <div class="actions">
             <button type="submit" class="primary" id="docSave">保存</button>
             <button type="button" id="docCancel" class="hide">取消编辑</button>
@@ -176,6 +179,23 @@
     </section>
 
     <!-- tools -->
+    <section id="tab-review" class="hide">
+      <div class="card">
+        <h2>从手册自动提取的故障码（待审核）</h2>
+        <div class="sub">程序在上传的手册里找到故障码表后，先放在这里。核对无误再“采用”，才会出现在查询页；采用后仍会标注“手册自动提取，未人工核对”。品牌和系列可以在这里改。没有任何条目时，请到“资料”页对手册点“提取故障码”。</div>
+        <div class="row2">
+          <div><label for="cBrand">统一设置品牌（可空）</label><input id="cBrand" placeholder="如 ABB"></div>
+          <div><label for="cSeries">统一设置系列（可空）</label><input id="cSeries" list="seriesList" placeholder="如 ACS580"></div>
+        </div>
+        <div class="actions">
+          <button class="primary" id="cAcceptAll">采用全部</button>
+          <button id="cAcceptSel">采用勾选的</button>
+          <button class="danger" id="cDiscard">丢弃勾选的</button>
+        </div>
+        <div id="cMsg"></div>
+        <div id="cList" class="sub">加载中…</div>
+      </div>
+    </section>
     <section id="tab-tools" class="hide">
       <div class="card">
         <h2>页面标题</h2>
@@ -242,7 +262,7 @@
       fill($('eReset'), [['', '（不填）']].concat(Object.keys(j.reset_labels).map(function (k) { return [k, j.reset_labels[k]]; })));
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
       showStats(j.stats);
-      loadDocs(); loadEntries(); loadCatalog(); pollJobs(); loadInbox(); loadSite();
+      loadDocs(); loadEntries(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite();
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
       $('login').classList.remove('hide'); $('app').classList.add('hide');
@@ -263,10 +283,66 @@
   document.querySelectorAll('.tabs button').forEach(function (b) {
     b.onclick = function () {
       document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
-      ['docs', 'entries', 'tools'].forEach(function (t) { $('tab-' + t).classList.toggle('hide', t !== b.dataset.tab); });
+      ['docs', 'entries', 'review', 'tools'].forEach(function (t) { $('tab-' + t).classList.toggle('hide', t !== b.dataset.tab); });
     };
   });
 
+
+  // ---- fault-code extraction / review
+  function extractDoc(id) {
+    var d = docs.filter(function (x) { return x.id === id; })[0] || {};
+    var brand = prompt('品牌（如 ABB、西门子、台达；留空由程序按文件名/内容判断）：', '');
+    if (brand === null) return;
+    var series = prompt('系列（如 ACS580；留空自动判断）：', d.series || '');
+    if (series === null) return;
+    var pages = prompt('故障码表所在页范围（如 120-135；留空让程序自己找）：', '');
+    if (pages === null) return;
+    var mode = prompt('提取方式：auto（推荐，先规则，不行再用大模型）/ rule（只用规则）/ llm（只用大模型，需配置大模型）', 'auto');
+    if (mode === null) return;
+    var m = pages.match(/(\d+)\s*[-~到至]\s*(\d+)/), one = pages.match(/^\s*(\d+)\s*$/);
+    var fd = new FormData();
+    fd.append('mode', mode.trim() || 'auto'); fd.append('brand', brand.trim()); fd.append('series', series.trim());
+    if (m) { fd.append('page_from', m[1]); fd.append('page_to', m[2]); } else if (one) { fd.append('page_from', one[1]); fd.append('page_to', one[1]); }
+    api('POST', '/docs/' + id + '/extract', fd).then(function () { msg('docMsg', '已开始提取，完成后到“待审核”页查看。'); pollJobs(); })
+      .catch(function (e) { msg('docMsg', e.message, 'err'); });
+  }
+  var cands = [];
+  function loadCands() {
+    api('GET', '/candidates').then(function (list) {
+      cands = list; $('candN').textContent = list.length ? '(' + list.length + ')' : '';
+      $('cList').innerHTML = list.length ? list.map(function (c) {
+        return '<div class="item" data-cid="' + esc(c.id) + '"><div class="top"><label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" class="csel" style="width:auto"> <b>' + esc(c.code) + '</b></label>' +
+          '<div class="tag">' + esc((c.brand || '') + ' ' + (c.series || '')) + (c.page ? ' · 第' + esc(c.page) + '页' : '') + '</div></div>' +
+          '<input data-f="name" value="' + esc(c.name) + '" placeholder="名称">' +
+          '<textarea data-f="cause" rows="2" placeholder="原因">' + esc(c.cause) + '</textarea>' +
+          '<textarea data-f="remedy" rows="2" placeholder="处理办法">' + esc(c.remedy) + '</textarea></div>';
+      }).join('') : '没有待审核的条目。';
+    }).catch(function (e) { $('cList').textContent = e.message; });
+  }
+  $('cList').addEventListener('change', function (ev) {
+    var f = ev.target.dataset.f, it = ev.target.closest('.item');
+    if (!f || !it) return;
+    var o = {}; o[f] = ev.target.value;
+    apiJson('PUT', '/candidates/' + it.dataset.cid, o).catch(function (e) { msg('cMsg', e.message, 'err'); });
+  });
+  function selIds() { return Array.prototype.map.call(document.querySelectorAll('#cList .item'), function (it) { return it.querySelector('.csel').checked ? it.dataset.cid : null; }).filter(Boolean); }
+  function accept(ids) {
+    var body = { ids: ids, brand: $('cBrand').value.trim(), series: $('cSeries').value.trim() };
+    if (!ids.length) body.doc = ''; 
+    var pool = ids.length ? ids : cands.map(function (c) { return c.id; });
+    body.ids = pool;
+    if (!pool.length) return;
+    apiJson('POST', '/candidates/accept', body).then(function (j) {
+      msg('cMsg', '已采用 ' + j.added + ' 条，跳过 ' + j.skipped + ' 条（手册已有或已存在）。' + (j.errors.length ? '\n' + j.errors.join('\n') : ''), j.errors.length ? 'warn' : 'ok');
+      loadCands(); loadEntries(); refreshStats();
+    }).catch(function (e) { msg('cMsg', e.message, 'err'); });
+  }
+  $('cAcceptAll').onclick = function () { if (confirm('确定采用全部待审核条目？')) accept([]); };
+  $('cAcceptSel').onclick = function () { var ids = selIds(); if (!ids.length) { msg('cMsg', '请先勾选条目。', 'warn'); return; } accept(ids); };
+  $('cDiscard').onclick = function () {
+    var ids = selIds(); if (!ids.length) { msg('cMsg', '请先勾选条目。', 'warn'); return; }
+    apiJson('POST', '/candidates/discard', { ids: ids }).then(function () { loadCands(); }).catch(function (e) { msg('cMsg', e.message, 'err'); });
+  };
   // ---- docs
   var docs = [];
   function loadDocs() {
@@ -276,13 +352,14 @@
         return '<div class="item"><div class="top"><div><b>' + esc(d.title) + '</b><div class="tag">' + esc(d.kind_label) +
           (d.series ? ' · ' + esc(d.series) : '') + (d.codes.length ? ' · 代码 ' + esc(d.codes.join(',')) : '') +
           ' · ' + d.files.length + ' 个文件</div><div class="tag">' + esc(d.text) + '</div></div>' +
-          '<div class="btns"><button class="small" data-edit="' + esc(d.id) + '">编辑</button>' +
+          '<div class="btns">' + (d.kind === 'manual' ? '<button class="small" data-ext="' + esc(d.id) + '">提取故障码</button>' : '') + '<button class="small" data-edit="' + esc(d.id) + '">编辑</button>' +
           '<button class="small danger" data-del="' + esc(d.id) + '">删除</button></div></div></div>';
       }).join('') : '还没有资料。';
     }).catch(function (e) { $('docList').textContent = e.message; });
   }
   $('docList').onclick = function (ev) {
-    var id = ev.target.dataset.edit, del = ev.target.dataset.del;
+    var id = ev.target.dataset.edit, del = ev.target.dataset.del, ext = ev.target.dataset.ext;
+    if (ext) { extractDoc(ext); return; }
     if (del) {
       if (!confirm('确定删除这份资料及其全部文件？')) return;
       api('DELETE', '/docs/' + del).then(function () { loadDocs(); refreshStats(); }).catch(function (e) { msg('docMsg', e.message, 'err'); });
@@ -318,7 +395,7 @@
     var fd = new FormData();
     fd.append('title', $('dTitle').value); fd.append('kind', $('dKind').value);
     fd.append('series', $('dSeries').value); fd.append('codes', $('dCodes').value);
-    fd.append('text', $('dText').value); fd.append('ai_read', $('dAi').checked ? 'true' : 'false');
+    fd.append('text', $('dText').value); fd.append('ai_read', $('dAi').checked ? 'true' : 'false'); fd.append('auto_extract', $('dExtract').checked ? 'true' : 'false');
     if (editDoc) fd.append('remove_files', removed.join(','));
     var files = $('dFiles').files;
     for (var i = 0; i < files.length; i++) fd.append('files', files[i], files[i].name);
@@ -327,7 +404,7 @@
     api(editDoc ? 'PUT' : 'POST', '/docs' + (editDoc ? '/' + editDoc.id : ''), fd).then(function (j) {
       resetDocForm();
       msg('docMsg', '已保存。' + ((j.warnings || []).length ? '\n' + j.warnings.join('\n') : ''), (j.warnings || []).length ? 'warn' : 'ok');
-      loadDocs(); refreshStats();
+      loadDocs(); refreshStats(); if (j.job) pollJobs();
     }).catch(function (e) { msg('docMsg', e.message, 'err'); })
       .then(function () { btn.disabled = false; btn.textContent = '保存'; });
   });
@@ -362,7 +439,7 @@
         return '<div class="msg ' + (j.state === 'error' ? 'err' : j.state === 'done' ? 'ok' : 'warn') + '">' + esc(j.title) + '：' + esc(j.message) + '</div>';
       }).join('');
       if (jobs.some(function (j) { return j.state === 'running'; })) pollTimer = setTimeout(pollJobs, 3000);
-      else { loadDocs(); refreshStats(); loadCatalog(); }
+      else { loadDocs(); refreshStats(); loadCatalog(); loadCands(); }
     }).catch(function () {});
   }
 

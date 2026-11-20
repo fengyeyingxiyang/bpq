@@ -184,11 +184,15 @@
     document.title = c.title;
   }).catch(function () {});
   fetch('/api/series').then(function (r) { return r.json(); }).then(function (list) {
+    var groups = {}, order = [];
     list.forEach(function (s) {
+      var b = s.brand || '其他';
+      if (!groups[b]) { groups[b] = document.createElement('optgroup'); groups[b].label = b; order.push(b); }
       var o = document.createElement('option');
       o.value = s.id; o.textContent = s.title + '（' + s.count + ' 条）';
-      $('series').appendChild(o);
+      groups[b].appendChild(o);
     });
+    order.forEach(function (b) { $('series').appendChild(groups[b]); });
   }).catch(function () {});
 
   // ---- image handling: downscale before upload (slow site networks)
@@ -300,7 +304,7 @@
     if (d.entries && d.entries.length) {
       h += '<details><summary>手册原文条目（' + d.entries.length + '）</summary>';
       d.entries.forEach(function (e) {
-        h += '<div class="entry"><b>' + esc(e.code) + '</b> · ' + esc(e.series) + ' · ' + esc(e.name) + (e.origin === 'local' ? ' <span class="local">现场录入</span>' : '') +
+        h += '<div class="entry"><b>' + esc(e.code) + '</b> · ' + esc(e.series) + ' · ' + esc(e.name) + (e.origin === 'local' ? ' <span class="local">现场录入</span>' : e.origin === 'auto' ? ' <span class="local">自动提取，未核对</span>' : '') +
           '<div>原因：' + esc(e.cause) + '</div><div>处理：' + esc(e.remedy) + '</div>' +
           (e.reset_label ? '<div class="tag">' + esc(e.reset_label) + '</div>' : '') + '</div>';
       });

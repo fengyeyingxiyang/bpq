@@ -228,7 +228,7 @@ class LocalStore:
                         note = "已导入，但文字疑似乱码，检索可能不准"
                     elif info.get("type") == "pdf":
                         note = f"已导入 {info.get('pages', 0)} 页"
-                    results.append({"file": path.name, "title": title, "series": series, "ok": True, "message": note})
+                    results.append({"file": path.name, "title": title, "series": series, "ok": True, "message": note, "doc_id": doc["id"]})
                 except Exception as exc:  # noqa: BLE001 - one bad file must not stop the rest
                     msg = str(exc) if isinstance(exc, StoreError) else exc.__class__.__name__
                     results.append({"file": path.name, "ok": False, "message": f"导入失败：{msg}"})
@@ -250,6 +250,9 @@ class LocalStore:
             "cause": s("cause", 2000),
             "remedy": s("remedy", 3000),
             "reset": s("reset", 10),
+            "brand": s("brand", 40),
+            "source": s("source", 200),
+            "auto": bool(data.get("auto")),  # extracted from a manual by the program, not typed by a person
         }
         if not out["code"]:
             raise StoreError("请填写故障代码")
@@ -301,7 +304,7 @@ class LocalStore:
                 for code in e["code"].split("/"):
                     code = code.strip()
                     if code:
-                        out.append(Entry(e["series"], code, e["name"], e["cause"], e["remedy"], e["reset"], "现场录入", e["id"], "local"))
+                        out.append(Entry(e["series"], code, e["name"], e["cause"], e["remedy"], e["reset"], e.get("source") or "现场录入", e["id"], "auto" if e.get("auto") else "local", e.get("brand", "")))
         return out
 
     # ------------------------------------------------------------------ docs
@@ -365,6 +368,11 @@ class LocalStore:
             self._save_doc(doc_id)
             self._reindex()
             return self._doc_view(doc)
+
+    def doc_pages(self, doc_id: str) -> list[dict]:
+        """Extracted text pages of a document: [{"page": n, "text": ...}, ...]."""
+        with self._lock:
+            return [{"page": p["page"], "text": p["text"]} for p in self._pages.get(doc_id, [])]
 
     def update_doc(self, doc_id: str, title: str, kind: str, series: str, codes, text: str) -> dict:
         title, kind, text = self._check_meta(title, kind, text)

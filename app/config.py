@@ -86,6 +86,9 @@ class Settings:
         self.admin_token = raw_token  # empty = admin features disabled
         self.site_title = os.getenv("SITE_TITLE", "").strip()[:40]  # default page title; the admin page can override it
         self.max_upload_mb = float(os.getenv("MAX_UPLOAD_MB", "60"))
+        # after a manual (PDF) is uploaded/scanned, look for its fault table automatically; results wait for review
+        self.auto_extract = _bool("AUTO_EXTRACT", True)
+        self.auto_accept_extract = _bool("AUTO_ACCEPT_EXTRACT", False)  # True: enable extracted entries without review
         self.max_import_mb = float(os.getenv("MAX_IMPORT_MB", "200"))  # official manuals are big
         self.provider = _provider()  # none | anthropic | openai | ollama
         self.model = os.getenv("LLM_MODEL", "")

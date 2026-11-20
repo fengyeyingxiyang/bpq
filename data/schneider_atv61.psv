@@ -1,4 +1,5 @@
 # series: ATV61
+# brand: 施耐德
 # title: Schneider Altivar 61 (ATV61)
 # source: Altivar 61 Programming Manual, Maintenance - Fault table pp.242-248 (condensed). ATV71 uses a very similar fault set but is NOT covered by this file
 # aliases: ATV61, ALTIVAR 61
