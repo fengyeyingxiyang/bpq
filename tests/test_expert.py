@@ -101,5 +101,5 @@ def test_prompt_and_plain_answer_carry_field_tips_and_questions(ex):
     full = ex.for_prompt(fams)
     assert "现场经验" in full and "追问" in full
     assert "现场经验" not in ex.for_prompt(fams, compact=True)  # small models get the short form
-    plain = main._plain_answer([], False, [], ex.for_user(fams))
+    plain = main.plain_answer([], False, [], ex.for_user(fams))
     assert "现场经验" in plain and "请补充" in plain
