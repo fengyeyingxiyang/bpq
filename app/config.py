@@ -110,6 +110,7 @@ class Settings:
 
         self.max_image_mb = float(os.getenv("MAX_IMAGE_MB", "10"))
         self.case_review = _bool("CASE_REVIEW", True)  # new cases wait for the admin's approval before anyone sees them
+        self.notify_hosts = os.getenv("NOTIFY_WEBHOOK_HOSTS", "")  # extra allowed robot hosts (default: qyapi.weixin.qq.com only)
         self.cases_enabled = _bool("CASES_ENABLED", True)  # anyone on the query page may record a repair result
         self.rate_limit_per_min = int(os.getenv("RATE_LIMIT_PER_MIN", "20"))
         self.trust_proxy = _bool("TRUST_PROXY", False)

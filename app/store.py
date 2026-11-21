@@ -798,7 +798,7 @@ class LocalStore:
                 for p in self.root.rglob("*"):
                     if p.is_file() and not p.name.endswith(".tmp"):
                         rel = p.relative_to(self.root)
-                        if len(rel.parts) == 1 and p.name == "llm.json":
+                        if len(rel.parts) == 1 and p.name in ("llm.json", "notify.json"):
                             continue  # holds API keys; a backup zip gets copied around
                         if rel.parts[0] in PRIVATE_DIRS or (len(rel.parts) == 1 and p.name.startswith("audit")):
                             continue  # undo snapshots, automatic safety copies, audit log: not part of a backup
@@ -830,7 +830,7 @@ class LocalStore:
             self.export_zip(safety / f"before-restore-{stamp}.zip")
             for old in sorted(safety.glob("before-restore-*.zip"))[:-keep_copies]:
                 old.unlink(missing_ok=True)
-            keep = {"llm.json", "audit.jsonl", "audit.old.jsonl"}
+            keep = {"llm.json", "notify.json", "audit.jsonl", "audit.old.jsonl"}
             for p in list(self.root.iterdir()):
                 if p.name in keep or p.name in PRIVATE_DIRS:
                     continue

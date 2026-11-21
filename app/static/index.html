@@ -118,6 +118,10 @@
   </div>
 
   <form id="form" class="card" autocomplete="off">
+    <div class="row" id="eqRow" style="display:none">
+      <label for="equipment">设备（位号）</label>
+      <select id="equipment"><option value="">不选 / 不在台账里</option></select>
+    </div>
     <div class="row">
       <label for="series">变频器系列</label>
       <select id="series"><option value="">不确定 / 全部</option></select>
@@ -226,6 +230,18 @@
     document.getElementById('siteSub').textContent = c.subtitle;
     document.title = c.title;
   }).catch(function () {});
+  var devices = [];
+  fetch('/api/equipment', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+    devices = list; if (!list.length) return;
+    $('eqRow').style.display = '';
+    $('equipment').innerHTML += list.map(function (d) { return '<option value="' + esc(d.id) + '">' + esc(d.tag + (d.name ? ' ' + d.name : '') + (d.location ? '（' + d.location + '）' : '')) + '</option>'; }).join('');
+    try { var last = localStorage.getItem('lastDevice'); if (last && list.some(function (d) { return d.id === last; })) $('equipment').value = last; } catch (e) {}
+  }).catch(function () {});
+  $('equipment').addEventListener('change', function () {
+    try { localStorage.setItem('lastDevice', this.value); } catch (e) {}
+    var d = devices.filter(function (x) { return x.id === $('equipment').value; })[0];
+    if (d && d.series) { var opt = Array.prototype.filter.call($('series').options, function (o) { return o.value.toUpperCase() === d.series.toUpperCase(); })[0]; if (opt) $('series').value = opt.value; }
+  });
   fetch('/api/series', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
     var groups = {}, order = [];
     list.forEach(function (s) {
@@ -285,7 +301,7 @@
       return;
     }
     var fd = new FormData();
-    fd.append('code', code); fd.append('note', note); fd.append('series', $('series').value);
+    fd.append('code', code); fd.append('note', note); fd.append('series', $('series').value); if ($('equipment').value) fd.append('equipment', $('equipment').value);
     if (imageBlob) fd.append('image', imageBlob, 'photo.jpg');
 
     var btn = $('btnGo'); btn.disabled = true;
@@ -318,7 +334,7 @@
         .catch(function (e) { t.textContent = e.message; });
     } else if (t.id === 'csSave') {
       var who = $('csWho').value.trim();
-      fetch('/api/cases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ series: $('csSeries').value, code: $('csCode').value, cause: $('csCause').value, remedy: $('csFix').value, reporter: who }) })
+      fetch('/api/cases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ series: $('csSeries').value, equipment: $('equipment').value, code: $('csCode').value, cause: $('csCause').value, remedy: $('csFix').value, reporter: who }) })
         .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || '保存失败'); return j; }); })
         .then(function (j) {
           try { localStorage.setItem('caseWho', who); } catch (e) {}
@@ -340,6 +356,14 @@
       h += '<p class="tag">照片识别：' + esc(d.image_reading.description) + '</p>';
     }
     h += '<div class="answer">' + md(d.answer) + '</div>';
+    if (d.equipment && d.equipment.recent && d.equipment.recent.length) {
+      h += '<div class="site"><h3>该设备 ' + esc(d.equipment.tag) + ' 近期故障记录</h3>';
+      d.equipment.recent.forEach(function (r) {
+        var dt = new Date(r.ts * 1000); h += '<div class="note"><b>' + esc(r.code || '—') + '</b> · ' + dt.getFullYear() + '-' + (dt.getMonth() + 1) + '-' + dt.getDate() + (r.reporter ? ' · ' + esc(r.reporter) : '') +
+          '<div>原因：' + esc(r.cause || '未记') + '</div><div>处理：' + esc(r.remedy || '未记') + '</div></div>';
+      });
+      h += '</div>';
+    }
     var cs = (d.entries || []).filter(function (e) { return e.origin === 'case'; });
     if (cs.length) {
       h += '<div class="site"><h3>本厂现场案例（同事记录的实际处理结果）</h3>';

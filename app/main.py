@@ -24,7 +24,11 @@ from starlette.concurrency import run_in_threadpool
 
 from .config import BUNDLE_DIR, FROZEN, Settings, bundled_data_dir, data_file
 from . import importer, llmcfg, ocr
-from .audit import Audit, Snapshots, Usage
+from .audit import Audit, Events, Snapshots, Usage
+from .equipment import Equipment
+from .notify import Notifier, NotifyError
+from . import routes_equipment, stats
+from types import SimpleNamespace
 from .expert import Expert
 from .extract import (
     quality_warnings,
@@ -58,6 +62,9 @@ store = LocalStore(settings.local_dir)
 candidates = Candidates(settings.local_dir)
 audit = Audit(settings.local_dir)
 usage = Usage(settings.local_dir)
+events = Events(settings.local_dir)
+equip = Equipment(settings.local_dir)
+notifier = Notifier(settings.local_dir, settings.notify_hosts)
 snaps = Snapshots(settings.local_dir)
 kb.set_local(store.entry_objects())
 
@@ -679,11 +686,20 @@ async def diagnose(
     code: str = Form(""),
     series: str = Form(""),
     note: str = Form(""),
+    equipment: str = Form(""),
     image: UploadFile | None = File(None),
 ) -> JSONResponse:
     _check_rate(request)
     code, note = code.strip()[:200], note.strip()[:1000]
     series_id = kb.resolve_series(series) if series else None
+    device = None
+    if equipment.strip():
+        try:
+            device = equip.get(equipment.strip())
+        except KeyError:
+            device = None
+    if device and not series_id and device.get("series"):
+        series_id = kb.resolve_series(device["series"])
     warnings: list[str] = []
     image_reading: dict | None = None
     img_bytes: bytes | None = None
@@ -760,7 +776,15 @@ async def diagnose(
             mode = "none"
             answer = "库中没有找到对应条目。请核对面板上的代码（注意大小写和数字 1 与字母 l），并选择正确的变频器系列。"
 
-    usage.record(use_codes or ([code.strip()] if code.strip() else []), series_id or "", note if not use_codes else "", mode != "none")
+    missed = usage.record(use_codes or ([code.strip()] if code.strip() else []), series_id or "", note if not use_codes else "", mode != "none")
+    if missed and missed == int(notifier.load()["events"]["misses_threshold"]):
+        notifier.fire("misses", "【故障查询】有一条查询反复没查到", f"“{(use_codes or [code or note])[0]}”（系列 {series_id or '未选'}）已被查了 {missed} 次但库里没有结果，请到管理页“故障条目 → 没查到的代码”补充。")
+    events.add("query", (use_codes or [code])[0] if (use_codes or code) else "", series_id or "", device["tag"] if device else "", mode != "none")
+    device_info = None
+    if device:
+        device_info = {"id": device["id"], "tag": device["tag"], "name": device["name"], "location": device["location"],
+                       "recent": [{"ts": r["ts"], "code": r["code"], "cause": r["cause"], "remedy": r["remedy"], "reporter": r["reporter"]}
+                                  for r in routes_equipment.recent_visible(equip, store, device["id"], 5)]}
     return JSONResponse(
         {
             "mode": mode,
@@ -773,6 +797,7 @@ async def diagnose(
             "entries": entry_dicts,
             "notes": site_notes,
             "expert": expert.for_user(fams),
+            "equipment": device_info,
             "warnings": warnings,
         }
     )
@@ -787,6 +812,7 @@ class CaseIn(BaseModel):
     cause: str = ""
     remedy: str = ""
     reporter: str = ""
+    equipment: str = ""  # id of the device it happened on (optional): also goes into that device's fault history
 
 
 @app.post("/api/cases")
@@ -807,6 +833,18 @@ def record_case(body: CaseIn, request: Request) -> dict:
     except StoreError as exc:
         raise _bad(exc)
     _refresh_entries()
+    if body.equipment.strip():
+        try:
+            equip.log_add(body.equipment.strip(), {"code": entry["code"], "cause": entry["cause"], "remedy": entry["remedy"], "reporter": entry.get("reporter", ""), "case_id": entry["id"]})
+        except (KeyError, ValueError):
+            pass  # an unknown device never blocks recording the case itself
+    try:
+        dev_tag = equip.get(body.equipment.strip())["tag"] if body.equipment.strip() else ""
+    except KeyError:
+        dev_tag = ""
+    events.add("case", entry["code"], entry["series"], dev_tag)
+    if entry.get("pending") and new:
+        notifier.fire("new_case", "【故障查询】有新的现场案例待审核", f"{entry['series']} {entry['code']}（{dev_tag or '未选设备'}，{entry.get('reporter') or '匿名'}）\n原因：{entry['cause'][:120]}\n处理：{entry['remedy'][:120]}\n请到管理页“故障条目”审核。")
     audit.add(entry.get("reporter") or "现场", "public", _client_ip(request), "POST /cases", f"{'记录' if new else '确认'}案例 {entry['series']} {entry['code']}：{entry['cause'][:60]}")
     return {"ok": True, "new": new, "id": entry["id"], "hits": entry["hits"], "pending": bool(entry.get("pending"))}
 
@@ -828,7 +866,7 @@ def confirm_case(entry_id: str, request: Request) -> dict:
 
 # --------------------------------------------------------------------- admin
 # viewers (read-only tokens) may not read these even with GET: they hold secrets or personal logs
-_ADMIN_ONLY_GET = ("/api/admin/export", "/api/admin/llm", "/api/admin/audit", "/api/admin/undo")
+_ADMIN_ONLY_GET = ("/api/admin/export", "/api/admin/llm", "/api/admin/audit", "/api/admin/undo", "/api/admin/notify")
 
 
 def require_admin(request: Request) -> None:
@@ -1213,6 +1251,7 @@ def admin_series_merge(body: SeriesMerge, request: Request) -> dict:
     if not src or not dst or src == dst:
         raise HTTPException(400, "请选择两个不同的系列")
     res = store.rename_series(src, dst)
+    equip.rename_series(src, dst)
     cands = candidates.rename_series(src, dst)
     if not (res["entries"] or res["docs"] or cands):
         raise HTTPException(400, f"{src} 下没有可合并的本厂条目（来自手册文件 data/*.psv 的系列不能在这里改名）")
@@ -1229,6 +1268,42 @@ def admin_series_brand(body: SeriesBrand, request: Request) -> dict:
     _refresh_entries()
     _note(request, f"{body.series} 品牌改为「{body.brand.strip()}」，{n} 条")
     return {"entries": n}
+
+
+@admin.get("/stats")
+def admin_stats(days: int = 30) -> dict:
+    return stats.build(events.read(int(time.time()) - 730 * 86400), equip.history(), equip.list(), store.list_entries(), days)
+
+
+class NotifyIn(BaseModel):
+    wecom: dict = {}
+    smtp: dict = {}
+    events: dict = {}
+
+
+@admin.get("/notify")
+def admin_notify_get() -> dict:
+    return notifier.view()
+
+
+@admin.put("/notify")
+def admin_notify_put(body: NotifyIn, request: Request) -> dict:
+    try:
+        notifier.save(body.model_dump())
+    except NotifyError as exc:
+        raise HTTPException(400, str(exc))
+    _note(request, "修改通知设置")
+    return notifier.view()
+
+
+@admin.post("/notify/test")
+async def admin_notify_test(request: Request) -> dict:
+    """Send a test message through every enabled channel and report each result."""
+    res = await run_in_threadpool(notifier.send, "【故障查询】测试通知", f"这是一条测试消息，说明通知设置可用。发送人：{request.state.who}")
+    if not res:
+        raise HTTPException(400, "没有启用任何通知方式，请先勾选并保存")
+    _note(request, "发送测试通知：" + "；".join(f"{k} {v}" for k, v in res.items()))
+    return {"results": res}
 
 
 @admin.get("/usage")
@@ -1285,6 +1360,7 @@ async def admin_restore(request: Request, file: UploadFile = File(...)) -> dict:
     candidates.reload()
     plans.reload()
     expert.reload()
+    equip.reload()
     _refresh_entries()
     _note(request, f"恢复备份 {file.filename}：词条 {res['entries']}，资料 {res['docs']}")
     return res
@@ -1692,6 +1768,7 @@ def admin_export() -> FileResponse:
     )
 
 
+routes_equipment.install(app, admin, equip, SimpleNamespace(kb=kb, store=store, note=_note))
 app.include_router(admin)
 
 

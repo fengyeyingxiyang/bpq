@@ -44,6 +44,44 @@ class Audit:
         return out[::-1]
 
 
+class Events:
+    """One line per query / recorded case (time, code, series, equipment), the raw material for the statistics page."""
+
+    MAX_BYTES = 8_000_000
+
+    def __init__(self, root: str | Path):
+        self.path = Path(root) / "events.jsonl"
+        self._lock = threading.Lock()
+
+    def add(self, kind: str, code: str = "", series: str = "", eq: str = "", found: bool = True) -> None:
+        row = {"ts": int(time.time()), "k": kind, "code": code[:30], "series": series[:40], "eq": eq[:40], "ok": bool(found)}
+        try:
+            with self._lock:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                if self.path.is_file() and self.path.stat().st_size > self.MAX_BYTES:
+                    self.path.replace(self.path.with_suffix(".old.jsonl"))
+                with self.path.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+
+    def read(self, since: int = 0) -> list[dict]:
+        rows: list[dict] = []
+        for p in (self.path.with_suffix(".old.jsonl"), self.path):
+            try:
+                lines = p.read_text(encoding="utf-8").splitlines()
+            except OSError:
+                continue
+            for ln in lines:
+                try:
+                    r = json.loads(ln)
+                except ValueError:
+                    continue
+                if r.get("ts", 0) >= since:
+                    rows.append(r)
+        return rows
+
+
 class Usage:
     """What people looked up: codes that found nothing (the admin can fill those gaps) and how often each code is asked."""
 
@@ -68,11 +106,13 @@ class Usage:
         except OSError:
             pass
 
-    def record(self, codes: list[str], series: str, text: str, found: bool) -> None:
+    def record(self, codes: list[str], series: str, text: str, found: bool) -> int:
+        """Returns how many times this same unanswered query has now been asked (0 when it was answered)."""
         codes = [c[:20] for c in codes][:3]
         text = " ".join((text or "").split())[:80]
         if not codes and not text:
-            return
+            return 0
+        count = 0
         with self._lock:
             d = self._load()
             for c in codes:
@@ -83,6 +123,7 @@ class Usage:
                 misses = d.setdefault("misses", {})
                 m = misses.setdefault(key, {"series": series, "codes": codes, "text": text, "n": 0, "first": int(time.time())})
                 m["n"] += 1
+                count = m["n"]
                 m["last"] = int(time.time())
                 if len(misses) > self.MAX_MISSES:
                     for k in sorted(misses, key=lambda k: misses[k]["last"])[: len(misses) - self.MAX_MISSES]:
@@ -90,6 +131,7 @@ class Usage:
             if len(d.get("codes", {})) > 2000:
                 d["codes"] = dict(sorted(d["codes"].items(), key=lambda kv: -kv[1])[:1000])
             self._save(d)
+        return count
 
     def report(self) -> dict:
         with self._lock:
