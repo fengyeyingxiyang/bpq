@@ -44,6 +44,69 @@ class Audit:
         return out[::-1]
 
 
+class Usage:
+    """What people looked up: codes that found nothing (the admin can fill those gaps) and how often each code is asked."""
+
+    MAX_MISSES = 300
+
+    def __init__(self, root: str | Path):
+        self.path = Path(root) / "usage.json"
+        self._lock = threading.Lock()
+
+    def _load(self) -> dict:
+        try:
+            d = json.loads(self.path.read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _save(self, d: dict) -> None:
+        try:
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(self.path)
+        except OSError:
+            pass
+
+    def record(self, codes: list[str], series: str, text: str, found: bool) -> None:
+        codes = [c[:20] for c in codes][:3]
+        text = " ".join((text or "").split())[:80]
+        if not codes and not text:
+            return
+        with self._lock:
+            d = self._load()
+            for c in codes:
+                tally = d.setdefault("codes", {})
+                tally[c] = tally.get(c, 0) + 1
+            if not found:
+                key = f"{series}|{','.join(codes)}|{text}".lower()
+                misses = d.setdefault("misses", {})
+                m = misses.setdefault(key, {"series": series, "codes": codes, "text": text, "n": 0, "first": int(time.time())})
+                m["n"] += 1
+                m["last"] = int(time.time())
+                if len(misses) > self.MAX_MISSES:
+                    for k in sorted(misses, key=lambda k: misses[k]["last"])[: len(misses) - self.MAX_MISSES]:
+                        misses.pop(k)
+            if len(d.get("codes", {})) > 2000:
+                d["codes"] = dict(sorted(d["codes"].items(), key=lambda kv: -kv[1])[:1000])
+            self._save(d)
+
+    def report(self) -> dict:
+        with self._lock:
+            d = self._load()
+        misses = sorted(d.get("misses", {}).items(), key=lambda kv: (-kv[1]["n"], -kv[1]["last"]))
+        top = sorted(d.get("codes", {}).items(), key=lambda kv: -kv[1])[:15]
+        return {"misses": [{"key": k, **v} for k, v in misses], "top": [{"code": c, "n": n} for c, n in top]}
+
+    def dismiss(self, key: str) -> bool:
+        with self._lock:
+            d = self._load()
+            gone = d.get("misses", {}).pop(key, None) is not None
+            if gone:
+                self._save(d)
+            return gone
+
+
 class Snapshots:
     """What a bulk delete removed (entries and pending candidates), so '撤销上一次清除' can put it back."""
 

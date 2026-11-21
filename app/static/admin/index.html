@@ -180,6 +180,14 @@
           <div id="enMsg"></div>
         </form>
       </div>
+      <div class="card"><h2>没查到的代码 <span class="tag" id="missCount"></span></h2>
+        <div class="sub">大家查过、但库里没有结果的代码或描述（次数多的在前）。点“补充条目”直接带到上面的表单；不需要的点“忽略”。</div>
+        <div id="missList" class="sub" style="margin-top:6px">加载中…</div>
+        <div id="topCodes" class="tag" style="margin-top:8px"></div></div>
+      <div class="card"><h2>Excel 导入 / 导出</h2>
+        <div class="sub">导出本厂条目为 CSV（Excel 能直接打开）。也可以在 Excel 里按“系列、品牌、故障代码、故障名称、可能原因、处理办法、复位方式”整理好，另存为 CSV 后在这里批量导入；已有的相同条目会自动跳过。</div>
+        <div class="actions"><button id="btnCsvOut">导出本厂条目</button><input type="file" id="csvFile" accept=".csv,text/csv"><button id="btnCsvIn">导入</button></div>
+        <div id="csvMsg"></div></div>
       <div class="card"><h2>系列 / 品牌管理</h2>
         <div class="sub">把重复的系列合并（如 ACS 580 并入 ACS580），或修改品牌。只对本厂录入/自动提取的条目有效；来自手册文件的系列不能在这里改名。</div>
         <div id="serList" class="sub">加载中…</div><div id="serMsg"></div></div>
@@ -332,7 +340,7 @@
       fill($('eReset'), [['', '（不填）']].concat(Object.keys(j.reset_labels).map(function (k) { return [k, j.reset_labels[k]]; })));
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
       showStats(j.stats); showUndo(j);
-      loadDocs(); loadEntries(); loadSeries(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadLlm();
+      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadLlm();
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
       $('login').classList.remove('hide'); $('app').classList.add('hide');
@@ -685,6 +693,42 @@
       $('caseTodo').textContent = np ? '有 ' + np + ' 条现场案例等待审核：点“通过”才会在查询里显示，不合适的点“删除”。' : '';
     }).catch(function (e) { $('enList').textContent = e.message; });
   }
+  function loadMisses() {
+    api('GET', '/usage').then(function (u) {
+      $('missCount').textContent = u.misses.length ? '（' + u.misses.length + ' 条）' : '';
+      $('missList').innerHTML = u.misses.length ? u.misses.slice(0, 30).map(function (m) {
+        var what = m.codes.length ? m.codes.join('、') : '「' + m.text + '」';
+        return '<div class="item"><div class="top"><div><b>' + esc(what) + '</b> <span class="tag">' + esc(m.series || '未选系列') + ' · 查过 ' + m.n + ' 次</span></div>' +
+          '<div class="btns"><button class="small primary" data-missadd="' + esc(m.key) + '">补充条目</button><button class="small" data-missdel="' + esc(m.key) + '">忽略</button></div></div></div>';
+      }).join('') : '目前没有。';
+      window._miss = u.misses;
+      $('topCodes').textContent = u.top.length ? '最常被查的代码：' + u.top.map(function (t) { return t.code + '×' + t.n; }).join('  ') : '';
+    }).catch(function (e) { $('missList').textContent = e.message; });
+  }
+  $('missList').onclick = function (ev) {
+    var add = ev.target.dataset.missadd, del = ev.target.dataset.missdel;
+    if (del) { apiJson('POST', '/usage/dismiss', { key: del }).then(loadMisses); return; }
+    if (!add) return;
+    var m = (window._miss || []).filter(function (x) { return x.key === add; })[0]; if (!m) return;
+    resetEnForm(); $('eSeries').value = m.series || ''; $('eCode').value = m.codes[0] || ''; $('eName').value = m.codes.length ? '' : m.text;
+    var f = $('enForm').closest('.card'); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('eName').focus({ preventScroll: true });
+    msg('enMsg', '补充后点“保存”。保存后可回到下面把这条“忽略”。', 'ok');
+  };
+  $('btnCsvOut').onclick = function () {
+    fetch('/api/admin/entries.csv', { headers: { 'Authorization': 'Bearer ' + token } }).then(function (r) { if (!r.ok) throw new Error('导出失败 HTTP ' + r.status); return r.blob(); }).then(function (b) {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'fault-entries.csv'; document.body.appendChild(a); a.click(); a.remove();
+    }).catch(function (e) { msg('csvMsg', e.message, 'err'); });
+  };
+  $('btnCsvIn').onclick = function () {
+    var f = $('csvFile').files[0]; if (!f) { msg('csvMsg', '请先选择 CSV 文件', 'err'); return; }
+    var fd = new FormData(); fd.append('file', f);
+    fetch('/api/admin/entries/import-csv', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.detail || ('导入失败 HTTP ' + r.status)); return j; });
+    }).then(function (j) {
+      msg('csvMsg', '新增 ' + j.added + ' 条，跳过重复 ' + j.skipped + ' 条' + (j.error_count ? '，有问题 ' + j.error_count + ' 行：' + j.errors.join('；') : '') + '。', j.error_count ? 'err' : 'ok');
+      loadEntries(); loadSeries(); refreshStats();
+    }).catch(function (e) { msg('csvMsg', e.message, 'err'); });
+  };
   function loadSeries() {
     api('GET', '/series').then(function (list) {
       $('serList').innerHTML = list.map(function (s) {

@@ -109,3 +109,41 @@ def test_cases_wait_for_admin_approval(client):
     assert d["entries"][0]["origin"] == "case" and "触点粘连" in d["entries"][0]["cause"]
     assert client.post(f"/api/cases/{r['id']}/confirm").json()["hits"] == 1
     assert client.post("/api/admin/entries/nope/approve", headers=H).status_code == 404
+
+
+def test_misses_are_logged_and_can_be_dismissed(client):
+    import shutil
+    shutil.rmtree(main.usage.path.parent / "usage.json", ignore_errors=True)
+    main.usage.path.unlink(missing_ok=True)
+    client.post("/api/diagnose", data={"code": "ZZ999Q"})
+    client.post("/api/diagnose", data={"code": "ZZ999Q"})
+    client.post("/api/diagnose", data={"code": "2310", "series": "ATV320"})
+    rep = client.get("/api/admin/usage", headers=H).json()
+    m = next(x for x in rep["misses"] if "ZZ999Q" in x["codes"] or "zz999q" in [c.lower() for c in x["codes"]])
+    assert m["n"] == 2
+    assert client.post("/api/admin/usage/dismiss", headers=H, json={"key": m["key"]}).status_code == 200
+    assert not any(x["key"] == m["key"] for x in client.get("/api/admin/usage", headers=H).json()["misses"])
+    assert client.get("/api/admin/usage").status_code == 401
+
+
+def test_pending_cases_are_capped(client, monkeypatch):
+    monkeypatch.setattr(main, "MAX_PENDING_CASES", 2)
+    monkeypatch.setattr(main.settings, "rate_limit_per_min", 0)
+    codes = ["CAP1", "CAP2", "CAP3"]
+    got = [client.post("/api/cases", json={"series": "CAPS", "code": c, "cause": "原因xx"}).status_code for c in codes]
+    pend = sum(1 for e in client.get("/api/admin/entries", headers=H).json() if e.get("pending"))
+    assert 429 in got and pend >= 2
+
+
+def test_csv_export_and_import_roundtrip(client):
+    csv_text = "﻿系列,品牌,故障代码,故障名称,可能原因,处理办法,复位方式\nCSVX 1,台达,E01,过流,负载过大,检查负载,auto\ncsvx1,,E02,欠压,电源低,查电源,bogus\n,,E03,缺系列,,,\nCSVX 1,台达,E01,过流,负载过大,检查负载,auto\n"
+    r = client.post("/api/admin/entries/import-csv", headers=H, files={"file": ("a.csv", csv_text.encode("utf-8"))}).json()
+    assert r["added"] == 2 and r["skipped"] == 1 and r["error_count"] == 1
+    ids = {e["series"] for e in client.get("/api/admin/entries", headers=H).json() if e["code"] in ("E01", "E02") and "CSV 导入" in e.get("source", "")}
+    assert len(ids) == 1  # "CSVX 1" and "csvx1" are the same series
+    out = client.get("/api/admin/entries.csv", headers=H)
+    assert out.content.startswith(b"\xef\xbb\xbf") and "E02" in out.text and "欠压" in out.text
+    # gbk files (older Excel) are read too
+    gbk = "系列,故障代码,故障名称\nGBKX,G1,过热\n".encode("gb18030")
+    assert client.post("/api/admin/entries/import-csv", headers=H, files={"file": ("g.csv", gbk)}).json()["added"] == 1
+    assert client.post("/api/admin/entries/import-csv", headers=H, files={"file": ("n.csv", "a,b\n1,2\n".encode())}).status_code == 400

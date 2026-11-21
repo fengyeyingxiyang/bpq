@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import csv
 import hmac
 import io
 import json
@@ -23,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .config import BUNDLE_DIR, FROZEN, Settings, bundled_data_dir, data_file
 from . import importer, llmcfg, ocr
-from .audit import Audit, Snapshots
+from .audit import Audit, Snapshots, Usage
 from .expert import Expert
 from .extract import (
     quality_warnings,
@@ -56,6 +57,7 @@ plans = Plans(settings.data_dir, Path(settings.local_dir) / "plans.json")
 store = LocalStore(settings.local_dir)
 candidates = Candidates(settings.local_dir)
 audit = Audit(settings.local_dir)
+usage = Usage(settings.local_dir)
 snaps = Snapshots(settings.local_dir)
 kb.set_local(store.entry_objects())
 
@@ -440,6 +442,9 @@ def _check_rate(request: Request) -> None:
     if limit <= 0:
         return
     ip, now = _client_ip(request), time.monotonic()
+    if len(_hits) > 2000:  # forget addresses that have not asked for a minute, so the table cannot grow forever
+        for k in [k for k, v in _hits.items() if not v or now - v[-1] > 60]:
+            del _hits[k]
     q = _hits[ip]
     while q and now - q[0] > 60:
         q.popleft()
@@ -755,6 +760,7 @@ async def diagnose(
             mode = "none"
             answer = "库中没有找到对应条目。请核对面板上的代码（注意大小写和数字 1 与字母 l），并选择正确的变频器系列。"
 
+    usage.record(use_codes or ([code.strip()] if code.strip() else []), series_id or "", note if not use_codes else "", mode != "none")
     return JSONResponse(
         {
             "mode": mode,
@@ -772,6 +778,9 @@ async def diagnose(
     )
 
 
+MAX_PENDING_CASES = 200
+
+
 class CaseIn(BaseModel):
     series: str
     code: str
@@ -786,6 +795,8 @@ def record_case(body: CaseIn, request: Request) -> dict:
     if not settings.cases_enabled:
         raise HTTPException(403, "管理员关闭了现场案例记录")
     _check_rate(request)
+    if settings.case_review and sum(1 for e in store.list_entries() if e.get("pending")) >= MAX_PENDING_CASES:
+        raise HTTPException(429, "待审核的案例太多了，请先通知管理员处理")
     if len(body.cause.strip()) < 2 and len(body.remedy.strip()) < 2:
         raise HTTPException(400, "请写一下实际原因或处理办法")
     series_id = kb.canonical_series(body.series) if body.series.strip() else ""
@@ -1081,6 +1092,86 @@ _knowledge_endpoints("plans", "改造方案模板", plans, plans_validate)
 _knowledge_endpoints("expert", "排查经验库", expert, expert_validate)
 
 
+CSV_COLUMNS = [("series", "系列"), ("brand", "品牌"), ("code", "故障代码"), ("name", "故障名称"), ("cause", "可能原因"), ("remedy", "处理办法"), ("reset", "复位方式")]
+_CSV_ALIASES = {"series": ("系列", "型号", "series"), "brand": ("品牌", "brand"), "code": ("故障代码", "代码", "故障码", "code"), "name": ("故障名称", "名称", "故障", "name"),
+                "cause": ("可能原因", "原因", "cause"), "remedy": ("处理办法", "处理方法", "解决办法", "措施", "remedy"), "reset": ("复位方式", "复位", "reset")}
+
+
+@admin.get("/entries.csv")
+def admin_entries_csv(auto: bool = False) -> Response:
+    """The plant's own entries as a spreadsheet (UTF-8 with BOM so Excel shows the Chinese correctly). Extracted entries only with auto=1."""
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow([label for _, label in CSV_COLUMNS])
+    for e in store.list_entries():
+        if e.get("pending") or (e.get("auto") and not auto):
+            continue
+        w.writerow([e.get(k, "") for k, _ in CSV_COLUMNS])
+    data = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    return Response(data, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="fault-entries.csv"'})
+
+
+@admin.post("/entries/import-csv")
+async def admin_import_csv(request: Request, file: UploadFile = File(...)) -> dict:
+    """Add entries from a spreadsheet saved as CSV. Rows that are already there (same series, code and cause) are skipped."""
+    raw = await file.read()
+    if len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(413, "CSV 文件太大（最多 5 MB）")
+    for enc in ("utf-8-sig", "gb18030"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        raise HTTPException(400, "无法识别文件编码，请在 Excel 里另存为 CSV UTF-8")
+    rows = list(csv.reader(io.StringIO(text)))
+    if len(rows) < 2:
+        raise HTTPException(400, "文件里没有数据行")
+    head = [h.strip().lower() for h in rows[0]]
+    col = {}
+    for key, names in _CSV_ALIASES.items():
+        for i, h in enumerate(head):
+            if h in names:
+                col[key] = i
+                break
+    if "series" not in col or "code" not in col:
+        raise HTTPException(400, "第一行表头里需要有“系列”和“故障代码”两列（其他列：品牌、故障名称、可能原因、处理办法、复位方式）")
+    if len(rows) > 5001:
+        raise HTTPException(400, "一次最多导入 5000 行")
+    have = {(norm(e["series"]), norm(e["code"]), norm(e.get("cause", ""))) for e in store.list_entries()}
+    series_seen: dict[str, str] = {}
+    added = skipped = 0
+    errors: list[str] = []
+    for lineno, row in enumerate(rows[1:], 2):
+        if not any(c.strip() for c in row):
+            continue
+        d = {k: (row[i].strip() if i < len(row) else "") for k, i in col.items()}
+        if not d.get("series") or not d.get("code"):
+            errors.append(f"第 {lineno} 行缺少系列或故障代码")
+            continue
+        n = norm(d["series"])
+        d["series"] = series_seen.get(n) or kb.canonical_series(d["series"])
+        series_seen[n] = d["series"]
+        if d.get("reset") not in RESET_LABELS:
+            d["reset"] = ""
+        key = (norm(d["series"]), norm(d["code"]), norm(d.get("cause", "")))
+        if key in have:
+            skipped += 1
+            continue
+        try:
+            store.add_entry({**d, "source": "CSV 导入"})
+        except StoreError as exc:
+            errors.append(f"第 {lineno} 行：{exc}")
+            continue
+        have.add(key)
+        added += 1
+    if added:
+        _refresh_entries()
+    _note(request, f"CSV 导入 {file.filename}：新增 {added}，跳过重复 {skipped}，出错 {len(errors)}")
+    return {"added": added, "skipped": skipped, "errors": errors[:10], "error_count": len(errors)}
+
+
 @admin.post("/entries/{entry_id}/approve")
 def admin_approve_case(entry_id: str, request: Request) -> dict:
     """Let a recorded case show up in queries (edit it first with the normal edit button if needed)."""
@@ -1138,6 +1229,23 @@ def admin_series_brand(body: SeriesBrand, request: Request) -> dict:
     _refresh_entries()
     _note(request, f"{body.series} 品牌改为「{body.brand.strip()}」，{n} 条")
     return {"entries": n}
+
+
+@admin.get("/usage")
+def admin_usage() -> dict:
+    """Codes people asked for that the library does not have, and the most asked codes."""
+    return usage.report()
+
+
+class DismissIn(BaseModel):
+    key: str
+
+
+@admin.post("/usage/dismiss")
+def admin_usage_dismiss(body: DismissIn, request: Request) -> dict:
+    usage.dismiss(body.key)
+    _note(request, "忽略一条没查到的记录")
+    return {"ok": True}
 
 
 @admin.get("/undo")
