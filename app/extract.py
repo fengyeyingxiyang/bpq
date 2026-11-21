@@ -507,6 +507,17 @@ class Candidates:
                 self._save()
             return taken
 
+    def rename_series(self, src: str, dst: str) -> int:
+        with self._lock:
+            n = 0
+            for c in self._items:
+                if c.get("series") == src:
+                    c["series"] = dst
+                    n += 1
+            if n:
+                self._save()
+            return n
+
     def restore(self, items: list[dict]) -> int:
         """Put back candidates that were removed (ids already present are skipped)."""
         with self._lock:

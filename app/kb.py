@@ -43,8 +43,11 @@ class Entry:
     reset: str
     source: str
     id: str = ""
-    origin: str = "manual"  # manual = from data/*.psv, local = typed by the admin, auto = extracted from an uploaded manual
+    origin: str = "manual"  # manual = from data/*.psv, local = typed by the admin, auto = extracted from an uploaded manual, case = recorded on site after a repair
     brand: str = ""
+    reporter: str = ""  # case entries: who recorded it
+    hits: int = 0  # case entries: how many others confirmed it
+    ts: int = 0  # case entries: when it was recorded
 
     def to_dict(self) -> dict:
         d = asdict(self)

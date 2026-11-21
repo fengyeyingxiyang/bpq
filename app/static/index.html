@@ -290,6 +290,25 @@
     });
   });
 
+  var casesOn = false;
+  fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) { casesOn = !!h.cases; }).catch(function () {});
+  function lastWho() { try { return localStorage.getItem('caseWho') || ''; } catch (e) { return ''; } }
+  $('out').addEventListener('click', function (ev) {
+    var t = ev.target;
+    if (t.getAttribute && t.getAttribute('data-confirm')) {
+      fetch('/api/cases/' + t.getAttribute('data-confirm') + '/confirm', { method: 'POST' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || '失败'); return j; }); })
+        .then(function (j) { t.textContent = '已记录，谢谢 · 共 ' + j.hits + ' 人确认'; t.disabled = true; })
+        .catch(function (e) { t.textContent = e.message; });
+    } else if (t.id === 'csSave') {
+      var who = $('csWho').value.trim();
+      fetch('/api/cases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ series: $('csSeries').value, code: $('csCode').value, cause: $('csCause').value, remedy: $('csFix').value, reporter: who }) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || '保存失败'); return j; }); })
+        .then(function (j) {
+          try { localStorage.setItem('caseWho', who); } catch (e) {}
+          $('csMsg').textContent = j.new ? '已保存，下次查到这个代码会排在最前面。' : '本厂已有相同记录，已算作一次确认。'; t.disabled = true;
+        }).catch(function (e) { $('csMsg').textContent = e.message; });
+    }
+  });
   function render(d) {
     var h = '';
     (d.warnings || []).forEach(function (w) { h += '<div class="notice warn">' + esc(w) + '</div>'; });
@@ -304,6 +323,26 @@
       h += '<p class="tag">照片识别：' + esc(d.image_reading.description) + '</p>';
     }
     h += '<div class="answer">' + md(d.answer) + '</div>';
+    var cs = (d.entries || []).filter(function (e) { return e.origin === 'case'; });
+    if (cs.length) {
+      h += '<div class="site"><h3>本厂现场案例（同事记录的实际处理结果）</h3>';
+      cs.forEach(function (e) {
+        h += '<div class="note"><b>' + esc(e.code) + '</b> · ' + esc(e.series) + (e.reporter ? ' <span class="tag">' + esc(e.reporter) + ' 记录</span>' : '') +
+          '<div>实际原因：' + esc(e.cause) + '</div><div>处理：' + esc(e.remedy) + '</div>' +
+          (casesOn ? '<button type="button" class="small" data-confirm="' + esc(e.id) + '">我也是这个原因 · 已有 ' + (e.hits || 0) + ' 人确认</button>' : (e.hits ? '<span class="tag">' + e.hits + ' 人确认</span>' : '')) + '</div>';
+      });
+      h += '</div>';
+    }
+    if (casesOn && d.codes && d.codes.length) {
+      var ser = d.series || ((d.entries || [])[0] || {}).series || $('series').value || '';
+      h += '<details class="site" id="caseBox"><summary>修好了？记录这次的实际原因和处理办法</summary>' +
+        '<div class="entry"><label>系列（可改）<input id="csSeries" value="' + esc(ser) + '"></label>' +
+        '<label>故障代码<input id="csCode" value="' + esc(d.codes[0]) + '"></label>' +
+        '<label>实际原因<textarea id="csCause" rows="2" placeholder="如：电机接线盒进水，U相对地绝缘 0.3 MΩ"></textarea></label>' +
+        '<label>怎么处理好的<textarea id="csFix" rows="2" placeholder="如：烘干后复测 200 MΩ，更换接线盒密封圈"></textarea></label>' +
+        '<label>记录人（可不填）<input id="csWho" maxlength="20" value="' + esc(lastWho()) + '"></label>' +
+        '<button type="button" class="primary" id="csSave">保存到本厂案例</button> <span id="csMsg" class="tag"></span></div></details>';
+    }
     if (d.notes && d.notes.length) {
       h += '<div class="site"><h3>本厂资料（管理员录入）</h3>';
       d.notes.forEach(function (n) {

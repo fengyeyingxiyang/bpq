@@ -257,6 +257,9 @@ class LocalStore:
             "source": s("source", 200),
             "auto": bool(data.get("auto")),  # extracted from a manual by the program, not typed by a person
             "doc_id": s("doc_id", 20),  # the manual an auto entry came from (lets the admin clear one manual's results)
+            "case": bool(data.get("case")),  # a repair result recorded on site from the query page
+            "reporter": s("reporter", 20),
+            "hits": max(0, int(data.get("hits") or 0)),
         }
         if not out["code"]:
             raise StoreError("请填写故障代码")
@@ -331,6 +334,63 @@ class LocalStore:
                 self._save_entries()
             return len(add)
 
+    def add_case(self, data: dict) -> tuple[dict, bool]:
+        """Record a repair result. The same cause for the same code is not stored twice: it counts as a confirmation.
+
+        Returns (entry, is_new).
+        """
+        with self._lock:
+            clean = self._clean_entry({**data, "case": True, "hits": 0})
+            key = (norm(clean["series"]), norm(clean["code"]), norm(clean["cause"] + clean["remedy"]))
+            for e in self._entries:
+                if e.get("case") and (norm(e["series"]), norm(e["code"]), norm(e["cause"] + e["remedy"])) == key:
+                    e["hits"] = int(e.get("hits") or 0) + 1
+                    self._save_entries()
+                    return dict(e), False
+            entry = {"id": uuid.uuid4().hex[:8], **clean, "source": "现场案例", "created": int(time.time())}
+            self._entries.append(entry)
+            self._save_entries()
+            return dict(entry), True
+
+    def confirm_case(self, entry_id: str) -> dict:
+        with self._lock:
+            for e in self._entries:
+                if e["id"] == entry_id and e.get("case"):
+                    e["hits"] = int(e.get("hits") or 0) + 1
+                    self._save_entries()
+                    return dict(e)
+        raise KeyError(entry_id)
+
+    def rename_series(self, src: str, dst: str) -> dict:
+        """Move every local entry and document of series `src` to series `dst` (merge duplicates such as ACS 580 / ACS580)."""
+        with self._lock:
+            n_e = n_d = 0
+            for e in self._entries:
+                if e["series"] == src:
+                    e["series"] = dst
+                    n_e += 1
+            if n_e:
+                self._save_entries()
+            for did, d in self._docs.items():
+                if d.get("series") == src:
+                    d["series"] = dst
+                    self._save_doc(did)
+                    n_d += 1
+            if n_d:
+                self._reindex()
+            return {"entries": n_e, "docs": n_d}
+
+    def set_brand(self, series: str, brand: str) -> int:
+        with self._lock:
+            n = 0
+            for e in self._entries:
+                if e["series"] == series:
+                    e["brand"] = brand[:40]
+                    n += 1
+            if n:
+                self._save_entries()
+            return n
+
     def get_entry(self, entry_id: str) -> dict:
         with self._lock:
             for e in self._entries:
@@ -349,7 +409,7 @@ class LocalStore:
                 for code in e["code"].split("/"):
                     code = code.strip()
                     if code:
-                        out.append(Entry(e["series"], code, e["name"], e["cause"], e["remedy"], e["reset"], e.get("source") or "现场录入", e["id"], "auto" if e.get("auto") else "local", e.get("brand", "")))
+                        out.append(Entry(e["series"], code, e["name"], e["cause"], e["remedy"], e["reset"], e.get("source") or "现场录入", e["id"], "case" if e.get("case") else "auto" if e.get("auto") else "local", e.get("brand", ""), e.get("reporter", ""), int(e.get("hits") or 0), int(e.get("created") or 0)))
         return out
 
     # ------------------------------------------------------------------ docs

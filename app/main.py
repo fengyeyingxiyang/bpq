@@ -77,6 +77,7 @@ SAFETY_NOTE = (
 SYSTEM_PROMPT = """你是工厂现场的变频器故障诊断助手，面向电气维修人员，用简体中文回答。
 规则：
 1. 故障含义、原因、处理办法必须以 <reference> 中的手册条目为依据，不得编造手册中没有的内容。
+1a. <reference> 里 origin 为 case 的条目是本厂维修人员记录的实际处理结果（reporter 是记录人，hits 是被别人确认的次数）：把它放在最前面作为“本厂现场案例”，但要说明这是现场经验、不是手册原文，仍要给出手册条目的内容。
 1b. <reference> 里 origin 为 auto 的条目是程序从手册自动提取的、没有人工核对，引用时要说明“自动提取，建议对照原手册核对”。
 2. 如果 <reference> 为空或与问题不符，明确说“手册库中没有该代码的资料”，只能给出通用排查思路，并标注“非手册内容，仅供参考”。
 3. 同一代码在不同系列中含义可能不同，要说明回答对应哪个系列；用户没有指定系列时，列出各系列的差异。
@@ -470,7 +471,7 @@ def _plain_answer(entries: list[dict], approx: bool, notes: list[dict], fams: li
     if approx:
         lines.append("没有找到完全相同的代码，下面是最接近的条目，请核对面板显示：\n")
     for e in entries:
-        tag = {"local": "（现场录入）", "auto": "（手册自动提取，未人工核对）"}.get(e.get("origin"), "")
+        tag = {"local": "（现场录入）", "case": "（本厂现场案例）", "auto": "（手册自动提取，未人工核对）"}.get(e.get("origin"), "")
         lines.append(f"### {e['code']}（{e['series']}）{e['name']}{tag}")
         lines.append(f"- **可能原因**：{e['cause']}")
         lines.append(f"- **处理办法**：{e['remedy']}")
@@ -544,6 +545,7 @@ def health() -> dict:
         "series": len(kb.series),
         "entries": len(kb.entries),
         "admin": bool(settings.tokens),
+        "cases": settings.cases_enabled,
         "admin_hint": None if settings.tokens else settings.admin_hint(),
         "profile": "small" if settings.small_model else "full",
         "families": len(expert.families),
@@ -722,6 +724,7 @@ async def diagnose(
         if key not in seen:
             seen.add(key)
             unique.append(e)
+    unique.sort(key=lambda e: (e.origin != "case", -e.hits if e.origin == "case" else 0))  # repair results from this plant come first
     entry_dicts = [e.to_dict() for e in unique[: 4 if settings.small_model else 12]]
 
     if series_id and entry_dicts and all(e["series"] != series_id for e in entry_dicts):
@@ -765,6 +768,49 @@ async def diagnose(
             "warnings": warnings,
         }
     )
+
+
+class CaseIn(BaseModel):
+    series: str
+    code: str
+    cause: str = ""
+    remedy: str = ""
+    reporter: str = ""
+
+
+@app.post("/api/cases")
+def record_case(body: CaseIn, request: Request) -> dict:
+    """Maintenance staff record what the fault really was and what fixed it (shown first on later queries)."""
+    if not settings.cases_enabled:
+        raise HTTPException(403, "管理员关闭了现场案例记录")
+    _check_rate(request)
+    if len(body.cause.strip()) < 2 and len(body.remedy.strip()) < 2:
+        raise HTTPException(400, "请写一下实际原因或处理办法")
+    series_id = kb.canonical_series(body.series) if body.series.strip() else ""
+    known = kb.lookup(body.code, series_id or None)
+    name = next((e.name for e in known if e.name), "") or "现场案例"
+    try:
+        entry, new = store.add_case({"series": series_id, "code": body.code, "name": name, "cause": body.cause, "remedy": body.remedy, "reporter": body.reporter})
+    except StoreError as exc:
+        raise _bad(exc)
+    _refresh_entries()
+    audit.add(entry.get("reporter") or "现场", "public", _client_ip(request), "POST /cases", f"{'记录' if new else '确认'}案例 {entry['series']} {entry['code']}：{entry['cause'][:60]}")
+    return {"ok": True, "new": new, "id": entry["id"], "hits": entry["hits"]}
+
+
+@app.post("/api/cases/{entry_id}/confirm")
+def confirm_case(entry_id: str, request: Request) -> dict:
+    """'我也是这个原因': one more person saw the same cause."""
+    if not settings.cases_enabled:
+        raise HTTPException(403, "管理员关闭了现场案例记录")
+    _check_rate(request)
+    try:
+        e = store.confirm_case(entry_id)
+    except KeyError:
+        raise HTTPException(404, "案例不存在")
+    _refresh_entries()
+    audit.add("现场", "public", _client_ip(request), "POST /cases/confirm", f"确认案例 {e['series']} {e['code']}")
+    return {"ok": True, "hits": e["hits"]}
 
 
 # --------------------------------------------------------------------- admin
@@ -988,6 +1034,53 @@ def admin_purge_auto_entries(request: Request) -> dict:
     snaps.save("清除全部自动提取词条", request.state.who, gone, [])
     _note(request, f"清除全部自动提取词条 {len(gone)} 条")
     return {"entries": len(gone), "undo": bool(gone)}
+
+
+class SeriesMerge(BaseModel):
+    src: str
+    dst: str
+
+
+class SeriesBrand(BaseModel):
+    series: str
+    brand: str = ""
+
+
+@admin.get("/series")
+def admin_series() -> list[dict]:
+    """Series with how many local entries each has (only local ones can be merged or re-branded)."""
+    local: dict[str, int] = {}
+    for e in store.list_entries():
+        local[e["series"]] = local.get(e["series"], 0) + 1
+    out = []
+    for s in kb.series_list():
+        out.append({"id": s["id"], "brand": s.get("brand", ""), "total": s["count"], "local": local.get(s["id"], 0), "from_file": not str(s.get("source", "")).startswith("现场录入")})
+    return sorted(out, key=lambda x: (x["brand"] or "~", x["id"]))
+
+
+@admin.post("/series/merge")
+def admin_series_merge(body: SeriesMerge, request: Request) -> dict:
+    """Move the local entries/documents of one series into another (the manual files in data/ are not touched)."""
+    src, dst = body.src.strip(), kb.canonical_series(body.dst)
+    if not src or not dst or src == dst:
+        raise HTTPException(400, "请选择两个不同的系列")
+    res = store.rename_series(src, dst)
+    cands = candidates.rename_series(src, dst)
+    if not (res["entries"] or res["docs"] or cands):
+        raise HTTPException(400, f"{src} 下没有可合并的本厂条目（来自手册文件 data/*.psv 的系列不能在这里改名）")
+    _refresh_entries()
+    _note(request, f"合并系列 {src} → {dst}：条目 {res['entries']}，资料 {res['docs']}，待审核 {cands}")
+    return {**res, "candidates": cands, "dst": dst}
+
+
+@admin.post("/series/brand")
+def admin_series_brand(body: SeriesBrand, request: Request) -> dict:
+    n = store.set_brand(body.series.strip(), body.brand.strip())
+    if not n:
+        raise HTTPException(400, "这个系列下没有本厂条目，品牌不能在这里修改（手册文件的品牌写在 .psv 头部 # brand:）")
+    _refresh_entries()
+    _note(request, f"{body.series} 品牌改为「{body.brand.strip()}」，{n} 条")
+    return {"entries": n}
 
 
 @admin.get("/undo")

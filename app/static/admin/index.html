@@ -179,6 +179,9 @@
           <div id="enMsg"></div>
         </form>
       </div>
+      <div class="card"><h2>系列 / 品牌管理</h2>
+        <div class="sub">把重复的系列合并（如 ACS 580 并入 ACS580），或修改品牌。只对本厂录入/自动提取的条目有效；来自手册文件的系列不能在这里改名。</div>
+        <div id="serList" class="sub">加载中…</div><div id="serMsg"></div></div>
       <div class="card"><h2>本厂条目</h2>
         <div class="actions"><button class="danger" id="enPurgeAuto">删除全部“手册自动提取”的条目</button></div>
         <div id="enList" class="sub">加载中…</div></div>
@@ -307,7 +310,7 @@
       fill($('eReset'), [['', '（不填）']].concat(Object.keys(j.reset_labels).map(function (k) { return [k, j.reset_labels[k]]; })));
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
       showStats(j.stats); showUndo(j);
-      loadDocs(); loadEntries(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadLlm();
+      loadDocs(); loadEntries(); loadSeries(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadLlm();
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
       $('login').classList.remove('hide'); $('app').classList.add('hide');
@@ -650,13 +653,35 @@
       entries = list;
       $('enList').innerHTML = list.length ? list.map(function (e) {
         return '<div class="item"><div class="top"><div><b>' + esc(e.code) + '</b> · ' + esc((e.brand ? e.brand + ' ' : '') + e.series) + ' · ' + esc(e.name) +
-          (e.auto ? ' <span class="tag">手册自动提取</span>' : '') +
+          (e.auto ? ' <span class="tag">手册自动提取</span>' : '') + (e.case ? ' <span class="tag">现场案例' + (e.reporter ? '·' + esc(e.reporter) : '') + (e.hits ? '·' + e.hits + '人确认' : '') + '</span>' : '') +
           '<div class="tag">原因：' + esc(e.cause) + '</div><div class="tag">处理：' + esc(e.remedy) + '</div></div>' +
           '<div class="btns"><button class="small" data-edit="' + esc(e.id) + '">编辑</button>' +
           '<button class="small danger" data-del="' + esc(e.id) + '">删除</button></div></div></div>';
       }).join('') : '还没有本厂条目。';
     }).catch(function (e) { $('enList').textContent = e.message; });
   }
+  function loadSeries() {
+    api('GET', '/series').then(function (list) {
+      $('serList').innerHTML = list.map(function (s) {
+        return '<div class="item"><div class="top"><div><b>' + esc(s.id) + '</b> <span class="tag">' + esc(s.brand || '未分品牌') + ' · 共 ' + s.total + ' 条，本厂 ' + s.local + ' 条' + (s.from_file ? ' · 手册文件' : '') + '</span></div>' +
+          (s.local ? '<div class="btns"><button class="small" data-sbrand="' + esc(s.id) + '">改品牌</button><button class="small" data-smerge="' + esc(s.id) + '">合并到…</button></div>' : '') + '</div></div>';
+      }).join('');
+    }).catch(function (e) { $('serList').textContent = e.message; });
+  }
+  $('serList').onclick = function (ev) {
+    var b = ev.target, id = b.getAttribute && (b.getAttribute('data-sbrand') || b.getAttribute('data-smerge'));
+    if (!id) return;
+    var req;
+    if (b.getAttribute('data-sbrand')) {
+      var br = prompt('「' + id + '」的品牌（如 ABB、台达）：', ''); if (br === null) return;
+      req = api('POST', '/series/brand', { series: id, brand: br });
+    } else {
+      var dst = prompt('把「' + id + '」的本厂条目合并到哪个系列？（输入目标系列名，如 ACS580）', ''); if (!dst) return;
+      if (!confirm('确定把 ' + id + ' 合并到 ' + dst + '？')) return;
+      req = api('POST', '/series/merge', { src: id, dst: dst });
+    }
+    req.then(function () { msg('serMsg', '已完成。'); loadSeries(); loadEntries(); refreshStats(); }).catch(function (e) { msg('serMsg', e.message, 'err'); });
+  };
   $('enPurgeAuto').onclick = function () {
     if (!confirm('删除所有“手册自动提取”的条目？手工录入的条目不受影响。删除后可重新提取。')) return;
     api('POST', '/entries/purge-auto').then(function (j) { msg('enMsg', '已删除 ' + j.entries + ' 条自动提取的条目。'); loadEntries(); refreshStats(); })

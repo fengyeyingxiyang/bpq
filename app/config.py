@@ -109,6 +109,7 @@ class Settings:
         self.load_llm_env()
 
         self.max_image_mb = float(os.getenv("MAX_IMAGE_MB", "10"))
+        self.cases_enabled = _bool("CASES_ENABLED", True)  # anyone on the query page may record a repair result
         self.rate_limit_per_min = int(os.getenv("RATE_LIMIT_PER_MIN", "20"))
         self.trust_proxy = _bool("TRUST_PROXY", False)
 
