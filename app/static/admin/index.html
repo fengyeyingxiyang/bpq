@@ -184,6 +184,7 @@
         <div id="serList" class="sub">加载中…</div><div id="serMsg"></div></div>
       <div class="card"><h2>本厂条目</h2>
         <div class="actions"><button class="danger" id="enPurgeAuto">删除全部“手册自动提取”的条目</button></div>
+        <div id="caseTodo" class="msg err hide" style="margin-bottom:8px"></div>
         <div id="enList" class="sub">加载中…</div></div>
     </section>
 
@@ -673,11 +674,14 @@
       entries = list;
       $('enList').innerHTML = list.length ? list.map(function (e) {
         return '<div class="item"><div class="top"><div><b>' + esc(e.code) + '</b> · ' + esc((e.brand ? e.brand + ' ' : '') + e.series) + ' · ' + esc(e.name) +
-          (e.auto ? ' <span class="tag">手册自动提取</span>' : '') + (e.case ? ' <span class="tag">现场案例' + (e.reporter ? '·' + esc(e.reporter) : '') + (e.hits ? '·' + e.hits + '人确认' : '') + '</span>' : '') +
+          (e.pending ? ' <span class="tag" style="background:#fff4e0;color:#8a5300">⏳待审核</span>' : '') + (e.auto ? ' <span class="tag">手册自动提取</span>' : '') + (e.case ? ' <span class="tag">现场案例' + (e.reporter ? '·' + esc(e.reporter) : '') + (e.hits ? '·' + e.hits + '人确认' : '') + '</span>' : '') +
           '<div class="tag">原因：' + esc(e.cause) + '</div><div class="tag">处理：' + esc(e.remedy) + '</div></div>' +
-          '<div class="btns"><button class="small" data-edit="' + esc(e.id) + '">编辑</button>' +
+          '<div class="btns">' + (e.pending ? '<button class="small primary" data-approve="' + esc(e.id) + '">通过</button>' : '') + '<button class="small" data-edit="' + esc(e.id) + '">编辑</button>' +
           '<button class="small danger" data-del="' + esc(e.id) + '">删除</button></div></div></div>';
       }).join('') : '还没有本厂条目。';
+      var np = list.filter(function (e) { return e.pending; }).length;
+      $('caseTodo').classList.toggle('hide', !np);
+      $('caseTodo').textContent = np ? '有 ' + np + ' 条现场案例等待审核：点“通过”才会在查询里显示，不合适的点“删除”。' : '';
     }).catch(function (e) { $('enList').textContent = e.message; });
   }
   function loadSeries() {
@@ -708,8 +712,10 @@
       .catch(function (e) { msg('enMsg', e.message, 'err'); });
   };
   $('enList').onclick = function (ev) {
-    var id = ev.target.dataset.edit, del = ev.target.dataset.del;
-    if (del) {
+    var id = ev.target.dataset.edit, del = ev.target.dataset.del, ok = ev.target.dataset.approve;
+    if (ok) {
+      api('POST', '/entries/' + ok + '/approve').then(function () { msg('enMsg', '已通过，查询页立即可见。'); loadEntries(); }).catch(function (e) { msg('enMsg', e.message, 'err'); });
+    } else if (del) {
       if (!confirm('确定删除这条故障条目？')) return;
       api('DELETE', '/entries/' + del).then(function () { loadEntries(); refreshStats(); }).catch(function (e) { msg('enMsg', e.message, 'err'); });
     } else if (id) {

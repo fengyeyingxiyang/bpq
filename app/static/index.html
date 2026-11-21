@@ -322,7 +322,7 @@
         .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || '保存失败'); return j; }); })
         .then(function (j) {
           try { localStorage.setItem('caseWho', who); } catch (e) {}
-          $('csMsg').textContent = j.new ? '已保存，下次查到这个代码会排在最前面。' : '本厂已有相同记录，已算作一次确认。'; t.disabled = true;
+          $('csMsg').textContent = j.pending ? '已提交，管理员审核通过后会显示在查询结果里。' : j.new ? '已保存，下次查到这个代码会排在最前面。' : '本厂已有相同记录，已算作一次确认。'; t.disabled = true;
         }).catch(function (e) { $('csMsg').textContent = e.message; });
     }
   });

@@ -260,6 +260,7 @@ class LocalStore:
             "case": bool(data.get("case")),  # a repair result recorded on site from the query page
             "reporter": s("reporter", 20),
             "hits": max(0, int(data.get("hits") or 0)),
+            "pending": bool(data.get("pending")),  # a case waiting for the admin's approval: not shown in queries yet
         }
         if not out["code"]:
             raise StoreError("请填写故障代码")
@@ -334,13 +335,23 @@ class LocalStore:
                 self._save_entries()
             return len(add)
 
-    def add_case(self, data: dict) -> tuple[dict, bool]:
+    def approve_case(self, entry_id: str) -> dict:
+        with self._lock:
+            for e in self._entries:
+                if e["id"] == entry_id and e.get("case"):
+                    e["pending"] = False
+                    e["updated"] = int(time.time())
+                    self._save_entries()
+                    return dict(e)
+        raise KeyError(entry_id)
+
+    def add_case(self, data: dict, review: bool = True) -> tuple[dict, bool]:
         """Record a repair result. The same cause for the same code is not stored twice: it counts as a confirmation.
 
         Returns (entry, is_new).
         """
         with self._lock:
-            clean = self._clean_entry({**data, "case": True, "hits": 0})
+            clean = self._clean_entry({**data, "case": True, "hits": 0, "pending": review})
             key = (norm(clean["series"]), norm(clean["code"]), norm(clean["cause"] + clean["remedy"]))
             for e in self._entries:
                 if e.get("case") and (norm(e["series"]), norm(e["code"]), norm(e["cause"] + e["remedy"])) == key:
@@ -355,7 +366,7 @@ class LocalStore:
     def confirm_case(self, entry_id: str) -> dict:
         with self._lock:
             for e in self._entries:
-                if e["id"] == entry_id and e.get("case"):
+                if e["id"] == entry_id and e.get("case") and not e.get("pending"):
                     e["hits"] = int(e.get("hits") or 0) + 1
                     self._save_entries()
                     return dict(e)
@@ -406,6 +417,8 @@ class LocalStore:
         out: list[Entry] = []
         with self._lock:
             for e in self._entries:
+                if e.get("pending"):
+                    continue  # not approved yet
                 for code in e["code"].split("/"):
                     code = code.strip()
                     if code:

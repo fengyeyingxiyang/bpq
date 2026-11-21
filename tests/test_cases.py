@@ -6,7 +6,8 @@ def _mk(client, series, code, **kw):
     return client.post("/api/admin/entries", headers=H, json={"series": series, "code": code, "name": "手册名", "cause": "手册原因", "remedy": "手册办法", **kw}).json()
 
 
-def test_case_ranks_first_and_confirmations_count(client):
+def test_case_ranks_first_and_confirmations_count(client, monkeypatch):
+    monkeypatch.setattr(main.settings, "case_review", False)
     _mk(client, "CASEX", "OC1")
     r = client.post("/api/cases", json={"series": "CASEX", "code": "OC1", "cause": "电机进水", "remedy": "烘干换密封圈", "reporter": "老王"})
     assert r.status_code == 200 and r.json()["new"] is True
@@ -88,3 +89,23 @@ def test_pwa_and_tools_files_are_served(client):
         r = client.get(path)
         assert r.status_code == 200 and ctype in r.headers["content-type"], path
     assert "/tools.html" in client.get("/").text and "manifest.json" in client.get("/").text
+
+
+def test_cases_wait_for_admin_approval(client):
+    _mk(client, "REVX", "E9")
+    r = client.post("/api/cases", json={"series": "REVX", "code": "E9", "cause": "继电器粘连", "remedy": "更换继电器", "reporter": "小李"}).json()
+    assert r["pending"] is True
+    # not visible, and cannot be confirmed, until approved
+    d = client.post("/api/diagnose", data={"code": "E9", "series": "REVX"}).json()
+    assert all(e["origin"] != "case" for e in d["entries"]) and "继电器粘连" not in d["answer"]
+    assert client.post(f"/api/cases/{r['id']}/confirm").status_code == 404
+    listed = [e for e in client.get("/api/admin/entries", headers=H).json() if e["id"] == r["id"]]
+    assert listed and listed[0]["pending"] is True
+    # an admin edit keeps it pending; approval publishes it
+    client.put(f"/api/admin/entries/{r['id']}", headers=H, json={"series": "REVX", "code": "E9", "name": "n", "cause": "继电器触点粘连", "remedy": "更换继电器"})
+    assert next(e for e in client.get("/api/admin/entries", headers=H).json() if e["id"] == r["id"])["pending"] is True
+    assert client.post(f"/api/admin/entries/{r['id']}/approve", headers=H).status_code == 200
+    d = client.post("/api/diagnose", data={"code": "E9", "series": "REVX"}).json()
+    assert d["entries"][0]["origin"] == "case" and "触点粘连" in d["entries"][0]["cause"]
+    assert client.post(f"/api/cases/{r['id']}/confirm").json()["hits"] == 1
+    assert client.post("/api/admin/entries/nope/approve", headers=H).status_code == 404

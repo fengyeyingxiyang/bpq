@@ -792,12 +792,12 @@ def record_case(body: CaseIn, request: Request) -> dict:
     known = kb.lookup(body.code, series_id or None)
     name = next((e.name for e in known if e.name), "") or "现场案例"
     try:
-        entry, new = store.add_case({"series": series_id, "code": body.code, "name": name, "cause": body.cause, "remedy": body.remedy, "reporter": body.reporter})
+        entry, new = store.add_case({"series": series_id, "code": body.code, "name": name, "cause": body.cause, "remedy": body.remedy, "reporter": body.reporter}, review=settings.case_review)
     except StoreError as exc:
         raise _bad(exc)
     _refresh_entries()
     audit.add(entry.get("reporter") or "现场", "public", _client_ip(request), "POST /cases", f"{'记录' if new else '确认'}案例 {entry['series']} {entry['code']}：{entry['cause'][:60]}")
-    return {"ok": True, "new": new, "id": entry["id"], "hits": entry["hits"]}
+    return {"ok": True, "new": new, "id": entry["id"], "hits": entry["hits"], "pending": bool(entry.get("pending"))}
 
 
 @app.post("/api/cases/{entry_id}/confirm")
@@ -1079,6 +1079,18 @@ class TextIn(BaseModel):
 
 _knowledge_endpoints("plans", "改造方案模板", plans, plans_validate)
 _knowledge_endpoints("expert", "排查经验库", expert, expert_validate)
+
+
+@admin.post("/entries/{entry_id}/approve")
+def admin_approve_case(entry_id: str, request: Request) -> dict:
+    """Let a recorded case show up in queries (edit it first with the normal edit button if needed)."""
+    try:
+        e = store.approve_case(entry_id)
+    except KeyError:
+        raise HTTPException(404, "案例不存在")
+    _refresh_entries()
+    _note(request, f"通过案例 {e['series']} {e['code']}")
+    return {"ok": True}
 
 
 class SeriesMerge(BaseModel):
