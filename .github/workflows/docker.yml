@@ -51,14 +51,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: fault-assistant-${{ matrix.name }}
-          retention-days: 3  # every run adds ~70 MB; the free storage quota ran out with the default 90 days
+          retention-days: 1  # only a hand-over to the release job; the files people download are on the Releases page
           path: |
             dist/release/*.zip
             dist/release/*.tar.gz
 
   release:
+    # Publishes the built packages as plain files on the Releases page (no extra zip around them, and no
+    # Actions storage quota). A v* tag makes a normal release; any other run updates the rolling "nightly" pre-release.
     needs: binary
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -67,10 +69,33 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - name: Point the nightly tag at this commit
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PATCH repos/${{ github.repository }}/git/refs/tags/nightly -f sha=${{ github.sha }} -F force=true \
+          || gh api -X POST repos/${{ github.repository }}/git/refs -f ref=refs/tags/nightly -f sha=${{ github.sha }}
+      - name: Release (v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*
           generate_release_notes: true
+      - name: Nightly pre-release (every other run)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: 最新构建（测试版，自动更新）
+          prerelease: true
+          make_latest: "false"
+          overwrite_files: true
+          body: |
+            自动构建的测试版，每次构建都会替换下面的文件。
+            分支：`${{ github.ref_name }}`　提交：`${{ github.sha }}`
+            正式版本请看带 v 开头版本号的发布。
+          files: artifacts/*
 
   image:
     needs: test
