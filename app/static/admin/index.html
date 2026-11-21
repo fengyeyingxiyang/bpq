@@ -174,6 +174,7 @@
           <label for="eReset">复位方式</label><select id="eReset"></select>
           <div class="actions">
             <button type="submit" class="primary">保存</button>
+            <button type="button" id="enSaveOk" class="primary hide">保存并通过（上线）</button>
             <button type="button" id="enCancel" class="hide">取消编辑</button>
           </div>
           <div id="enMsg"></div>
@@ -723,16 +724,25 @@
       editEntry = e; $('enFormTitle').textContent = '编辑故障条目';
       $('eSeries').value = e.series; $('eBrand').value = e.brand || ''; $('eCode').value = e.code; $('eName').value = e.name;
       $('eCause').value = e.cause; $('eRemedy').value = e.remedy; $('eReset').value = e.reset || '';
-      $('enCancel').classList.remove('hide'); window.scrollTo(0, 0);
+      $('enCancel').classList.remove('hide'); $('enSaveOk').classList.toggle('hide', !e.pending);
+      msg('enMsg', '正在编辑「' + e.code + '」：改完点“保存”' + (e.pending ? '（仍是待审核），或点“保存并通过”直接上线' : '') + '；不改点“取消编辑”。', 'ok');
+      var f = $('enForm').closest('.card'); f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      f.style.transition = 'box-shadow .3s'; f.style.boxShadow = '0 0 0 3px #4a9bea'; setTimeout(function () { f.style.boxShadow = ''; }, 1600);
+      $('eCause').focus({ preventScroll: true });
     }
   };
-  function resetEnForm() { editEntry = null; $('enForm').reset(); $('enFormTitle').textContent = '新增故障条目'; $('enCancel').classList.add('hide'); }
+  function resetEnForm() { editEntry = null; $('enSaveOk').classList.add('hide'); $('enForm').reset(); $('enFormTitle').textContent = '新增故障条目'; $('enCancel').classList.add('hide'); }
   $('enCancel').onclick = function () { resetEnForm(); msg('enMsg', ''); };
+  $('enSaveOk').onclick = function () { approveAfterSave = true; $('enForm').requestSubmit(); };
+  var approveAfterSave = false;
   $('enForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
+    var approve = approveAfterSave, eid = editEntry && editEntry.id; approveAfterSave = false;
     var o = { series: $('eSeries').value, brand: $('eBrand').value.trim(), code: $('eCode').value, name: $('eName').value, cause: $('eCause').value, remedy: $('eRemedy').value, reset: $('eReset').value };
-    apiJson(editEntry ? 'PUT' : 'POST', '/entries' + (editEntry ? '/' + editEntry.id : ''), o).then(function () {
-      resetEnForm(); msg('enMsg', '已保存，查询页立即生效。'); loadEntries(); refreshStats();
+    apiJson(editEntry ? 'PUT' : 'POST', '/entries' + (editEntry ? '/' + editEntry.id : ''), o).then(function (r) {
+      return approve ? api('POST', '/entries/' + eid + '/approve') : r;
+    }).then(function () {
+      resetEnForm(); msg('enMsg', approve ? '已保存并通过，查询页立即可见。' : '已保存，查询页立即生效。'); loadEntries(); refreshStats();
       api('GET', '/ping').then(function (j) { $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join(''); });
     }).catch(function (e) { msg('enMsg', e.message, 'err'); });
   });
