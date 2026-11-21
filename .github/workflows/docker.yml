@@ -51,6 +51,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: fault-assistant-${{ matrix.name }}
+          retention-days: 3  # every run adds ~70 MB; the free storage quota ran out with the default 90 days
           path: |
             dist/release/*.zip
             dist/release/*.tar.gz
