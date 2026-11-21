@@ -9,11 +9,15 @@ from tests.test_extract_api import H, client  # noqa: F401
 
 @pytest.fixture(autouse=True)
 def _clean():
-    (Path(main.settings.local_dir) / "accounts.json").unlink(missing_ok=True)
-    main.accounts.reload()
-    for n in ("equipment.json", "equipment_log.json"):
-        (Path(main.settings.local_dir) / n).unlink(missing_ok=True)
-    main.equip.reload()
+    def wipe():
+        for n in ("accounts.json", "equipment.json", "equipment_log.json"):
+            (Path(main.settings.local_dir) / n).unlink(missing_ok=True)
+        main.accounts.reload()
+        main.equip.reload()
+
+    wipe()
+    yield
+    wipe()  # a leftover account would count as "admin is set up" in the tests that check the disabled state
 
 
 def make(client, name, perms):
