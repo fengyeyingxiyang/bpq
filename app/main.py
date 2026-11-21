@@ -39,6 +39,8 @@ from .extract import (
 from .kb import RESET_LABELS, KnowledgeBase, norm
 from .llm import LLM, LLMError, parse_json_object
 from .plans import Plans
+from .plans import validate as plans_validate
+from .expert import validate as expert_validate
 from .store import KINDS, LocalStore, StoreError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -49,8 +51,8 @@ log.info("admin features: %s", "enabled" if settings.tokens else f"DISABLED (ADM
 kb = KnowledgeBase(settings.data_dir, fallback_dir=bundled_data_dir() if FROZEN else None)
 llmcfg.apply(settings, llmcfg.load(settings))  # options saved from the admin page win over .env
 llm = LLM(settings)
-expert = Expert(settings.data_dir)
-plans = Plans(settings.data_dir)
+expert = Expert(settings.data_dir, Path(settings.local_dir) / "expert.json")
+plans = Plans(settings.data_dir, Path(settings.local_dir) / "plans.json")
 store = LocalStore(settings.local_dir)
 candidates = Candidates(settings.local_dir)
 audit = Audit(settings.local_dir)
@@ -1036,6 +1038,49 @@ def admin_purge_auto_entries(request: Request) -> dict:
     return {"entries": len(gone), "undo": bool(gone)}
 
 
+def _knowledge_endpoints(name: str, label: str, obj, validate):
+    """GET/PUT/DELETE for one editable knowledge file (plan templates, troubleshooting families)."""
+
+    def get() -> dict:
+        path = obj.source_path()
+        return {"text": path.read_text(encoding="utf-8"), "custom": bool(obj.override and obj.override.is_file())}
+
+    def put(body: TextIn, request: Request) -> dict:
+        try:
+            doc = json.loads(body.text)
+        except ValueError as exc:
+            raise HTTPException(400, f"不是有效的 JSON：{exc}")
+        errs = validate(doc)
+        if errs:
+            raise HTTPException(400, "；".join(errs[:6]))
+        obj.override.parent.mkdir(parents=True, exist_ok=True)
+        tmp = obj.override.with_suffix(".tmp")
+        tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, obj.override)
+        obj.reload()
+        _note(request, f"修改{label}")
+        return {"ok": True}
+
+    def delete(request: Request) -> dict:
+        if obj.override and obj.override.is_file():
+            obj.override.unlink()
+        obj.reload()
+        _note(request, f"{label}恢复为程序自带版本")
+        return {"ok": True}
+
+    admin.get(f"/{name}")(get)
+    admin.put(f"/{name}")(put)
+    admin.delete(f"/{name}")(delete)
+
+
+class TextIn(BaseModel):
+    text: str
+
+
+_knowledge_endpoints("plans", "改造方案模板", plans, plans_validate)
+_knowledge_endpoints("expert", "排查经验库", expert, expert_validate)
+
+
 class SeriesMerge(BaseModel):
     src: str
     dst: str
@@ -1118,6 +1163,8 @@ async def admin_restore(request: Request, file: UploadFile = File(...)) -> dict:
     except StoreError as exc:
         raise _bad(exc)
     candidates.reload()
+    plans.reload()
+    expert.reload()
     _refresh_entries()
     _note(request, f"恢复备份 {file.filename}：词条 {res['entries']}，资料 {res['docs']}")
     return res

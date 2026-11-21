@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5cab">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon-192.png">
+<title>现场计算器</title>
+<style>
+  :root { --bg:#f3f5f8; --card:#fff; --text:#1b2430; --muted:#627086; --line:#dde3ec; --brand:#0b5cab; --brand-ink:#fff; --warn-bg:#fff4e0; --warn-text:#8a5300; --code-bg:#eef3fa; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f141b; --card:#182029; --text:#e6ebf2; --muted:#93a0b3; --line:#28323f; --brand:#4a9bea; --brand-ink:#07121f; --warn-bg:#3a2c12; --warn-text:#f0c36b; --code-bg:#1f2a37; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; padding:0 16px calc(24px + env(safe-area-inset-bottom)); }
+  main { max-width:640px; margin:0 auto; }
+  h1 { font-size:20px; margin:18px 0 2px; } h2 { font-size:16px; margin:0 0 8px; }
+  .sub, .tag { color:var(--muted); font-size:13px; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin:12px 0; }
+  .tabs button { flex:1; min-width:70px; padding:9px 4px; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:10px; font-size:14px; }
+  .tabs button.on { background:var(--brand); color:var(--brand-ink); border-color:var(--brand); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  label { display:block; font-size:14px; margin-top:10px; }
+  input, select { width:100%; padding:9px 10px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .res { margin-top:12px; padding:10px 12px; background:var(--code-bg); border-radius:8px; font-size:15px; }
+  .res b { font-size:18px; } .warn { background:var(--warn-bg); color:var(--warn-text); padding:8px 10px; border-radius:8px; margin-top:8px; font-size:14px; }
+  a { color:var(--brand); } .hide { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>现场计算器</h1>
+  <div class="sub">结果是估算和起步参考，最终以设备铭牌、变频器手册和电气规范为准。可离线使用。 <a href="/">← 回到故障查询</a></div>
+  <div class="tabs" id="tabs">
+    <button data-t="sel" class="on">选型/电缆</button><button data-t="brk">制动电阻</button><button data-t="sig">4-20mA</button><button data-t="pid">PID整定</button>
+  </div>
+
+  <section id="t-sel" class="card">
+    <h2>变频器与电缆选型</h2>
+    <div class="row2"><label>电机功率 kW<input id="s_kw" type="number" step="any" placeholder="如 11"></label><label>或 铭牌电流 A<input id="s_i" type="number" step="any" placeholder="如 22"></label></div>
+    <div class="row2"><label>电压<select id="s_u"><option>380</option><option>220</option><option>480</option><option>660</option></select></label>
+      <label>负载类型<select id="s_load"><option value="fan">风机/水泵（平方转矩）</option><option value="const">恒转矩（输送机、搅拌）</option><option value="heavy">重载/冲击/起重/破碎</option></select></label></div>
+    <div class="row2"><label>海拔 m<input id="s_alt" type="number" value="0"></label><label>环境温度 ℃<input id="s_t" type="number" value="40"></label></div>
+    <div class="row2"><label>电缆长度 m<input id="s_len" type="number" value="30"></label><label>敷设修正系数（多根并排/高温，1=无）<input id="s_grp" type="number" step="0.05" value="1"></label></div>
+    <div class="res" id="s_out">填写电机功率或电流</div>
+    <div class="tag" style="margin-top:6px">电缆为铜芯、空气中敷设的保守载流量，按电机电流×1.25 选，并保证压降不超过 3%。变频器出线很长（常见：不带屏蔽 &gt;50 m，带屏蔽 &gt;100 m，以手册为准）要加输出电抗器或 dv/dt 滤波器。</div>
+  </section>
+
+  <section id="t-brk" class="card hide">
+    <h2>制动电阻估算</h2>
+    <div class="row2"><label>电机功率 kW<input id="b_kw" type="number" step="any"></label><label>电压<select id="b_u"><option>380</option><option>220</option><option>480</option><option>660</option></select></label></div>
+    <div class="row2"><label>需要的制动转矩 %（常见 100~150）<input id="b_t" type="number" value="100"></label><label>制动占空比 %（制动时间/周期）<input id="b_d" type="number" value="10"></label></div>
+    <div class="res" id="b_out">填写电机功率</div>
+    <div class="tag" style="margin-top:6px">阻值不能小于变频器手册给的最小制动电阻，也不能大于上面的上限（否则制动无力、直流母线过压）。功率按平均功率再留余量；频繁制动、位能负载（起重/下放）一定要按手册选型，并给电阻加温度保护。</div>
+  </section>
+
+  <section id="t-sig" class="card hide">
+    <h2>模拟量换算</h2>
+    <div class="row2"><label>信号类型<select id="g_type"><option value="4-20">4–20 mA</option><option value="0-20">0–20 mA</option><option value="0-10">0–10 V</option><option value="1-5">1–5 V</option></select></label><label>量程下限<input id="g_lo" type="number" value="0"></label></div>
+    <div class="row2"><label>量程上限<input id="g_hi" type="number" value="10"></label><span></span></div>
+    <div class="row2"><label>测到的信号（mA 或 V）<input id="g_sig" type="number" step="any"></label><label>或 对应的数值（压力/流量…）<input id="g_val" type="number" step="any"></label></div>
+    <div class="res" id="g_out">输入信号或数值</div>
+  </section>
+
+  <section id="t-pid" class="card hide">
+    <h2>PID 整定向导</h2>
+    <label>控制对象<select id="p_proc"></select></label>
+    <div class="res" id="p_start"></div>
+    <label>现在的现象<select id="p_sym"></select></label>
+    <div class="res" id="p_adv"></div>
+    <h2 style="margin-top:16px">临界比例度法（Ziegler–Nichols）</h2>
+    <div class="sub">只留 P 作用，增大比例增益直到系统等幅振荡：记下此时的增益 Ku 和振荡周期 Pu（秒）。</div>
+    <div class="row2"><label>Ku<input id="z_ku" type="number" step="any"></label><label>Pu 秒<input id="z_pu" type="number" step="any"></label></div>
+    <label>类型<select id="z_m"><option value="pi">PI（泵/风机常用）</option><option value="p">P</option><option value="pid">PID</option></select></label>
+    <div class="res" id="z_out">填写 Ku 和 Pu</div>
+    <div class="tag" style="margin-top:6px">算出来的是较“激进”的起点，现场通常再把 Kp 减小 30%～50%。整定时负载要稳定，并保证变频器加减速时间不比 PID 响应慢（否则 PID 再怎么调都不稳）。</div>
+  </section>
+</main>
+<script src="/calc.js"></script>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function n(id) { var v = parseFloat($(id).value); return isFinite(v) ? v : NaN; }
+  function f(x, d) { return (Math.round(x * Math.pow(10, d || 1)) / Math.pow(10, d || 1)).toString(); }
+  var tabs = $('tabs');
+  tabs.onclick = function (e) {
+    var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (!t) return;
+    Array.prototype.forEach.call(tabs.children, function (b) { b.classList.toggle('on', b === e.target); });
+    ['sel', 'brk', 'sig', 'pid'].forEach(function (k) { $('t-' + k).classList.toggle('hide', k !== t); });
+  };
+  function sel() {
+    var u = n('s_u'), i = n('s_i'), kw = n('s_kw');
+    if (isNaN(i) && !isNaN(kw)) i = Calc.motorCurrent(kw, u);
+    if (isNaN(i)) { $('s_out').textContent = '填写电机功率或电流'; return; }
+    var d = Calc.selectDrive(i, $('s_load').value, n('s_alt') || 0, isNaN(n('s_t')) ? 40 : n('s_t'));
+    var c = Calc.pickCable(i, n('s_grp') || 1, n('s_len') || 0, u);
+    var h = '电机电流约 <b>' + f(i) + ' A</b>' + (isNaN(n('s_i')) ? '（按效率0.9、功率因数0.85估算，以铭牌为准）' : '') +
+      '<br>变频器额定输出电流 ≥ <b>' + f(d.need) + ' A</b>（负载系数 ' + d.factor + '，降容系数 ' + f(d.derate, 2) + '）' +
+      '<br>电缆：' + (c.size ? '铜芯 <b>' + c.size + ' mm²</b>（载流 ' + c.ampacity + ' A，压降约 ' + f(c.drop) + '%，接地线 ≥ ' + c.pe + ' mm²）' + (c.bumped ? '，已因压降加粗' : '') : '超出表格范围，请按规范设计');
+    $('s_out').innerHTML = h;
+  }
+  ['s_kw', 's_i', 's_u', 's_load', 's_alt', 's_t', 's_len', 's_grp'].forEach(function (id) { $(id).oninput = sel; });
+  function brk() {
+    var kw = n('b_kw'); if (isNaN(kw)) { $('b_out').textContent = '填写电机功率'; return; }
+    var r = Calc.brakeResistor(kw, n('b_t') || 100, n('b_d') || 0, n('b_u'));
+    $('b_out').innerHTML = '制动峰值功率约 <b>' + f(r.peak / 1000) + ' kW</b>；电阻阻值 ≤ <b>' + f(r.rMax) + ' Ω</b>（直流母线制动阈值按 ' + r.udc + ' V）<br>电阻平均功率 ≥ <b>' + f(r.avg / 1000 * 1.2, 2) + ' kW</b>（含 20% 余量）';
+  }
+  ['b_kw', 'b_u', 'b_t', 'b_d'].forEach(function (id) { $(id).oninput = brk; });
+  var lastSig = '';
+  function sig(src) {
+    var type = $('g_type').value, lo = n('g_lo'), hi = n('g_hi'), unit = type.indexOf('-20') > 0 ? 'mA' : 'V';
+    if (isNaN(lo) || isNaN(hi) || hi === lo) { $('g_out').textContent = '量程上下限不能相同'; return; }
+    var h = '';
+    if (src === 'val' && !isNaN(n('g_val'))) { var s = Calc.valueToSig(n('g_val'), type, lo, hi); h = '数值 ' + n('g_val') + ' 对应信号 <b>' + f(s, 2) + ' ' + unit + '</b>'; }
+    else if (!isNaN(n('g_sig'))) {
+      var sg = n('g_sig'), r = Calc.RANGES[type], v = Calc.sigToValue(sg, type, lo, hi);
+      h = '信号 ' + sg + ' ' + unit + ' 对应 <b>' + f(v, 2) + '</b>（' + f((sg - r[0]) / (r[1] - r[0]) * 100) + '%）';
+      if (type === '4-20' && sg < 3.6) h += '<div class="warn">低于 3.6 mA：多半是断线、变送器没供电或接反。</div>';
+      if (type === '4-20' && sg > 21) h += '<div class="warn">高于 21 mA：超量程或回路故障。</div>';
+    } else { h = '输入信号或数值'; }
+    $('g_out').innerHTML = h;
+  }
+  ['g_type', 'g_lo', 'g_hi', 'g_sig'].forEach(function (id) { $(id).oninput = function () { sig('sig'); }; });
+  $('g_val').oninput = function () { sig('val'); };
+  var PROC = {
+    '压力（水泵恒压供水）': ['Kp 0.8～2（增益 80%～200%）', 'Ti 5～15 秒', 'Td 不用', '加减速时间 10～30 秒'],
+    '流量': ['Kp 0.3～1', 'Ti 2～8 秒', 'Td 不用（流量信号噪声大）', '反馈要加滤波 0.5～2 秒'],
+    '风压/风量（风机）': ['Kp 0.5～1.5', 'Ti 3～10 秒', 'Td 不用', '加减速时间别太短，避免喘振'],
+    '液位': ['Kp 2～5', 'Ti 60～200 秒（有时只用 P）', 'Td 不用', '液位本身很慢，别指望快'],
+    '温度': ['Kp 1～5', 'Ti 60～300 秒', 'Td 0～30 秒（可选）', '测温滞后大，宁慢勿快']
+  };
+  var SYM = {
+    '来回振荡、转速忽高忽低': '先减小 Kp（降一半），再加大 Ti。仍振荡：检查反馈信号是否抖动，加滤波；检查变频器加减速时间是否过短。',
+    '响应太慢、很久才到设定值': '先增大 Kp（加倍试），再适当减小 Ti。别同时大改两项，一次只动一个。',
+    '到设定值后冲过头很多（超调）': '加大 Ti，或减小 Kp。位能/大惯量负载还要放慢加速时间。',
+    '稳定后总有一点偏差': '减小 Ti（积分更强）。仍有偏差：看输出是否已到上下限，或传感器量程设置不对。',
+    '反馈信号有毛刺、输出乱抖': '去掉 D 作用；反馈加滤波；检查模拟量线是否用屏蔽线并单端接地、是否与动力线分开走。',
+    '启动时一下冲到最高频率': '设定 PID 的初始值/预置频率，或限制 PID 输出上限；检查反馈极性（正作用/反作用）是否设反。',
+    '设定值升高，转速反而下降': '反馈极性反了：把 PID 的正作用/反作用切换过来。'
+  };
+  $('p_proc').innerHTML = Object.keys(PROC).map(function (k) { return '<option>' + k + '</option>'; }).join('');
+  $('p_sym').innerHTML = '<option value="">（没有问题，先看起步值）</option>' + Object.keys(SYM).map(function (k) { return '<option>' + k + '</option>'; }).join('');
+  function pid() {
+    $('p_start').innerHTML = '<b>起步值（不是定值，现场再调）</b><br>' + PROC[$('p_proc').value].join('<br>') + '<br><span class="tag">不同品牌的增益有的用“%”，有的用倍数，以手册为准。</span>';
+    var s = $('p_sym').value; $('p_adv').innerHTML = s ? SYM[s] : '先用起步值运行，观察一个完整的升/降设定值过程，再按现象调整。';
+  }
+  $('p_proc').onchange = pid; $('p_sym').onchange = pid; pid();
+  function zn() {
+    var ku = n('z_ku'), pu = n('z_pu'); if (isNaN(ku) || isNaN(pu) || pu <= 0) { $('z_out').textContent = '填写 Ku 和 Pu'; return; }
+    var r = Calc.zn(ku, pu, $('z_m').value);
+    $('z_out').innerHTML = 'Kp = <b>' + f(r.kp, 2) + '</b>' + (r.ti ? '；Ti = <b>' + f(r.ti, 1) + ' 秒</b>' : '') + (r.td ? '；Td = <b>' + f(r.td, 1) + ' 秒</b>' : '') + '<br><span class="tag">现场建议先取 Kp×0.5～0.7 再试。</span>';
+  }
+  ['z_ku', 'z_pu', 'z_m'].forEach(function (id) { $(id).oninput = zn; });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>

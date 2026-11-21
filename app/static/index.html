@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b5cab">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <title>变频器故障查询</title>
 <style>
   :root {
@@ -87,12 +90,25 @@
   .note img { max-width: 100%; border-radius: 8px; border: 1px solid var(--line); margin-top: 6px; display: block; }
   .note a { color: var(--brand); }
   .local { background: var(--warn-bg); color: var(--warn-text); border-radius: 6px; padding: 0 6px; font-size: 12px; }
+  #printSheet { display: none; }
+  .planbtns { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; }
+  .planbtns button { padding: 7px 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; font-size: 14px; }
+  .toolslink { font-size: 14px; margin-top: 6px; display: inline-block; }
+  @media print {
+    body.printing main > *:not(#printSheet) { display: none !important; }
+    body.printing #printSheet { display: block; color: #000; background: #fff; font-size: 13px; }
+    body.printing { background: #fff; padding: 0; }
+    #printSheet h2 { font-size: 16px; margin: 14px 0 4px; } #printSheet li { list-style: none; margin: 3px 0; }
+    #printSheet ul { padding-left: 4px; margin: 0; } .sign { display: flex; gap: 24px; margin-top: 28px; }
+    .sign span { flex: 1; border-top: 1px solid #000; padding-top: 4px; }
+  }
 </style>
 </head>
 <body>
 <main>
   <header>
     <h1 id="siteTitle">变频器故障查询</h1>
+    <a class="toolslink" href="/tools.html">🧮 现场计算器（选型、电缆、制动电阻、4-20mA、PID）</a>
     <div class="sub" id="siteSub">输入故障代码，或拍下面板照片，给出说明、原因和处理办法</div>
   </header>
 
@@ -144,6 +160,7 @@
   </form>
 
   <div id="out"></div>
+  <div id="printSheet"></div>
   <footer>内容整理自施耐德官方手册，现场处理请以原版手册为准</footer>
 </main>
 
@@ -425,6 +442,42 @@
     if (p.safety && p.safety.length) h += '<div class="safety">' + p.safety.map(esc).join('<br>') + '</div>';
     return h + '</div></details>';
   }
+  var lastPlan = null;
+  function today() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+  function planText(d) {
+    var t = ['改造工作清单  ' + today(), '需求：' + $('pNeed').value.trim(), ''];
+    d.plans.forEach(function (p) {
+      t.push('【' + p.title + '】' + p.summary);
+      if (p.confirm && p.confirm.length) t.push('开工前确认：' + p.confirm.join('；'));
+      p.sections.forEach(function (sec) { t.push('', '■ ' + sec.title); sec.items.forEach(function (it) { t.push('☐ ' + it); }); });
+      if (p.safety && p.safety.length) t.push('', '安全提示：' + p.safety.join('；'));
+      t.push('');
+    });
+    t.push(d.safety || '', '', '施工人：________  验收人：________  日期：________');
+    return t.join('\n');
+  }
+  function planSheet(d) {
+    var h = '<h1 style="font-size:20px">改造工作清单</h1><div>日期：' + today() + '　　设备/位置：______________________</div><div>需求：' + esc($('pNeed').value.trim()) + '</div>';
+    d.plans.forEach(function (p) {
+      h += '<h2>' + esc(p.title) + '</h2><div>' + esc(p.summary) + '</div>';
+      if (p.confirm && p.confirm.length) h += '<div><b>开工前确认：</b>' + esc(p.confirm.join('；')) + '</div>';
+      p.sections.forEach(function (sec) { h += '<h2 style="font-size:14px">' + esc(sec.title) + '</h2><ul>' + sec.items.map(function (it) { return '<li>☐ ' + esc(it) + '</li>'; }).join('') + '</ul>'; });
+      if (p.safety && p.safety.length) h += '<div><b>安全提示：</b>' + esc(p.safety.join('；')) + '</div>';
+    });
+    return h + '<div style="margin-top:10px;font-size:12px">' + esc(d.safety || '') + '</div><div class="sign"><span>施工人</span><span>验收人</span><span>日期</span></div>';
+  }
+  $('out').addEventListener('click', function (ev) {
+    var id = ev.target && ev.target.id;
+    if (id === 'planPrint' && lastPlan) {
+      $('printSheet').innerHTML = planSheet(lastPlan); document.body.classList.add('printing');
+      window.onafterprint = function () { document.body.classList.remove('printing'); };
+      setTimeout(function () { window.print(); }, 50);
+    } else if (id === 'planCopy' && lastPlan) {
+      var txt = planText(lastPlan), done = function () { ev.target.textContent = '已复制'; };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { window.prompt('复制下面的文字：', txt); });
+      else window.prompt('复制下面的文字：', txt);
+    }
+  });
   function renderPlan(d) {
     var h = '';
     (d.warnings || []).forEach(function (w) { h += '<div class="notice warn">' + esc(w) + '</div>'; });
@@ -444,7 +497,9 @@
       });
       h += '</div>';
     }
+    h += '<div class="planbtns"><button type="button" id="planPrint">打印 / 存为 PDF 工单</button><button type="button" id="planCopy">复制为清单文本</button></div>';
     h += '</div><div class="safety">' + esc(d.safety) + '</div>';
+    lastPlan = d;
     show(h);
     $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -465,6 +520,7 @@
   });
 
   renderHist();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
 })();
 </script>
 </body>

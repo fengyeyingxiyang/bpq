@@ -18,11 +18,52 @@ log = logging.getLogger("plans")
 SMALL_KEEP = ("方案思路", "参数设置", "调试步骤", "常见问题")
 
 
+def validate(doc) -> list[str]:
+    """Problems that would break the page (empty list = fine)."""
+    errs: list[str] = []
+    if not isinstance(doc, dict) or not isinstance(doc.get("plans"), list) or not doc["plans"]:
+        return ["最外层必须是 {\"plans\": [ ... ]}，且至少有一个方案"]
+    seen: set[str] = set()
+    for i, p in enumerate(doc["plans"], 1):
+        tag = f"第 {i} 个方案"
+        if not isinstance(p, dict):
+            errs.append(f"{tag}不是对象")
+            continue
+        tag = f"方案「{p.get('title') or p.get('id') or i}」"
+        for k in ("id", "title", "summary"):
+            if not str(p.get(k, "")).strip():
+                errs.append(f"{tag}缺少 {k}")
+        if p.get("id") in seen:
+            errs.append(f"{tag}的 id 重复：{p.get('id')}")
+        seen.add(p.get("id"))
+        if not isinstance(p.get("keywords"), list) or not p["keywords"]:
+            errs.append(f"{tag}需要 keywords（用来匹配用户的描述）")
+        secs = p.get("sections")
+        if not isinstance(secs, list) or not secs:
+            errs.append(f"{tag}需要 sections")
+        else:
+            for s in secs:
+                if not isinstance(s, dict) or not s.get("title") or not isinstance(s.get("items"), list):
+                    errs.append(f"{tag}的 sections 每项需要 title 和 items 列表")
+                    break
+    return errs
+
+
 class Plans:
-    def __init__(self, data_dir: str | Path):
-        self.plans: dict[str, dict] = {}
-        self.generic: dict = {}
-        path = data_file(data_dir, "plans/plans.json")
+    def __init__(self, data_dir: str | Path, override: str | Path | None = None):
+        self.data_dir = data_dir
+        self.override = Path(override) if override else None  # the plant's own edited copy (local/plans.json)
+        self.reload()
+
+    def source_path(self) -> Path:
+        if self.override and self.override.is_file():
+            return self.override
+        return data_file(self.data_dir, "plans/plans.json")
+
+    def reload(self) -> None:
+        self.plans = {}
+        self.generic = {}
+        path = self.source_path()
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:

@@ -259,6 +259,26 @@
         <div id="auditList" class="sub" style="margin-top:8px;max-height:320px;overflow:auto"></div>
       </div>
       <div class="card">
+        <h2>改造方案模板</h2>
+        <div class="sub">用 JSON 编辑“改造方案”的模板：可以改步骤、参数，也可以复制一个方案改成新的（id 不能重复，keywords 决定哪些描述会匹配到它）。保存前会检查格式，错了不会生效。备份 zip 里包含你的修改。</div>
+        <div class="actions"><button data-kload="plans">载入编辑</button></div>
+        <div id="k_plans_box" class="hide">
+          <textarea id="k_plans" rows="18" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px"></textarea>
+          <div class="actions"><button class="primary" data-ksave="plans">保存（立即生效）</button><button data-kreset="plans">恢复程序自带版本</button></div>
+        </div>
+        <div id="k_plans_msg"></div>
+      </div>
+      <div class="card">
+        <h2>排查经验库</h2>
+        <div class="sub">故障类别的原理、常见原因、排查步骤、现场经验（field）、追问（ask）和“症状词→类别”的对应。把你们厂的实际经验写进 field，查询页就会显示。</div>
+        <div class="actions"><button data-kload="expert">载入编辑</button></div>
+        <div id="k_expert_box" class="hide">
+          <textarea id="k_expert" rows="18" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px"></textarea>
+          <div class="actions"><button class="primary" data-ksave="expert">保存（立即生效）</button><button data-kreset="expert">恢复程序自带版本</button></div>
+        </div>
+        <div id="k_expert_msg"></div>
+      </div>
+      <div class="card">
         <h2>重新读取手册库</h2>
         <div class="sub">手工修改了 data 文件夹里的 .psv 手册文件后点这里，不用重启。</div>
         <div class="actions"><button id="btnReload">重新读取</button></div>
@@ -674,11 +694,11 @@
     var req;
     if (b.getAttribute('data-sbrand')) {
       var br = prompt('「' + id + '」的品牌（如 ABB、台达）：', ''); if (br === null) return;
-      req = api('POST', '/series/brand', { series: id, brand: br });
+      req = apiJson('POST', '/series/brand', { series: id, brand: br });
     } else {
       var dst = prompt('把「' + id + '」的本厂条目合并到哪个系列？（输入目标系列名，如 ACS580）', ''); if (!dst) return;
       if (!confirm('确定把 ' + id + ' 合并到 ' + dst + '？')) return;
-      req = api('POST', '/series/merge', { src: id, dst: dst });
+      req = apiJson('POST', '/series/merge', { src: id, dst: dst });
     }
     req.then(function () { msg('serMsg', '已完成。'); loadSeries(); loadEntries(); refreshStats(); }).catch(function (e) { msg('serMsg', e.message, 'err'); });
   };
@@ -722,6 +742,23 @@
       });
     }).catch(function (e) { msg('toolMsg', e.message, 'err'); });
   };
+  document.querySelector('#tab-tools').addEventListener('click', function (ev) {
+    var b = ev.target, k;
+    if (b.getAttribute && (k = b.getAttribute('data-kload'))) {
+      api('GET', '/' + k).then(function (j) {
+        $('k_' + k).value = j.text; $('k_' + k + '_box').classList.remove('hide');
+        msg('k_' + k + '_msg', j.custom ? '当前使用的是本厂修改过的版本。' : '当前是程序自带版本；保存后会生成本厂版本。', 'ok');
+      }).catch(function (e) { msg('k_' + k + '_msg', e.message, 'err'); });
+    } else if (b.getAttribute && (k = b.getAttribute('data-ksave'))) {
+      apiJson('PUT', '/' + k, { text: $('k_' + k).value }).then(function () { msg('k_' + k + '_msg', '已保存并生效。'); })
+        .catch(function (e) { msg('k_' + k + '_msg', e.message, 'err'); });
+    } else if (b.getAttribute && (k = b.getAttribute('data-kreset'))) {
+      if (!confirm('放弃本厂的修改，恢复成程序自带版本？')) return;
+      api('DELETE', '/' + k).then(function () { return api('GET', '/' + k); }).then(function (j) {
+        $('k_' + k).value = j.text; msg('k_' + k + '_msg', '已恢复为程序自带版本。');
+      }).catch(function (e) { msg('k_' + k + '_msg', e.message, 'err'); });
+    }
+  });
   $('btnRestore').onclick = function () {
     var f = $('restoreFile').files[0];
     if (!f) { msg('restoreMsg', '请先选择备份 zip 文件', 'err'); return; }

@@ -48,3 +48,43 @@ def test_series_merge_and_brand(client):
     assert row["brand"] == "ABB" and row["count"] == 2
     assert client.post("/api/admin/series/merge", headers=H, json={"src": "NOPE", "dst": "ACS580X"}).status_code == 400
     assert client.post("/api/admin/series/merge", headers=H, json={"src": "ACS580X", "dst": "ACS580X"}).status_code == 400
+
+
+def test_edit_plan_templates_and_expert_families(client):
+    import json
+    import os
+    for name in ("plans", "expert"):
+        got = client.get(f"/api/admin/{name}", headers=H).json()
+        assert got["custom"] is False and json.loads(got["text"])
+    try:
+        # plan templates: a bad edit is refused and changes nothing
+        doc = json.loads(client.get("/api/admin/plans", headers=H).json()["text"])
+        assert client.put("/api/admin/plans", headers=H, json={"text": "{bad"}).status_code == 400
+        assert client.put("/api/admin/plans", headers=H, json={"text": json.dumps({"plans": [{"id": "x"}]})}).status_code == 400
+        doc["plans"].append({"id": "my_cooling", "title": "冷却塔风机改造", "category": "风机", "summary": "冷却塔风机变频改造。", "keywords": ["冷却塔风机", "冷却塔"],
+                             "confirm": ["电机功率"], "sections": [{"title": "方案思路", "items": ["先测电机绝缘"]}], "safety": ["先停电"]})
+        assert client.put("/api/admin/plans", headers=H, json={"text": json.dumps(doc, ensure_ascii=False)}).status_code == 200
+        r = client.post("/api/plan", data={"need": "我想改造冷却塔风机用变频控制"}).json()
+        assert any(p["id"] == "my_cooling" for p in r["plans"])
+        assert client.get("/api/admin/plans", headers=H).json()["custom"] is True
+        # expert families
+        fam = json.loads(client.get("/api/admin/expert", headers=H).json()["text"])
+        fam["symptoms"].append({"keywords": ["冷却塔皮带响"], "families": ["不存在"]})
+        assert client.put("/api/admin/expert", headers=H, json={"text": json.dumps(fam, ensure_ascii=False)}).status_code == 400
+        fam["symptoms"].pop()
+        fam["families"][0]["field"] = (fam["families"][0].get("field") or []) + ["本厂经验：先看冷却水"]
+        assert client.put("/api/admin/expert", headers=H, json={"text": json.dumps(fam, ensure_ascii=False)}).status_code == 200
+        assert "本厂经验：先看冷却水" in main.expert.families[fam["families"][0]["id"]]["field"]
+    finally:
+        for name in ("plans", "expert"):
+            client.delete(f"/api/admin/{name}", headers=H)
+    assert not any(p == "my_cooling" for p in main.plans.plans)
+    V = {"Authorization": "Bearer nope"}
+    assert client.put("/api/admin/plans", headers=V, json={"text": "{}"}).status_code == 401
+
+
+def test_pwa_and_tools_files_are_served(client):
+    for path, ctype in (("/tools.html", "text/html"), ("/calc.js", "javascript"), ("/manifest.json", "json"), ("/sw.js", "javascript"), ("/icon-192.png", "image/png"), ("/icon-512.png", "image/png")):
+        r = client.get(path)
+        assert r.status_code == 200 and ctype in r.headers["content-type"], path
+    assert "/tools.html" in client.get("/").text and "manifest.json" in client.get("/").text

@@ -17,13 +17,53 @@ from .kb import norm
 log = logging.getLogger("expert")
 
 
+def validate(doc) -> list[str]:
+    errs: list[str] = []
+    if not isinstance(doc, dict) or not isinstance(doc.get("families"), list) or not doc["families"]:
+        return ["最外层必须是 {\"families\": [ ... ]}，且至少有一个故障类别"]
+    seen: set[str] = set()
+    for i, f in enumerate(doc["families"], 1):
+        if not isinstance(f, dict):
+            errs.append(f"第 {i} 个类别不是对象")
+            continue
+        tag = f"类别「{f.get('title') or f.get('id') or i}」"
+        for k in ("id", "title", "mechanism", "stop"):
+            if not str(f.get(k, "")).strip():
+                errs.append(f"{tag}缺少 {k}")
+        if f.get("id") in seen:
+            errs.append(f"{tag}的 id 重复：{f.get('id')}")
+        seen.add(f.get("id"))
+        causes = f.get("causes")
+        if not isinstance(causes, list) or not causes or not all(isinstance(c, dict) and c.get("c") and "tell" in c for c in causes):
+            errs.append(f"{tag}的 causes 每项需要 c 和 tell")
+        for k in ("steps", "avoid"):
+            if not isinstance(f.get(k), list) or not f[k]:
+                errs.append(f"{tag}需要 {k} 列表")
+    fam_ids = seen
+    for sym in doc.get("symptoms", []) or []:
+        for fid in (sym.get("families") if isinstance(sym, dict) else None) or []:
+            if fid not in fam_ids:
+                errs.append(f"症状「{sym.get('words') or sym.get('keywords') or ''}」引用了不存在的类别 {fid}")
+    return errs
+
+
 class Expert:
-    def __init__(self, data_dir: str | Path):
-        self.families: dict[str, dict] = {}
-        self._code_map: dict[str, str] = {}
-        self._brand_map: dict[tuple[str, str], str] = {}  # (brand, code) -> family: same code means different things per brand
-        self._symptoms: list[dict] = []
-        path = data_file(data_dir, "expert/families.json")
+    def __init__(self, data_dir: str | Path, override: str | Path | None = None):
+        self.data_dir = data_dir
+        self.override = Path(override) if override else None  # the plant's own edited copy (local/expert.json)
+        self.reload()
+
+    def source_path(self) -> Path:
+        if self.override and self.override.is_file():
+            return self.override
+        return data_file(self.data_dir, "expert/families.json")
+
+    def reload(self) -> None:
+        self.families = {}
+        self._code_map = {}
+        self._brand_map = {}  # (brand, code) -> family: same code means different things per brand
+        self._symptoms = []
+        path = self.source_path()
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
