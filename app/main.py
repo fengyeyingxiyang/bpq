@@ -24,6 +24,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .config import BUNDLE_DIR, FROZEN, Settings, bundled_data_dir, data_file
 from . import importer, llmcfg, ocr
+from .accounts import PERMS, AccountError, Accounts, allowed, missing_text, required
 from .audit import Audit, Events, Snapshots, Usage
 from .equipment import Equipment
 from .notify import Notifier, NotifyError
@@ -66,6 +67,7 @@ usage = Usage(settings.local_dir)
 events = Events(settings.local_dir)
 equip = Equipment(settings.local_dir)
 notifier = Notifier(settings.local_dir, settings.notify_hosts)
+accounts = Accounts(settings.local_dir)
 snaps = Snapshots(settings.local_dir)
 kb.set_local(store.entry_objects())
 
@@ -470,7 +472,7 @@ def health() -> dict:
         "model": llm.model if llm.enabled else "",
         "series": len(kb.series),
         "entries": len(kb.entries),
-        "admin": bool(settings.tokens),
+        "admin": bool(settings.tokens or accounts.count()),
         "cases": settings.cases_enabled,
         "admin_hint": None if settings.tokens else settings.admin_hint(),
         "profile": "small" if settings.small_model else "full",
@@ -758,17 +760,13 @@ def confirm_case(entry_id: str, request: Request) -> dict:
 
 
 # --------------------------------------------------------------------- admin
-# viewers (read-only tokens) may not read these even with GET: they hold secrets or personal logs
-_ADMIN_ONLY_GET = ("/api/admin/export", "/api/admin/llm", "/api/admin/audit", "/api/admin/undo", "/api/admin/notify")
-
-
 def require_admin(request: Request) -> None:
-    """Admin API is off unless a token is configured; the token is sent as a Bearer / X-Admin-Token header.
+    """Admin API is off unless a token or an account exists; the token is sent as a Bearer / X-Admin-Token header.
 
-    Admin tokens may do everything; view tokens (VIEW_TOKEN) only read. request.state.who / .role tell the handlers
-    and the audit log who is calling.
+    ADMIN_TOKEN(S) may do everything, VIEW_TOKEN only reads, and accounts made in the admin page have the permissions
+    that were ticked for them. request.state.who / .role / .perms tell the handlers and the audit log who is calling.
     """
-    if not settings.tokens:
+    if not settings.tokens and not accounts.count():
         raise HTTPException(503, "管理功能未启用：程序没有读到 ADMIN_TOKEN。请看下方的检查提示")
     ip, now = _client_ip(request), time.monotonic()
     fails = _admin_fail[ip]
@@ -781,14 +779,26 @@ def require_admin(request: Request) -> None:
     hit = None
     for name, token, role in settings.tokens:  # compare against every token so timing does not tell which one matched
         if hmac.compare_digest(given.encode(), token.encode()) and hit is None:
-            hit = (name, role)
+            hit = (name, role, {"*"} if role == "admin" else set())
     if hit is None:
-        fails.append(now)
-        raise HTTPException(401, "管理令牌不正确")
-    request.state.who, request.state.role = hit
-    if hit[1] == "viewer":
-        if request.method not in ("GET", "HEAD") or request.url.path.rstrip("/") in _ADMIN_ONLY_GET:
-            raise HTTPException(403, "当前是只读令牌，不能修改数据；需要管理员令牌")
+        acct = accounts.verify(given)
+        if acct is None:
+            fails.append(now)
+            raise HTTPException(401, "管理令牌不正确")
+        if not acct["enabled"]:
+            raise HTTPException(401, "这个账户已被停用，请联系管理员")
+        hit = (acct["name"], "member", set(acct["perms"]))
+    request.state.who, request.state.role, request.state.perms = hit
+    path = request.url.path[len("/api/admin"):]
+    is_case = False
+    if path.startswith("/entries/") and request.method in ("PUT", "DELETE"):
+        try:
+            is_case = bool(store.get_entry(path.split("/")[2]).get("case"))
+        except (KeyError, IndexError):
+            pass
+    need = required(request.method, path, is_case)
+    if not allowed(hit[2], need):
+        raise HTTPException(403, missing_text(need))
 
 
 def _note(request: Request, text: str) -> None:
@@ -840,6 +850,7 @@ def admin_ping(request: Request) -> dict:
         "ok": True,
         "who": request.state.who,
         "role": request.state.role,
+        "perms": sorted(request.state.perms),
         "undo": snaps.list()[:1],
         "stats": store.stats(),
         "llm_vision": llm.can_see,
@@ -1197,6 +1208,64 @@ async def admin_notify_test(request: Request) -> dict:
         raise HTTPException(400, "没有启用任何通知方式，请先勾选并保存")
     _note(request, "发送测试通知：" + "；".join(f"{k} {v}" for k, v in res.items()))
     return {"results": res}
+
+
+class AccountIn(BaseModel):
+    name: str | None = None
+    perms: list[str] | None = None
+    enabled: bool | None = None
+
+
+def _reserved_names() -> set[str]:
+    return {n for n, _, _ in settings.tokens} | {"管理员", "查看者", "现场", "未命名"}
+
+
+@admin.get("/accounts")
+def admin_accounts() -> dict:
+    return {"accounts": accounts.list(), "perms": [{"id": k, "label": v} for k, v in PERMS.items()]}
+
+
+@admin.post("/accounts")
+def admin_account_add(body: AccountIn, request: Request) -> dict:
+    """Make an account. Its token is returned this once; only a hash is kept."""
+    try:
+        acct, token = accounts.add(body.name or "", body.perms or [], _reserved_names())
+    except AccountError as exc:
+        raise HTTPException(400, str(exc))
+    _note(request, f"新建账户 {acct['name']}，权限：{'、'.join(acct['perms']) or '只读'}")
+    return {"account": acct, "token": token}
+
+
+@admin.put("/accounts/{acct_id}")
+def admin_account_update(acct_id: str, body: AccountIn, request: Request) -> dict:
+    try:
+        acct = accounts.update(acct_id, body.name, body.perms, body.enabled, _reserved_names())
+    except AccountError as exc:
+        raise HTTPException(400, str(exc))
+    except KeyError:
+        raise HTTPException(404, "账户不存在")
+    _note(request, f"修改账户 {acct['name']}：权限 {'、'.join(acct['perms']) or '只读'}，{'启用' if acct['enabled'] else '已停用'}")
+    return acct
+
+
+@admin.post("/accounts/{acct_id}/reset-token")
+def admin_account_reset(acct_id: str, request: Request) -> dict:
+    try:
+        token = accounts.reset_token(acct_id)
+    except KeyError:
+        raise HTTPException(404, "账户不存在")
+    _note(request, "重置账户令牌（旧令牌立即失效）")
+    return {"token": token}
+
+
+@admin.delete("/accounts/{acct_id}")
+def admin_account_delete(acct_id: str, request: Request) -> dict:
+    try:
+        acct = accounts.delete(acct_id)
+    except KeyError:
+        raise HTTPException(404, "账户不存在")
+    _note(request, f"删除账户 {acct['name']}")
+    return {"ok": True}
 
 
 @admin.get("/usage")

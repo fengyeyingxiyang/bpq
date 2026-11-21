@@ -340,6 +340,20 @@
         <div class="actions"><button id="btnReload">重新读取</button></div>
         <div id="toolMsg"></div>
       </div>
+      <div class="card">
+        <h2>账户与权限</h2>
+        <div class="sub">除了管理员令牌，可以给同事单独建账户，并勾选他能做什么（比如只让班组长审核现场案例）。账户的令牌只在创建或重置时显示一次，请当场发给对方；之后页面只保存加密后的指纹。操作记录里会显示他的名字。账户管理只有管理员令牌能操作。</div>
+        <div id="acList" class="sub" style="margin-top:8px">加载中…</div>
+        <h3 id="acFormTitle" style="margin:14px 0 4px">新建账户</h3>
+        <form id="acForm" autocomplete="off">
+          <label for="acName">账户名称（如：张三）</label><input id="acName" maxlength="20">
+          <div class="sub" style="margin-top:8px">允许他：</div>
+          <div id="acPerms"></div>
+          <div class="actions" style="margin-top:8px"><button type="submit" class="primary" id="acSave">创建账户</button><button type="button" id="acCancel" class="hide">取消编辑</button></div>
+        </form>
+        <div id="acToken" class="msg ok hide" style="margin-top:8px"></div>
+        <div id="acMsg"></div>
+      </div>
       <div class="card"><button id="btnLogout">退出登录</button></div>
     </section>
   </div>
@@ -385,8 +399,9 @@
       fill($('dKind'), Object.keys(j.kinds).map(function (k) { return [k, j.kinds[k]]; }));
       fill($('eReset'), [['', '（不填）']].concat(Object.keys(j.reset_labels).map(function (k) { return [k, j.reset_labels[k]]; })));
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
-      showStats(j.stats); showUndo(j);
-      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadNotify(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadLlm();
+      applyPerms(); showStats(j.stats); showUndo(j);
+      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadAccounts();
+      if (can('settings')) { loadNotify(); loadLlm(); }
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
       $('login').classList.remove('hide'); $('app').classList.add('hide');
@@ -400,10 +415,10 @@
   }
   function fmtTs(t) { var d = new Date(t * 1000), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
   function showUndo(j) {
-    var u = (j.undo || [])[0], ro = j.role === 'viewer';
+    var u = (j.undo || [])[0], ps = j.perms || [], ro = ps.indexOf('*') < 0;
     $('roBar').classList.toggle('hide', !ro);
-    if (ro) $('roBar').textContent = '当前是只读账号（' + j.who + '）：可以查看，不能修改。';
-    $('undoBar').classList.toggle('hide', !u || ro);
+    if (ro) $('roBar').textContent = '当前账户：' + j.who + (ps.length ? '。你可以：' + ps.map(function (p) { return SHORT[p] || p; }).join('、') + '；其余只能查看。' : '（只读）：可以查看，不能修改。');
+    $('undoBar').classList.toggle('hide', !u || !canUndo());
     if (u) $('undoText').textContent = '最近一次清除：' + u.action + '（' + fmtTs(u.ts) + '，' + u.who + '）— 词条 ' + u.entries + '，待审核 ' + u.candidates;
   }
   function refreshStats() { api('GET', '/ping').then(function (j) { meta = j; showStats(j.stats); showUndo(j); }).catch(function () {}); }
@@ -575,8 +590,8 @@
         return '<div class="item"><div class="top"><div><b>' + esc(d.title) + '</b><div class="tag">' + esc(d.kind_label) +
           (d.series ? ' · ' + esc(d.series) : '') + (d.codes.length ? ' · 代码 ' + esc(d.codes.join(',')) : '') +
           ' · ' + d.files.length + ' 个文件</div><div class="tag">' + esc(d.text) + '</div></div>' +
-          '<div class="btns">' + (d.files.some(function (f) { return f.type === 'pdf' && f.scanned; }) && meta && meta.ocr && meta.ocr.pdf ? '<button class="small" data-ocr="' + esc(d.id) + '">识别扫描页（OCR）</button>' : '') + (d.kind === 'manual' ? '<button class="small" data-ext="' + esc(d.id) + '">提取故障码</button><button class="small danger" data-clr="' + esc(d.id) + '">清除提取结果</button>' : '') + '<button class="small" data-edit="' + esc(d.id) + '">编辑</button>' +
-          '<button class="small danger" data-del="' + esc(d.id) + '">删除</button></div></div></div>';
+          '<div class="btns">' + (!can('manuals') ? '' : (d.files.some(function (f) { return f.type === 'pdf' && f.scanned; }) && meta && meta.ocr && meta.ocr.pdf ? '<button class="small" data-ocr="' + esc(d.id) + '">识别扫描页（OCR）</button>' : '') + (d.kind === 'manual' ? '<button class="small" data-ext="' + esc(d.id) + '">提取故障码</button><button class="small danger" data-clr="' + esc(d.id) + '">清除提取结果</button>' : '') + '<button class="small" data-edit="' + esc(d.id) + '">编辑</button>' +
+          '<button class="small danger" data-del="' + esc(d.id) + '">删除</button>') + '</div></div></div>';
       }).join('') : '还没有资料。';
     }).catch(function (e) { $('docList').textContent = e.message; });
   }
@@ -731,8 +746,8 @@
         return '<div class="item"><div class="top"><div><b>' + esc(e.code) + '</b> · ' + esc((e.brand ? e.brand + ' ' : '') + e.series) + ' · ' + esc(e.name) +
           (e.pending ? ' <span class="tag" style="background:#fff4e0;color:#8a5300">⏳待审核</span>' : '') + (e.auto ? ' <span class="tag">手册自动提取</span>' : '') + (e.case ? ' <span class="tag">现场案例' + (e.reporter ? '·' + esc(e.reporter) : '') + (e.hits ? '·' + e.hits + '人确认' : '') + '</span>' : '') +
           '<div class="tag">原因：' + esc(e.cause) + '</div><div class="tag">处理：' + esc(e.remedy) + '</div></div>' +
-          '<div class="btns">' + (e.pending ? '<button class="small primary" data-approve="' + esc(e.id) + '">通过</button>' : '') + '<button class="small" data-edit="' + esc(e.id) + '">编辑</button>' +
-          '<button class="small danger" data-del="' + esc(e.id) + '">删除</button></div></div></div>';
+          '<div class="btns">' + (e.pending && can('approve_cases') ? '<button class="small primary" data-approve="' + esc(e.id) + '">通过</button>' : '') +
+          (can('edit_entries') || (e.case && can('approve_cases')) ? '<button class="small" data-edit="' + esc(e.id) + '">编辑</button><button class="small danger" data-del="' + esc(e.id) + '">删除</button>' : '') + '</div></div></div>';
       }).join('') : '还没有本厂条目。';
       var np = list.filter(function (e) { return e.pending; }).length;
       $('caseTodo').classList.toggle('hide', !np);
@@ -814,7 +829,7 @@
       window._dev = list;
       $('dvList').innerHTML = list.length ? list.map(function (d) {
         return '<div class="item" data-dev="' + esc(d.id) + '"><div class="top"><div><b>' + esc(d.tag) + '</b> ' + esc(d.name) + ' <span class="tag">' + esc([d.series, d.brand, d.power_kw ? d.power_kw + ' kW' : '', d.location].filter(Boolean).join(' · ')) + ' · 故障记录 ' + d.faults + (d.last ? '，最近 ' + fmtD(d.last.ts) : '') + '</span></div>' +
-          '<div class="btns"><button class="small" data-dvhist="' + esc(d.id) + '">历史故障</button><button class="small" data-dvedit="' + esc(d.id) + '">编辑</button><button class="small danger" data-dvdel="' + esc(d.id) + '">删除</button></div></div>' + (d.notes ? '<div class="tag">' + esc(d.notes) + '</div>' : '') + '<div class="dvhist"></div></div>';
+          '<div class="btns"><button class="small" data-dvhist="' + esc(d.id) + '">历史故障</button>' + (can('equipment') ? '<button class="small" data-dvedit="' + esc(d.id) + '">编辑</button><button class="small danger" data-dvdel="' + esc(d.id) + '">删除</button>' : '') + '</div></div>' + (d.notes ? '<div class="tag">' + esc(d.notes) + '</div>' : '') + '<div class="dvhist"></div></div>';
       }).join('') : '还没有设备。';
       if (openId) { var it = $('dvList').querySelector('.item[data-dev="' + openId + '"]'); if (it) showHist(openId, it.querySelector('.dvhist')); }
     }).catch(function (e) { $('dvList').textContent = e.message; });
@@ -822,9 +837,9 @@
   function showHist(id, box) {
     api('GET', '/equipment/' + id + '/history').then(function (rows) {
       box.innerHTML = '<div style="margin-top:6px">' + (rows.length ? rows.map(function (r) {
-        return '<div class="note">' + esc(fmtD(r.ts)) + ' · <b>' + esc(r.code || '—') + '</b>' + (r.pending ? ' <span class="tag">⏳案例待审核</span>' : '') + (r.reporter ? ' · ' + esc(r.reporter) : '') + ' <button class="small" data-dvhdel="' + esc(r.id) + '">删除</button><div>原因：' + esc(r.cause || '—') + '</div><div>处理：' + esc(r.remedy || '—') + '</div></div>';
-      }).join('') : '<div class="tag">还没有故障记录。</div>') +
-        '<div class="row2" style="margin-top:6px"><input placeholder="故障代码" class="hc"><input placeholder="记录人" class="hw"></div><input placeholder="原因" class="hr" style="margin-top:4px"><input placeholder="处理办法" class="hf" style="margin-top:4px"><button class="small primary" data-dvhadd="' + esc(id) + '" style="margin-top:4px">补记一条</button></div>';
+        return '<div class="note">' + esc(fmtD(r.ts)) + ' · <b>' + esc(r.code || '—') + '</b>' + (r.pending ? ' <span class="tag">⏳案例待审核</span>' : '') + (r.reporter ? ' · ' + esc(r.reporter) : '') + ' ' + (can('equipment') ? '<button class="small" data-dvhdel="' + esc(r.id) + '">删除</button>' : '') + '<div>原因：' + esc(r.cause || '—') + '</div><div>处理：' + esc(r.remedy || '—') + '</div></div>';
+      }).join('') : '<div class="tag">还没有故障记录。</div>') + (!can('equipment') ? '</div>' : '') + (!can('equipment') ? '' :
+        '<div class="row2" style="margin-top:6px"><input placeholder="故障代码" class="hc"><input placeholder="记录人" class="hw"></div><input placeholder="原因" class="hr" style="margin-top:4px"><input placeholder="处理办法" class="hf" style="margin-top:4px"><button class="small primary" data-dvhadd="' + esc(id) + '" style="margin-top:4px">补记一条</button></div>');
     }).catch(function (e) { box.textContent = e.message; });
   }
   $('dvList').onclick = function (ev) {
@@ -876,6 +891,67 @@
       msg('nMsg', parts.join('；'), bad ? 'err' : 'ok');
     }).catch(function (e) { msg('nMsg', e.message, 'err'); });
   };
+  var SHORT = { approve_cases: '审核现场案例', edit_entries: '维护条目', manuals: '资料与提取', equipment: '设备台账', knowledge: '方案与经验库', settings: '系统设置', backup: '备份与撤销', audit: '操作记录' };
+  function can() {
+    var ps = (meta && meta.perms) || [];
+    if (ps.indexOf('*') >= 0) return true;
+    for (var i = 0; i < arguments.length; i++) if (arguments[i] !== '*' && ps.indexOf(arguments[i]) >= 0) return true;
+    return false;
+  }
+  function canUndo() { return can('backup', 'manuals', 'edit_entries', 'approve_cases'); }
+  function applyPerms() {
+    var rules = { '官方手册库': ['manuals'], '手册文件夹': ['manuals'], '新增资料': ['manuals'], '编辑资料': ['manuals'], '新增故障条目': ['edit_entries', 'approve_cases'], '编辑故障条目': ['edit_entries', 'approve_cases'],
+      '没查到的代码': ['edit_entries'], 'Excel 导入': ['edit_entries'], '系列 / 品牌管理': ['edit_entries'], '新增设备': ['equipment'], '编辑设备': ['equipment'], '批量导入设备': ['equipment'],
+      '大模型设置': ['settings'], '页面标题': ['settings'], '通知': ['settings'], '重新读取手册库': ['settings'], '备份': ['backup'], '从备份恢复': ['backup'], '操作记录': ['audit'],
+      '改造方案模板': ['knowledge'], '排查经验库': ['knowledge'], '账户与权限': ['*'] };
+    Array.prototype.forEach.call(document.querySelectorAll('section .card'), function (c) {
+      var h = c.querySelector('h2'); if (!h) return;
+      var t = h.textContent.trim();
+      Object.keys(rules).forEach(function (k) { if (t.indexOf(k) === 0) c.style.display = can.apply(null, rules[k]) ? '' : 'none'; });
+    });
+    var tabNeed = { review: ['manuals'] };
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button[data-tab]'), function (b) { var n = tabNeed[b.getAttribute('data-tab')]; if (n) b.style.display = can.apply(null, n) ? '' : 'none'; });
+  }
+  function acPermBoxes(sel) {
+    return (window._permList || []).map(function (p) { return '<label style="margin-top:4px"><input type="checkbox" name="acp" value="' + esc(p.id) + '" style="width:auto"' + (sel && sel.indexOf(p.id) >= 0 ? ' checked' : '') + '> ' + esc(p.label) + '</label>'; }).join('');
+  }
+  var acEdit = null;
+  function acReset() { acEdit = null; $('acName').value = ''; $('acPerms').innerHTML = acPermBoxes([]); $('acFormTitle').textContent = '新建账户'; $('acSave').textContent = '创建账户'; $('acCancel').classList.add('hide'); }
+  $('acCancel').onclick = acReset;
+  function showToken(name, token) {
+    var box = $('acToken'); box.classList.remove('hide');
+    box.innerHTML = '账户「' + esc(name) + '」的令牌（只显示这一次，请当场发给对方）：<br><code style="font-size:15px;user-select:all;word-break:break-all">' + esc(token) + '</code> <button class="small" id="acCopy" type="button">复制</button>';
+    $('acCopy').onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(token).then(function () { $('acCopy').textContent = '已复制'; }); };
+  }
+  function loadAccounts() {
+    if (!can('*')) return;
+    api('GET', '/accounts').then(function (j) {
+      window._permList = j.perms; window._acc = j.accounts;
+      if (!$('acPerms').innerHTML) $('acPerms').innerHTML = acPermBoxes([]);
+      $('acList').innerHTML = j.accounts.length ? j.accounts.map(function (a) {
+        return '<div class="item"><div class="top"><div><b>' + esc(a.name) + '</b> ' + (a.enabled ? '' : '<span class="tag" style="color:#c00">已停用</span> ') +
+          '<span class="tag">' + (a.perms.length ? a.perms.map(function (p) { return esc(SHORT[p] || p); }).join('、') : '只读') + (a.last_used ? ' · 最近使用 ' + fmtTs(a.last_used) : ' · 还没用过') + '</span></div>' +
+          '<div class="btns"><button class="small" data-acedit="' + esc(a.id) + '">改权限</button><button class="small" data-actoggle="' + esc(a.id) + '">' + (a.enabled ? '停用' : '启用') + '</button><button class="small" data-acreset="' + esc(a.id) + '">重置令牌</button><button class="small danger" data-acdel="' + esc(a.id) + '">删除</button></div></div></div>';
+      }).join('') : '还没有其他账户。';
+    }).catch(function (e) { $('acList').textContent = e.message; });
+  }
+  $('acList').onclick = function (ev) {
+    var d = ev.target.dataset, a = function (id) { return (window._acc || []).filter(function (x) { return x.id === id; })[0]; }, acc;
+    if (d.acedit) {
+      acc = a(d.acedit); acEdit = acc.id; $('acName').value = acc.name; $('acPerms').innerHTML = acPermBoxes(acc.perms);
+      $('acFormTitle').textContent = '修改账户「' + acc.name + '」'; $('acSave').textContent = '保存修改'; $('acCancel').classList.remove('hide'); $('acForm').scrollIntoView({ behavior: 'smooth' });
+    } else if (d.actoggle) { acc = a(d.actoggle); apiJson('PUT', '/accounts/' + acc.id, { enabled: !acc.enabled }).then(loadAccounts).catch(function (e) { msg('acMsg', e.message, 'err'); }); }
+    else if (d.acreset) { acc = a(d.acreset); if (confirm('重置「' + acc.name + '」的令牌？旧令牌会立刻失效。')) api('POST', '/accounts/' + acc.id + '/reset-token').then(function (j) { showToken(acc.name, j.token); }).catch(function (e) { msg('acMsg', e.message, 'err'); }); }
+    else if (d.acdel) { acc = a(d.acdel); if (confirm('删除账户「' + acc.name + '」？他的令牌会立刻失效。')) api('DELETE', '/accounts/' + acc.id).then(loadAccounts).catch(function (e) { msg('acMsg', e.message, 'err'); }); }
+  };
+  $('acForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var perms = Array.prototype.map.call(document.querySelectorAll('input[name=acp]:checked'), function (c) { return c.value; }), name = $('acName').value, editing = acEdit;
+    apiJson(editing ? 'PUT' : 'POST', '/accounts' + (editing ? '/' + editing : ''), { name: name, perms: perms }).then(function (j) {
+      acReset(); loadAccounts(); $('acToken').classList.add('hide'); msg('acMsg', editing ? '已保存。' : '账户已创建。');
+      if (!editing) showToken(j.account.name, j.token);
+    }).catch(function (e) { msg('acMsg', e.message, 'err'); });
+  });
   function loadSeries() {
     api('GET', '/series').then(function (list) {
       $('serList').innerHTML = list.map(function (s) {
