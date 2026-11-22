@@ -208,6 +208,7 @@
           <div class="row2"><div><label for="dvTag">位号（必填，如 P-101）</label><input id="dvTag"></div><div><label for="dvName">设备名称</label><input id="dvName" placeholder="如 一号循环泵"></div></div>
           <div class="row2"><div><label for="dvSeries">变频器系列</label><input id="dvSeries" list="seriesList" placeholder="如 ATV320"></div><div><label for="dvBrand">品牌</label><input id="dvBrand"></div></div>
           <div class="row2"><div><label for="dvPower">电机功率 kW</label><input id="dvPower" type="number" step="any"></div><div><label for="dvLoc">安装位置</label><input id="dvLoc"></div></div>
+          <div class="row2"><div><label for="dvInt">保养周期（天，0 = 不提醒）</label><input id="dvInt" type="number" min="0" step="1" placeholder="如 180"></div><div></div></div>
           <label for="dvNotes">备注（参数备份位置、接线图编号等）</label><textarea id="dvNotes"></textarea>
           <div class="actions"><button type="submit" class="primary">保存</button><button type="button" id="dvCancel" class="hide">取消编辑</button></div>
           <div id="dvMsg"></div>
@@ -216,6 +217,7 @@
       <div class="card"><h2>批量导入设备</h2>
         <div class="sub">Excel 里按“位号、名称、系列、品牌、功率kW、位置、备注”整理，另存为 CSV 导入；位号已存在的跳过。</div>
         <div class="actions"><input type="file" id="dvCsv" accept=".csv,text/csv"><button id="dvCsvGo">导入</button></div><div id="dvCsvMsg"></div></div>
+      <div class="card hide" id="dvDueCard"><h2>需要保养</h2><div id="dvDue" class="sub"></div></div>
       <div class="card"><h2>设备台账</h2><div id="dvList" class="sub">加载中…</div></div>
     </section>
 
@@ -299,6 +301,8 @@
         <h3 style="margin:12px 0 2px">什么时候通知</h3>
         <label><input type="checkbox" id="neCase" style="width:auto"> 有新的现场案例待审核</label>
         <label><input type="checkbox" id="neMiss" style="width:auto"> 同一个查询反复没查到，达到 <input id="neThr" type="number" min="2" style="width:70px;display:inline-block"> 次时</label>
+        <label><input type="checkbox" id="neRep" style="width:auto"> 同一设备的同一故障，<input id="neRepD" type="number" min="1" style="width:70px;display:inline-block"> 天内记录满 <input id="neRepN" type="number" min="2" style="width:70px;display:inline-block"> 次时</label>
+        <label><input type="checkbox" id="neMaint" style="width:auto"> 设备保养到期前 <input id="neMaintA" type="number" min="0" style="width:70px;display:inline-block"> 天开始，每天提醒一次</label>
         <div class="actions" style="margin-top:10px"><button class="primary" id="nSave">保存</button><button id="nTest">发送测试消息</button></div>
         <div id="nMsg"></div>
       </div>
@@ -827,9 +831,12 @@
   function loadDevices(openId) {
     api('GET', '/equipment').then(function (list) {
       window._dev = list;
+      var soon = list.filter(function (d) { return d.due && d.due.days_left <= 7; }).sort(function (a, b) { return a.due.days_left - b.due.days_left; });
+      $('dvDueCard').classList.toggle('hide', !soon.length);
+      $('dvDue').innerHTML = soon.map(function (d) { return '<div class="note"><b>' + esc(d.tag) + '</b> ' + esc(d.name) + ' · ' + esc(d.location || '') + ' — ' + (d.due.days_left < 0 ? '<b style="color:#b00020">已超期 ' + (-d.due.days_left) + ' 天</b>' : d.due.days_left === 0 ? '今天到期' : '还有 ' + d.due.days_left + ' 天') + '</div>'; }).join('');
       $('dvList').innerHTML = list.length ? list.map(function (d) {
-        return '<div class="item" data-dev="' + esc(d.id) + '"><div class="top"><div><b>' + esc(d.tag) + '</b> ' + esc(d.name) + ' <span class="tag">' + esc([d.series, d.brand, d.power_kw ? d.power_kw + ' kW' : '', d.location].filter(Boolean).join(' · ')) + ' · 故障记录 ' + d.faults + (d.last ? '，最近 ' + fmtD(d.last.ts) : '') + '</span></div>' +
-          '<div class="btns"><button class="small" data-dvhist="' + esc(d.id) + '">历史故障</button>' + (can('equipment') ? '<button class="small" data-dvedit="' + esc(d.id) + '">编辑</button><button class="small danger" data-dvdel="' + esc(d.id) + '">删除</button>' : '') + '</div></div>' + (d.notes ? '<div class="tag">' + esc(d.notes) + '</div>' : '') + '<div class="dvhist"></div></div>';
+        return '<div class="item" data-dev="' + esc(d.id) + '"><div class="top"><div><b>' + esc(d.tag) + '</b> ' + esc(d.name) + ' <span class="tag">' + esc([d.series, d.brand, d.power_kw ? d.power_kw + ' kW' : '', d.location].filter(Boolean).join(' · ')) + ' · 故障记录 ' + d.faults + (d.last ? '，最近 ' + fmtD(d.last.ts) : '') + (d.due ? ' · 保养：' + (d.due.days_left < 0 ? '<b style="color:#b00020">超期 ' + (-d.due.days_left) + ' 天</b>' : '还有 ' + d.due.days_left + ' 天') : '') + '</span></div>' +
+          '<div class="btns"><button class="small" data-dvhist="' + esc(d.id) + '">历史故障</button>' + (can('equipment') && d.due ? '<button class="small" data-dvmaint="' + esc(d.id) + '">登记已保养</button>' : '') + (can('equipment') ? '<button class="small" data-dvedit="' + esc(d.id) + '">编辑</button><button class="small danger" data-dvdel="' + esc(d.id) + '">删除</button>' : '') + '</div></div>' + (d.notes ? '<div class="tag">' + esc(d.notes) + '</div>' : '') + '<div class="dvhist"></div></div>';
       }).join('') : '还没有设备。';
       if (openId) { var it = $('dvList').querySelector('.item[data-dev="' + openId + '"]'); if (it) showHist(openId, it.querySelector('.dvhist')); }
     }).catch(function (e) { $('dvList').textContent = e.message; });
@@ -847,9 +854,10 @@
     if (ds.dvhist) { if (box.innerHTML) box.innerHTML = ''; else showHist(ds.dvhist, box); }
     else if (ds.dvedit) {
       var d = window._dev.filter(function (x) { return x.id === ds.dvedit; })[0]; dvEdit = d.id;
-      $('dvTag').value = d.tag; $('dvName').value = d.name; $('dvSeries').value = d.series; $('dvBrand').value = d.brand; $('dvPower').value = d.power_kw || ''; $('dvLoc').value = d.location; $('dvNotes').value = d.notes;
+      $('dvTag').value = d.tag; $('dvName').value = d.name; $('dvSeries').value = d.series; $('dvBrand').value = d.brand; $('dvPower').value = d.power_kw || ''; $('dvLoc').value = d.location; $('dvNotes').value = d.notes; $('dvInt').value = d.interval_days || '';
       $('dvTitle').textContent = '编辑设备 ' + d.tag; $('dvCancel').classList.remove('hide'); $('dvForm').closest('.card').scrollIntoView({ behavior: 'smooth' });
     } else if (ds.dvdel) { if (confirm('删除这台设备及它的全部故障记录？')) api('DELETE', '/equipment/' + ds.dvdel).then(loadDevices); }
+    else if (ds.dvmaint) { apiJson('POST', '/equipment/' + ds.dvmaint + '/maintain', {}).then(loadDevices).catch(function (e) { alert(e.message); }); }
     else if (ds.dvhdel) { api('DELETE', '/equipment/history/' + ds.dvhdel).then(function () { loadDevices(item.dataset.dev); }); }
     else if (ds.dvhadd) {
       var body = { code: box.querySelector('.hc').value, reporter: box.querySelector('.hw').value, cause: box.querySelector('.hr').value, remedy: box.querySelector('.hf').value };
@@ -858,7 +866,7 @@
   };
   $('dvForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var o = { tag: $('dvTag').value, name: $('dvName').value, series: $('dvSeries').value, brand: $('dvBrand').value, power_kw: parseFloat($('dvPower').value) || null, location: $('dvLoc').value, notes: $('dvNotes').value };
+    var o = { tag: $('dvTag').value, name: $('dvName').value, series: $('dvSeries').value, brand: $('dvBrand').value, power_kw: parseFloat($('dvPower').value) || null, location: $('dvLoc').value, notes: $('dvNotes').value, interval_days: parseInt($('dvInt').value, 10) || 0 };
     apiJson(dvEdit ? 'PUT' : 'POST', '/equipment' + (dvEdit ? '/' + dvEdit : ''), o).then(function () { dvReset(); msg('dvMsg', '已保存。'); loadDevices(); }).catch(function (e) { msg('dvMsg', e.message, 'err'); });
   });
   $('dvCsvGo').onclick = function () {
@@ -873,12 +881,12 @@
       $('nwOn').checked = n.wecom.enabled; $('nwHint').textContent = n.wecom.url_hint ? '已保存 ' + n.wecom.url_hint : '';
       var m = n.smtp; $('nmOn').checked = m.enabled; $('nmHost').value = m.host; $('nmPort').value = m.port; $('nmSec').value = m.security; $('nmUser').value = m.user; $('nmFrom').value = m.sender; $('nmTo').value = m.to;
       $('nmPassHint').textContent = m.has_password ? '已保存' : '';
-      $('neCase').checked = n.events.new_case; $('neMiss').checked = n.events.misses; $('neThr').value = n.events.misses_threshold;
+      $('neCase').checked = n.events.new_case; $('neMiss').checked = n.events.misses; $('neThr').value = n.events.misses_threshold; $('neRep').checked = n.events.repeat; $('neRepN').value = n.events.repeat_n; $('neRepD').value = n.events.repeat_days; $('neMaint').checked = n.events.maint; $('neMaintA').value = n.events.maint_ahead;
     }).catch(function (e) { msg('nMsg', e.message, 'err'); });
   }
   function notifyBody() {
     return { wecom: { enabled: $('nwOn').checked, url: $('nwUrl').value }, smtp: { enabled: $('nmOn').checked, host: $('nmHost').value, port: $('nmPort').value, security: $('nmSec').value, user: $('nmUser').value, password: $('nmPass').value, sender: $('nmFrom').value, to: $('nmTo').value },
-      events: { new_case: $('neCase').checked, misses: $('neMiss').checked, misses_threshold: $('neThr').value } };
+      events: { new_case: $('neCase').checked, misses: $('neMiss').checked, misses_threshold: $('neThr').value, repeat: $('neRep').checked, repeat_n: $('neRepN').value, repeat_days: $('neRepD').value, maint: $('neMaint').checked, maint_ahead: $('neMaintA').value } };
   }
   $('nSave').onclick = function () {
     apiJson('PUT', '/notify', notifyBody()).then(function () { $('nwUrl').value = ''; $('nmPass').value = ''; loadNotify(); msg('nMsg', '已保存。可以点“发送测试消息”确认能收到。'); }).catch(function (e) { msg('nMsg', e.message, 'err'); });

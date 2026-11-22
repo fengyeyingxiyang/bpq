@@ -54,7 +54,11 @@ class Equipment:
             power = float(data.get("power_kw") or 0)
         except (TypeError, ValueError):
             power = 0.0
-        out = {"tag": s("tag", 40), "name": s("name", 80), "series": s("series", 40), "brand": s("brand", 40),
+        try:
+            interval = int(float(data.get("interval_days") or 0))
+        except (TypeError, ValueError):
+            interval = 0
+        out = {"interval_days": max(0, min(interval, 3650)), "tag": s("tag", 40), "name": s("name", 80), "series": s("series", 40), "brand": s("brand", 40),
                "power_kw": max(0.0, min(power, 100000.0)), "location": s("location", 80), "notes": s("notes", 1000)}
         if not out["tag"]:
             raise EquipmentError("请填写设备位号")
@@ -153,3 +157,44 @@ class Equipment:
         with self._lock:
             rows = [dict(r) for r in self._log if not dev_id or r["eq"] == dev_id]
         return sorted(rows, key=lambda r: -r["ts"])
+
+    # ------------------------------------------------------------- maintenance
+    def maintain(self, dev_id: str, ts: int | None = None, note: str = "") -> dict:
+        """Record that the device was serviced now (or at ts); the next due date counts from here."""
+        with self._lock:
+            for d in self._devices:
+                if d["id"] == dev_id:
+                    d["last_maint"] = int(ts or time.time())
+                    d["maint_note"] = str(note or "").strip()[:200]
+                    self._write("equipment.json", self._devices)
+                    return dict(d)
+        raise KeyError(dev_id)
+
+    @staticmethod
+    def due_info(d: dict, now: float | None = None) -> dict | None:
+        """{next, days_left} for a device with a service interval, else None. Counts from the last service, or from when it was added."""
+        n = int(d.get("interval_days") or 0)
+        if n <= 0:
+            return None
+        now = now or time.time()
+        base = int(d.get("last_maint") or d.get("created") or now)
+        nxt = base + n * 86400
+        return {"next": nxt, "days_left": int((nxt - now) // 86400)}
+
+    def due(self, ahead_days: int = 7, now: float | None = None) -> list[dict]:
+        """Devices overdue or due within ahead_days, most overdue first."""
+        out = []
+        for d in self.list():
+            info = self.due_info(d, now)
+            if info and info["days_left"] <= ahead_days:
+                out.append({**d, **info})
+        return sorted(out, key=lambda x: x["days_left"])
+
+    def repeat_count(self, dev_id: str, code: str, days: int, now: float | None = None) -> int:
+        """How many times this code was logged on this device in the last `days` days."""
+        since = (now or time.time()) - days * 86400
+        c = (code or "").strip().upper()
+        if not c:
+            return 0
+        with self._lock:
+            return sum(1 for r in self._log if r["eq"] == dev_id and r["ts"] >= since and r["code"].upper() == c)

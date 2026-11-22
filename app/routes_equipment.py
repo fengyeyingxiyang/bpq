@@ -19,6 +19,12 @@ class DeviceIn(BaseModel):
     power_kw: float | None = None
     location: str = ""
     notes: str = ""
+    interval_days: int | None = None
+
+
+class MaintIn(BaseModel):
+    note: str = ""
+    ts: int | None = None
 
 
 class LogIn(BaseModel):
@@ -63,7 +69,20 @@ def install(app: FastAPI, admin: APIRouter, equip: Equipment, ctx: SimpleNamespa
         for r in equip.history():
             counts[r["eq"]] = counts.get(r["eq"], 0) + 1
             last.setdefault(r["eq"], r)
-        return [{**d, "faults": counts.get(d["id"], 0), "last": last.get(d["id"])} for d in equip.list()]
+        return [{**d, "faults": counts.get(d["id"], 0), "last": last.get(d["id"]), "due": equip.due_info(d)} for d in equip.list()]
+
+    @admin.get("/equipment/due")
+    def due_devices(ahead: int = 7) -> list[dict]:
+        return equip.due(max(0, min(ahead, 365)))
+
+    @admin.post("/equipment/{dev_id}/maintain")
+    def maintain(dev_id: str, body: MaintIn, request: Request) -> dict:
+        try:
+            d = equip.maintain(dev_id, body.ts, body.note)
+        except KeyError:
+            raise HTTPException(404, "设备不存在")
+        ctx.note(request, f"登记保养 {d['tag']}")
+        return {**d, "due": equip.due_info(d)}
 
     @admin.post("/equipment")
     def add_device(body: DeviceIn, request: Request) -> dict:
@@ -111,6 +130,8 @@ def install(app: FastAPI, admin: APIRouter, equip: Equipment, ctx: SimpleNamespa
         except KeyError:
             raise HTTPException(404, "设备不存在")
         ctx.note(request, f"补记故障 {r['code'] or r['cause'][:20]}")
+        if getattr(ctx, "fault_logged", None):
+            ctx.fault_logged(dev_id, r)
         return r
 
     @admin.delete("/equipment/history/{rec_id}")
@@ -135,7 +156,7 @@ def install(app: FastAPI, admin: APIRouter, equip: Equipment, ctx: SimpleNamespa
             raise HTTPException(400, "无法识别文件编码，请另存为 CSV UTF-8")
         rows = list(csv.reader(io.StringIO(text)))
         names = {"tag": ("位号", "设备位号", "tag"), "name": ("名称", "设备名称", "name"), "series": ("系列", "型号", "series"), "brand": ("品牌", "brand"),
-                 "power_kw": ("功率", "功率kw", "功率(kw)", "kw"), "location": ("位置", "安装位置", "location"), "notes": ("备注", "notes")}
+                 "power_kw": ("功率", "功率kw", "功率(kw)", "kw"), "interval_days": ("保养周期", "保养周期天", "保养周期(天)", "interval_days"), "location": ("位置", "安装位置", "location"), "notes": ("备注", "notes")}
         head = [h.strip().lower().replace(" ", "") for h in rows[0]] if rows else []
         col = {k: head.index(n) for k, ns in names.items() for n in ns if n in head}
         if "tag" not in col:

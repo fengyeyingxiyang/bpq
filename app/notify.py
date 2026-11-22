@@ -35,7 +35,7 @@ def _defaults() -> dict:
     return {
         "wecom": {"enabled": False, "url": ""},
         "smtp": {"enabled": False, "host": "", "port": 465, "security": "ssl", "user": "", "password": "", "sender": "", "to": ""},
-        "events": {"new_case": True, "misses": True, "misses_threshold": 5},
+        "events": {"new_case": True, "misses": True, "misses_threshold": 5, "repeat": True, "repeat_n": 3, "repeat_days": 30, "maint": True, "maint_ahead": 7},
     }
 
 
@@ -89,7 +89,7 @@ class Notifier:
         if s["enabled"]:
             if not s["host"] or not self._recipients(s["to"]):
                 raise NotifyError("启用邮件通知需要填写 SMTP 服务器和至少一个收件人邮箱")
-        for k in ("new_case", "misses"):
+        for k in ("new_case", "misses", "repeat", "maint"):
             if k in ev:
                 cfg["events"][k] = bool(ev[k])
         try:
@@ -97,6 +97,12 @@ class Notifier:
                 cfg["events"]["misses_threshold"] = max(2, min(int(ev["misses_threshold"]), 1000))
         except (TypeError, ValueError):
             raise NotifyError("“没查到”的次数必须是数字")
+        for k, lo, hi, label in (("repeat_n", 2, 100, "重复故障次数"), ("repeat_days", 1, 365, "重复故障天数"), ("maint_ahead", 0, 90, "保养提前提醒天数")):
+            try:
+                if ev.get(k) not in (None, ""):
+                    cfg["events"][k] = max(lo, min(int(ev[k]), hi))
+            except (TypeError, ValueError):
+                raise NotifyError(f"“{label}”必须是数字")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")

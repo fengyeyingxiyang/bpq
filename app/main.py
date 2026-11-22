@@ -71,6 +71,61 @@ accounts = Accounts(settings.local_dir)
 snaps = Snapshots(settings.local_dir)
 kb.set_local(store.entry_objects())
 
+_maint_sent_day = ""
+
+
+def maint_digest(now: float | None = None) -> tuple[str, str] | None:
+    """Title and text of the 'service due' message, or None when nothing is due."""
+    ahead = int(notifier.load()["events"]["maint_ahead"])
+    rows = equip.due(ahead, now)
+    if not rows:
+        return None
+    lines = []
+    for d in rows[:30]:
+        left = d["days_left"]
+        lines.append(f"{d['tag']} {d['name']}（{d['location'] or '位置未填'}）：" + (f"已超期 {-left} 天" if left < 0 else "今天到期" if left == 0 else f"还有 {left} 天"))
+    more = f"\n……另有 {len(rows) - 30} 台" if len(rows) > 30 else ""
+    return f"【故障查询】{len(rows)} 台设备需要保养", "\n".join(lines) + more + "\n保养后请到管理页“设备台账”点“登记已保养”。"
+
+
+def send_maint_digest(now: float | None = None) -> bool:
+    """At most one reminder per day. Returns True when something was sent."""
+    global _maint_sent_day
+    cfg = notifier.load()
+    day = time.strftime("%Y-%m-%d", time.localtime(now or time.time()))
+    if not cfg["events"].get("maint", True) or day == _maint_sent_day:
+        return False
+    msg = maint_digest(now)
+    if not msg or not (cfg["wecom"]["enabled"] or cfg["smtp"]["enabled"]):
+        return False
+    _maint_sent_day = day
+    notifier.send(*msg)
+    return True
+
+
+async def _maint_loop() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(send_maint_digest)
+        except Exception as exc:  # a reminder problem must never take the server down
+            log.warning("maintenance reminder failed: %s", exc)
+        await asyncio.sleep(3600)
+
+
+def _fault_logged(dev_id: str, rec: dict) -> None:
+    """After a fault is written to a device's history: warn when the same code keeps coming back."""
+    ev = notifier.load()["events"]
+    if not rec.get("code"):
+        return
+    n = equip.repeat_count(dev_id, rec["code"], int(ev["repeat_days"]))
+    if n == int(ev["repeat_n"]):  # alert once when the count is reached, not on every later repeat
+        try:
+            tag = equip.get(dev_id)["tag"]
+        except KeyError:
+            return
+        notifier.fire("repeat", "【故障查询】同一故障反复出现", f"设备 {tag} 的故障 {rec['code']} 在 {ev['repeat_days']} 天内已记录 {n} 次，建议查找根本原因（接线、散热、负载、参数），不要只复位。")
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     """Pick up PDFs copied into local/inbox while the server was down (in the background, never blocks start)."""
@@ -78,7 +133,11 @@ async def _lifespan(_app: FastAPI):
         task = asyncio.create_task(_scan_and_extract())
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)
-    yield
+    loop_task = asyncio.create_task(_maint_loop())
+    try:
+        yield
+    finally:
+        loop_task.cancel()
 
 
 app = FastAPI(title="Inverter Fault Assistant", docs_url=None, redoc_url=None, lifespan=_lifespan)
@@ -615,7 +674,21 @@ async def diagnose(
     # --- read the photo -------------------------------------------------
     if img_bytes:
         if not llm.can_see:
-            warnings.append("当前没有配置能看图的大模型，无法识别照片，请手动输入面板上的故障代码。")
+            if ocr.status()["images"]:
+                try:
+                    text = await asyncio.to_thread(ocr.ocr_bytes, img_bytes)
+                except Exception as exc:
+                    log.warning("photo OCR failed: %s", exc)
+                    text = ""
+                found, near = kb.extract_codes(text)
+                got_any = bool(found or near)
+                codes += [c for c in found if c not in codes]
+                approx += [c for c in near if c not in approx and c not in codes]
+                image_reading = {"description": "（文字识别）" + " ".join(text.split())[:120], "codes": found or near} if text else None
+                if not got_any:
+                    warnings.append("没有从照片里认出库中有的故障代码，请对准面板再拍一张，或手动输入代码。")
+            else:
+                warnings.append("当前没有配置能看图的大模型，也没有安装文字识别，无法识别照片，请手动输入面板上的故障代码。")
         else:
             try:
                 text = await llm.chat("你是工业设备铭牌与面板读取助手。", IMAGE_PROMPT, img_bytes, img_mime, 400)
@@ -730,7 +803,8 @@ def record_case(body: CaseIn, request: Request) -> dict:
     _refresh_entries()
     if body.equipment.strip():
         try:
-            equip.log_add(body.equipment.strip(), {"code": entry["code"], "cause": entry["cause"], "remedy": entry["remedy"], "reporter": entry.get("reporter", ""), "case_id": entry["id"]})
+            row = equip.log_add(body.equipment.strip(), {"code": entry["code"], "cause": entry["cause"], "remedy": entry["remedy"], "reporter": entry.get("reporter", ""), "case_id": entry["id"]})
+            _fault_logged(body.equipment.strip(), row)
         except (KeyError, ValueError):
             pass  # an unknown device never blocks recording the case itself
     try:
@@ -1730,7 +1804,7 @@ def admin_export() -> FileResponse:
     )
 
 
-routes_equipment.install(app, admin, equip, SimpleNamespace(kb=kb, store=store, note=_note))
+routes_equipment.install(app, admin, equip, SimpleNamespace(kb=kb, store=store, note=_note, fault_logged=_fault_logged))
 app.include_router(admin)
 
 
