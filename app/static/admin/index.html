@@ -329,6 +329,16 @@
         <div id="k_plans_msg"></div>
       </div>
       <div class="card">
+        <h2>排查流程（按现象）</h2>
+        <div class="sub">给没有故障码的问题（电机发烫、读数乱跳、PLC 连不上……）写一步一步的“是/否”排查流程，查询页的“按现象排查”里使用。用普通文字写，保存前会检查：选项指向不存在的步骤、流程绕圈、没有结论都会报错。</div>
+        <div id="flList" class="sub" style="margin-top:8px">加载中…</div>
+        <h3 id="flTitle" style="margin:14px 0 4px">新建流程</h3>
+        <textarea id="flSrc" rows="14" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px" placeholder="# 流程标题&#10;症状: 用户可能怎么描述 用空格分开&#10;安全: 可选，开始前显示的安全提示&#10;Q1: 第一个问题？&#10;- 是 -> Q2&#10;- 否 -> A1&#10;Q2: 第二个问题？&#10;- 是 -> A2&#10;- 否 -> A1&#10;A1: 结论一 | 怎么处理&#10;A2: 结论二 | 怎么处理"></textarea>
+        <div class="actions"><button id="flCheck" type="button">检查格式</button><button id="flSave" type="button" class="primary">保存（立即生效）</button><button id="flCancel" type="button" class="hide">取消编辑</button></div>
+        <div class="sub">写法：Q 开头是问题，A 开头是结论（标题 | 处理办法），问题下面每行一个选项“- 选项 -> 去哪一步”。“症状:”后面写大家平时的说法，查询时靠它找到这个流程。</div>
+        <div id="flMsg"></div>
+      </div>
+      <div class="card">
         <h2>排查经验库</h2>
         <div class="sub">故障类别的原理、常见原因、排查步骤、现场经验（field）、追问（ask）和“症状词→类别”的对应。把你们厂的实际经验写进 field，查询页就会显示。</div>
         <div class="actions"><button data-kload="expert">载入编辑</button></div>
@@ -807,10 +817,14 @@
     }).join('') + '</table>';
   }
   function loadStats() {
-    api('GET', '/stats?days=' + $('stDays').value).then(function (s) {
+    Promise.all([api('GET', '/stats?days=' + $('stDays').value), api('GET', '/attention?limit=10').catch(function () { return []; })]).then(function (rs) {
+      var s = rs[0], att = rs[1];
       var t = s.totals, h = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px">' + [['查询次数', t.queries], ['没查到', t.misses + '（' + t.miss_rate + '%）'], ['新记录案例', t.cases], ['设备故障记录', t.faults_logged], ['案例总数', t.cases_total + (t.cases_pending ? '，待审 ' + t.cases_pending : '')], ['设备台数', t.devices]].map(function (x) {
         return '<div class="card" style="margin:0"><div class="tag">' + x[0] + '</div><div style="font-size:20px;font-weight:700">' + x[1] + '</div></div>';
       }).join('') + '</div>';
+      h = '<h3 style="margin:4px 0 4px">重点关注设备（按风险分排序）</h3>' + (att.length ? att.map(function (a) {
+        return '<div class="note"><b>' + esc(a.tag) + '</b> ' + esc(a.name) + ' <span class="tag">' + esc(a.location) + '</span> <b style="color:' + (a.level === '高' ? '#b00020' : a.level === '中' ? '#b26a00' : 'inherit') + '">关注：' + a.level + '（' + a.score + '）</b><div class="tag">' + a.reasons.map(esc).join('；') + '</div></div>';
+      }).join('') : '<div class="tag">目前没有需要特别关注的设备。设备台账里记故障、填保养周期后，这里会自动排序。</div>') + '<div style="height:10px"></div>' + h;
       var days = s.per_day.slice(-Math.min(s.days, 90));
       h += '<h3 style="margin:14px 0 4px">每天查询次数（最近 ' + days.length + ' 天）</h3>' + barChart(days, 'queries', 'var(--brand)') +
         '<h3 style="margin:10px 0 4px">每天没查到的次数</h3>' + barChart(days, 'misses', '#c0392b');
@@ -819,23 +833,59 @@
       h += '<div class="row2" style="margin-top:14px"><div><h3>故障最多的设备</h3>' + table(s.top_devices, [function (r) { return esc(r.name); }, function (r) { return r.n + ' 次故障 / 查询 ' + r.queries + ' 次'; }]) + '</div>' +
         '<div><h3>按月故障记录（近一年）</h3>' + table(s.faults_by_month, [function (r) { return esc(r.month); }, function (r) { return r.n + ' 条'; }]) + '</div></div>';
       h += '<h3 style="margin:14px 0 4px">重复故障（同一台设备同一代码出现 2 次以上，值得查根因）</h3>' + table(s.repeats, [function (r) { return '<b>' + esc(r.tag) + '</b> ' + esc(r.code); }, function (r) { return r.n + ' 次，最近 ' + fmtD(r.last); }, function (r) { return esc(r.causes.join('；')); }]);
+      h += '<h3 style="margin:14px 0 4px">按现象排查流程的使用和反馈</h3>' + table(s.flows || [], [function (r) { return esc(r.title); }, function (r) { return r.n + ' 次反馈，' + r.helped + ' 次说解决了'; }]);
       $('stBody').innerHTML = h;
     }).catch(function (e) { $('stBody').textContent = e.message; });
   }
   $('stGo').onclick = loadStats; $('stDays').onchange = loadStats;
   document.querySelector('button[data-tab=stats]').addEventListener('click', loadStats);
+  // ---- symptom flows
+  var flEdit = '';
+  function flReset() { flEdit = ''; $('flSrc').value = ''; $('flTitle').textContent = '新建流程'; $('flCancel').classList.add('hide'); }
+  $('flCancel').onclick = function () { flReset(); msg('flMsg', ''); };
+  function loadFlows() {
+    if (!can('knowledge')) return;
+    api('GET', '/flows').then(function (list) {
+      window._flows = list;
+      $('flList').innerHTML = list.map(function (f) {
+        var tag = f.builtin ? '内置' : (f.edited ? '已修改的内置' : '本厂自建');
+        return '<div class="item"><div class="top"><div><b>' + esc(f.title) + '</b> <span class="tag">' + tag + ' · ' + f.steps + ' 个问题 · ' + esc((f.cats || []).join(' ')) + '</span></div><div class="btns"><button class="small" data-fledit="' + esc(f.id) + '">编辑</button>' +
+          (f.builtin ? '' : '<button class="small danger" data-fldel="' + esc(f.id) + '">' + (f.edited ? '恢复内置' : '删除') + '</button>') + '</div></div></div>';
+      }).join('') || '还没有流程。';
+    }).catch(function (e) { $('flList').textContent = e.message; });
+  }
+  $('flList').onclick = function (ev) {
+    var d = ev.target.dataset || {};
+    if (d.fledit) {
+      var f = window._flows.filter(function (x) { return x.id === d.fledit; })[0];
+      flEdit = f.id; $('flSrc').value = f.source; $('flTitle').textContent = '编辑：' + f.title; $('flCancel').classList.remove('hide'); $('flSrc').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (d.fldel) {
+      if (confirm('确定？内置流程被修改过的会恢复成程序自带版本，本厂自建的会被删除。')) api('DELETE', '/flows/' + encodeURIComponent(d.fldel)).then(function () { loadFlows(); flReset(); }).catch(function (e) { msg('flMsg', e.message, 'err'); });
+    }
+  };
+  $('flCheck').onclick = function () {
+    apiJson('POST', '/flows/check', { source: $('flSrc').value }).then(function (j) {
+      if (j.ok) msg('flMsg', '格式正确：' + j.flows.map(function (f) { return '《' + f.title + '》' + f.questions + ' 个问题、' + f.conclusions + ' 个结论'; }).join('；'));
+      else msg('flMsg', j.errors.join('；'), 'err');
+    }).catch(function (e) { msg('flMsg', e.message, 'err'); });
+  };
+  $('flSave').onclick = function () {
+    apiJson('PUT', '/flows', { source: $('flSrc').value, replace_id: flEdit }).then(function (f) { flReset(); loadFlows(); msg('flMsg', '已保存《' + f.title + '》，查询页立即可用。'); }).catch(function (e) { msg('flMsg', e.message, 'err'); });
+  };
+  document.querySelector('button[data-tab=tools]').addEventListener('click', loadFlows);
   var dvEdit = null;
   function dvReset() { dvEdit = null; $('dvForm').reset(); $('dvTitle').textContent = '新增设备'; $('dvCancel').classList.add('hide'); }
   $('dvCancel').onclick = function () { dvReset(); msg('dvMsg', ''); };
   function fmtD(t) { return fmtTs(t).slice(0, 10); }
   function loadDevices(openId) {
-    api('GET', '/equipment').then(function (list) {
+    Promise.all([api('GET', '/equipment'), api('GET', '/attention?limit=200').catch(function () { return []; })]).then(function (rs) {
+      var list = rs[0]; window._att = {}; rs[1].forEach(function (a) { window._att[a.id] = a; });
       window._dev = list;
       var soon = list.filter(function (d) { return d.due && d.due.days_left <= 7; }).sort(function (a, b) { return a.due.days_left - b.due.days_left; });
       $('dvDueCard').classList.toggle('hide', !soon.length);
       $('dvDue').innerHTML = soon.map(function (d) { return '<div class="note"><b>' + esc(d.tag) + '</b> ' + esc(d.name) + ' · ' + esc(d.location || '') + ' — ' + (d.due.days_left < 0 ? '<b style="color:#b00020">已超期 ' + (-d.due.days_left) + ' 天</b>' : d.due.days_left === 0 ? '今天到期' : '还有 ' + d.due.days_left + ' 天') + '</div>'; }).join('');
       $('dvList').innerHTML = list.length ? list.map(function (d) {
-        return '<div class="item" data-dev="' + esc(d.id) + '"><div class="top"><div><b>' + esc(d.tag) + '</b> ' + esc(d.name) + ' <span class="tag">' + esc([d.series, d.brand, d.power_kw ? d.power_kw + ' kW' : '', d.location].filter(Boolean).join(' · ')) + ' · 故障记录 ' + d.faults + (d.last ? '，最近 ' + fmtD(d.last.ts) : '') + (d.due ? ' · 保养：' + (d.due.days_left < 0 ? '<b style="color:#b00020">超期 ' + (-d.due.days_left) + ' 天</b>' : '还有 ' + d.due.days_left + ' 天') : '') + '</span></div>' +
+        return '<div class="item" data-dev="' + esc(d.id) + '"><div class="top"><div><b>' + esc(d.tag) + '</b> ' + esc(d.name) + ' <span class="tag">' + esc([d.series, d.brand, d.power_kw ? d.power_kw + ' kW' : '', d.location].filter(Boolean).join(' · ')) + ' · 故障记录 ' + d.faults + (d.last ? '，最近 ' + fmtD(d.last.ts) : '') + (window._att[d.id] && window._att[d.id].level !== '低' ? ' · <b style="color:' + (window._att[d.id].level === '高' ? '#b00020' : '#b26a00') + '" title="' + esc(window._att[d.id].reasons.join('；')) + '">关注：' + window._att[d.id].level + '</b>' : '') + (d.due ? ' · 保养：' + (d.due.days_left < 0 ? '<b style="color:#b00020">超期 ' + (-d.due.days_left) + ' 天</b>' : '还有 ' + d.due.days_left + ' 天') : '') + '</span></div>' +
           '<div class="btns"><button class="small" data-dvhist="' + esc(d.id) + '">历史故障</button>' + (can('equipment') && d.due ? '<button class="small" data-dvmaint="' + esc(d.id) + '">登记已保养</button>' : '') + (can('equipment') ? '<button class="small" data-dvedit="' + esc(d.id) + '">编辑</button><button class="small danger" data-dvdel="' + esc(d.id) + '">删除</button>' : '') + '</div></div>' + (d.notes ? '<div class="tag">' + esc(d.notes) + '</div>' : '') + '<div class="dvhist"></div></div>';
       }).join('') : '还没有设备。';
       if (openId) { var it = $('dvList').querySelector('.item[data-dev="' + openId + '"]'); if (it) showHist(openId, it.querySelector('.dvhist')); }
@@ -911,7 +961,7 @@
     var rules = { '官方手册库': ['manuals'], '手册文件夹': ['manuals'], '新增资料': ['manuals'], '编辑资料': ['manuals'], '新增故障条目': ['edit_entries', 'approve_cases'], '编辑故障条目': ['edit_entries', 'approve_cases'],
       '没查到的代码': ['edit_entries'], 'Excel 导入': ['edit_entries'], '系列 / 品牌管理': ['edit_entries'], '新增设备': ['equipment'], '编辑设备': ['equipment'], '批量导入设备': ['equipment'],
       '大模型设置': ['settings'], '页面标题': ['settings'], '通知': ['settings'], '重新读取手册库': ['settings'], '备份': ['backup'], '从备份恢复': ['backup'], '操作记录': ['audit'],
-      '改造方案模板': ['knowledge'], '排查经验库': ['knowledge'], '账户与权限': ['*'] };
+      '改造方案模板': ['knowledge'], '排查经验库': ['knowledge'], '排查流程': ['knowledge'], '账户与权限': ['*'] };
     Array.prototype.forEach.call(document.querySelectorAll('section .card'), function (c) {
       var h = c.querySelector('h2'); if (!h) return;
       var t = h.textContent.trim();
@@ -960,11 +1010,16 @@
       if (!editing) showToken(j.account.name, j.token);
     }).catch(function (e) { msg('acMsg', e.message, 'err'); });
   });
+  var CATS = ['变频器', 'PLC', '软启动器', '传感器/仪表', 'HMI/触摸屏', '低压电器', '其他'];
+  $('serList').addEventListener('change', function (ev) {
+    var sel = ev.target, id = sel.getAttribute && sel.getAttribute('data-scat'); if (!id) return;
+    apiJson('POST', '/series/category', { series: id, category: sel.value }).then(function () { msg('serMsg', '已改为「' + sel.value + '」。'); loadSeries(); }).catch(function (e) { msg('serMsg', e.message, 'err'); });
+  });
   function loadSeries() {
     api('GET', '/series').then(function (list) {
       $('serList').innerHTML = list.map(function (s) {
-        return '<div class="item"><div class="top"><div><b>' + esc(s.id) + '</b> <span class="tag">' + esc(s.brand || '未分品牌') + ' · 共 ' + s.total + ' 条，本厂 ' + s.local + ' 条' + (s.from_file ? ' · 手册文件' : '') + '</span></div>' +
-          (s.local ? '<div class="btns"><button class="small" data-sbrand="' + esc(s.id) + '">改品牌</button><button class="small" data-smerge="' + esc(s.id) + '">合并到…</button></div>' : '') + '</div></div>';
+        return '<div class="item"><div class="top"><div><b>' + esc(s.id) + '</b> <span class="tag">' + esc((s.category || '变频器') + ' · ' + (s.brand || '未分品牌')) + ' · 共 ' + s.total + ' 条，本厂 ' + s.local + ' 条' + (s.from_file ? ' · 手册文件' : '') + '</span></div>' +
+          '<div class="btns"><select class="small" data-scat="' + esc(s.id) + '" title="设备类型">' + CATS.map(function (c) { return '<option' + (c === (s.category || '变频器') ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' + (s.local ? '<button class="small" data-sbrand="' + esc(s.id) + '">改品牌</button><button class="small" data-smerge="' + esc(s.id) + '">合并到…</button>' : '') + '</div>' + '</div></div>';
       }).join('');
     }).catch(function (e) { $('serList').textContent = e.message; });
   }

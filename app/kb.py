@@ -55,6 +55,24 @@ class Entry:
         return d
 
 
+CATEGORIES = ["变频器", "PLC", "软启动器", "传感器/仪表", "HMI/触摸屏", "低压电器", "其他"]
+DEFAULT_CATEGORY = "变频器"
+_CAT_RX = [
+    ("PLC", re.compile(r"plc|\bs7[- ]?\d|logix|\b17[56]\d|micro ?8|fx\d|cpu|可编程", re.I)),
+    ("软启动器", re.compile(r"软启|soft ?start|\bats\d|pstx?|\bpsr\d", re.I)),
+    ("传感器/仪表", re.compile(r"传感|变送|仪表|sensor|transmitter", re.I)),
+    ("HMI/触摸屏", re.compile(r"hmi|触摸屏|panelview|人机", re.I)),
+]
+
+
+def guess_category(text: str) -> str:
+    """Device type for a series name/title; the drive default when nothing matches."""
+    for cat, rx in _CAT_RX:
+        if rx.search(text or ""):
+            return cat
+    return DEFAULT_CATEGORY
+
+
 class KnowledgeBase:
     def __init__(self, data_dir: str | Path, fallback_dir: str | Path | None = None):
         self.data_dir = Path(data_dir)
@@ -63,6 +81,7 @@ class KnowledgeBase:
         self._base_entries: list[Entry] = []
         self._base_alias: dict[str, str] = {}
         self._local: list[Entry] = []
+        self._meta: dict[str, str] = {}  # series id -> device type chosen by the admin
         self.series: dict[str, dict] = {}
         self.entries: list[Entry] = []
         self._index: dict[str, list[Entry]] = {}
@@ -83,6 +102,10 @@ class KnowledgeBase:
     def set_local(self, entries: list[Entry]) -> None:
         """Replace the entries the admin entered on site (they are listed before the manual ones)."""
         self._local = list(entries)
+        self._rebuild()
+
+    def set_categories(self, meta: dict[str, str]) -> None:
+        self._meta = {k: v for k, v in (meta or {}).items() if v in CATEGORIES}
         self._rebuild()
 
     def canonical_series(self, text: str) -> str:
@@ -112,6 +135,8 @@ class KnowledgeBase:
                 if brand:
                     info["brand"] = brand
                     info["title"] = f"{brand} {e.series}"
+        for sid, info in self.series.items():
+            info["category"] = self._meta.get(sid) or info.get("category") or guess_category(f"{sid} {info.get('title', '')}")
         for e in self._local + self._base_entries:
             self.entries.append(e)
             self._index.setdefault(norm(e.code), []).append(e)
@@ -140,6 +165,7 @@ class KnowledgeBase:
             "title": meta.get("title", series_id),
             "source": meta.get("source", ""),
             "brand": meta.get("brand", ""),
+            "category": meta.get("category", ""),
             "count": 0,
         }
         self._base_series[series_id] = info

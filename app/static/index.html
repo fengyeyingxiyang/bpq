@@ -75,8 +75,15 @@
   @keyframes s { to { transform: rotate(360deg); } }
   footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 18px; }
   [hidden] { display: none !important; }
-  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
   .modes button { min-height: 44px; font-weight: 600; }
+  .flowlist button, .flowopts button { display: block; width: 100%; text-align: left; margin-top: 8px; min-height: 44px; padding: 10px 12px; }
+  .flowlist .tag { display: block; font-weight: 400; }
+  .flowq { font-size: 17px; font-weight: 600; margin: 10px 0 2px; }
+  .flowpath { font-size: 12px; color: var(--muted); margin: 6px 0; }
+  .flowend { border-left: 4px solid var(--brand); padding: 4px 0 4px 10px; margin: 10px 0; }
+  .flowend h3 { margin: 0 0 4px; font-size: 17px; }
+  .flowend .detail { white-space: pre-wrap; }
   .modes button.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
   .plan h3 { font-size: 16px; margin: 14px 0 4px; }
   .plan ol, .plan ul { margin: 4px 0 8px; padding-left: 20px; }
@@ -114,6 +121,7 @@
 
   <div class="modes">
     <button type="button" id="modeFault" class="on">故障查询</button>
+    <button type="button" id="modeFlow">按现象排查</button>
     <button type="button" id="modePlan">改造方案</button>
   </div>
 
@@ -123,7 +131,11 @@
       <select id="equipment"><option value="">不选 / 不在台账里</option></select>
     </div>
     <div class="row">
-      <label for="series">变频器系列</label>
+      <label for="category">设备类型</label>
+      <select id="category"><option value="">全部</option></select>
+    </div>
+    <div class="row">
+      <label for="series">型号系列</label>
       <select id="series"><option value="">不确定 / 全部</option></select>
     </div>
     <div class="row">
@@ -150,9 +162,18 @@
     <div class="history" id="history"></div>
   </form>
 
+  <div id="flowForm" class="card" hidden>
+    <div class="row">
+      <label for="fq">没有故障代码？描述一下现象</label>
+      <input id="fq" type="text" autocomplete="off" placeholder="如：电机发烫、读数乱跳、PLC 连不上、柜子有焦味">
+    </div>
+    <div id="flowList" class="flowlist"></div>
+    <div id="flowRun" hidden></div>
+  </div>
+
   <form id="planForm" class="card" autocomplete="off" hidden>
     <div class="row">
-      <label for="pSeries">变频器系列（可选，选了会从手册里找相关页）</label>
+      <label for="pSeries">设备系列（可选，选了会从手册里找相关页）</label>
       <select id="pSeries"><option value="">不确定 / 不选</option></select>
     </div>
     <div class="row">
@@ -240,11 +261,13 @@
   $('equipment').addEventListener('change', function () {
     try { localStorage.setItem('lastDevice', this.value); } catch (e) {}
     var d = devices.filter(function (x) { return x.id === $('equipment').value; })[0];
-    if (d && d.series) { var opt = Array.prototype.filter.call($('series').options, function (o) { return o.value.toUpperCase() === d.series.toUpperCase(); })[0]; if (opt) $('series').value = opt.value; }
+    if (d && d.series) { var sr = allSeries.filter(function (x) { return x.id.toUpperCase() === d.series.toUpperCase(); })[0]; if (sr && $('category').value && (sr.category || '变频器') !== $('category').value) { $('category').value = sr.category || '变频器'; fillSeries(); } var opt = Array.prototype.filter.call($('series').options, function (o) { return o.value.toUpperCase() === d.series.toUpperCase(); })[0]; if (opt) $('series').value = opt.value; }
   });
-  fetch('/api/series', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
-    var groups = {}, order = [];
-    list.forEach(function (s) {
+  var allSeries = [];
+  function fillSeries() {
+    var cat = $('category').value, keep = $('series').value, groups = {}, order = [];
+    $('series').innerHTML = '<option value="">不确定 / 全部</option>';
+    allSeries.filter(function (s) { return !cat || (s.category || '变频器') === cat; }).forEach(function (s) {
       var b = s.brand || '其他';
       if (!groups[b]) { groups[b] = document.createElement('optgroup'); groups[b].label = b; order.push(b); }
       var o = document.createElement('option');
@@ -252,6 +275,16 @@
       groups[b].appendChild(o);
     });
     order.forEach(function (b) { $('series').appendChild(groups[b]); });
+    if (keep && Array.prototype.some.call($('series').options, function (o) { return o.value === keep; })) $('series').value = keep;
+  }
+  $('category').addEventListener('change', fillSeries);
+  fetch('/api/series', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+    allSeries = list;
+    var cats = [];
+    list.forEach(function (s) { var c = s.category || '变频器'; if (cats.indexOf(c) < 0) cats.push(c); });
+    if (cats.length > 1) cats.forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = c; $('category').appendChild(o); });
+    else $('category').parentNode.style.display = 'none';
+    fillSeries();
   }).catch(function () {});
 
   // ---- image handling: downscale before upload (slow site networks)
@@ -356,6 +389,9 @@
       h += '<p class="tag">照片识别：' + esc(d.image_reading.description) + '</p>';
     }
     h += '<div class="answer">' + md(d.answer) + '</div>';
+    if (d.flows && d.flows.length) {
+      h += '<div class="site"><h3>按现象一步步排查</h3>' + d.flows.map(function (f) { return '<button type="button" data-openflow="' + esc(f.id) + '" style="display:block;width:100%;text-align:left;margin-top:6px;min-height:44px">' + esc(f.title) + '</button>'; }).join('') + '</div>';
+    }
     if (d.equipment && d.equipment.recent && d.equipment.recent.length) {
       h += '<div class="site"><h3>该设备 ' + esc(d.equipment.tag) + ' 近期故障记录</h3>';
       d.equipment.recent.forEach(function (r) {
@@ -429,11 +465,68 @@
   }
 
   // ---- retrofit plans
-  function setMode(plan) {
-    $('modeFault').classList.toggle('on', !plan); $('modePlan').classList.toggle('on', plan);
-    $('form').hidden = plan; $('planForm').hidden = !plan; show('');
+  function setMode(m) {
+    if (m === false) m = 'fault'; if (m === true) m = 'plan';
+    $('modeFault').classList.toggle('on', m === 'fault'); $('modePlan').classList.toggle('on', m === 'plan'); $('modeFlow').classList.toggle('on', m === 'flow');
+    $('form').hidden = m !== 'fault'; $('planForm').hidden = m !== 'plan'; $('flowForm').hidden = m !== 'flow'; show('');
   }
   $('modeFault').onclick = function () { setMode(false); };
+  // ---- symptom flows (decision trees)
+  var flow = null, fpath = [];
+  function flowList() {
+    var q = $('fq').value.trim();
+    fetch('/api/flows?q=' + encodeURIComponent(q), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+      if (!q) list.forEach(function (f) { fetch('/api/flows/' + encodeURIComponent(f.id)).catch(function () {}); });  // warm the offline copy
+      $('flowList').innerHTML = list.length ? list.map(function (f) {
+        return '<button type="button" data-flow="' + esc(f.id) + '">' + esc(f.title) + '<span class="tag">' + esc((f.cats || []).join(' · ')) + (f.steps ? ' · 约 ' + f.steps + ' 步' : '') + '</span></button>';
+      }).join('') : '<div class="tag" style="margin-top:8px">没有匹配的排查流程。换个说法试试，或回到“故障查询”输入代码。</div>';
+    }).catch(function () { $('flowList').textContent = '加载失败'; });
+  }
+  function openFlow(id) {
+    fetch('/api/flows/' + encodeURIComponent(id), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (f) {
+      setMode('flow'); flow = f; fpath = []; stepFlow(f.start); window.scrollTo(0, 0);
+    }).catch(function () { alert('这个排查流程打不开'); });
+  }
+  function stepFlow(nid) {
+    var n = flow.nodes[nid], h = '';
+    $('flowList').hidden = true; $('fq').parentNode.hidden = true; $('flowRun').hidden = false;
+    h += '<div class="flowpath"><b>' + esc(flow.title) + '</b>' + (fpath.length ? ' · 已选：' + fpath.map(function (p) { return esc(p.label); }).join(' → ') : '') + '</div>';
+    if (flow.safety && !fpath.length) h += '<div class="notice warn">⚠ ' + esc(flow.safety) + '</div>';
+    if (n.type === 'q') {
+      h += '<div class="flowq">' + esc(n.text) + '</div><div class="flowopts">' + n.options.map(function (o, i) { return '<button type="button" data-opt="' + i + '">' + esc(o.label) + '</button>'; }).join('') + '</div>';
+      h += '<div class="btns" style="margin-top:12px">' + (fpath.length ? '<button type="button" data-fback="1">← 上一步</button>' : '<span></span>') + '<button type="button" data-fexit="1">退出</button></div>';
+    } else {
+      h += '<div class="flowend"><h3>' + esc(n.title) + '</h3><div class="detail">' + esc(n.detail) + '</div></div>';
+      h += '<div class="sub">这个结论帮你解决问题了吗？</div><div class="btns" style="margin-top:6px"><button type="button" data-fok="1">👍 解决了</button><button type="button" data-fok="0">👎 没解决</button></div>';
+      h += '<div class="btns" style="margin-top:8px"><button type="button" data-fcopy="1">复制排查过程</button><button type="button" data-fexit="1">换个问题</button></div><div id="flowMsg" class="tag" style="margin-top:6px"></div>';
+      h += '<div class="safety" style="margin-top:10px">维修前先断电并按本厂规程上锁挂牌；以上是通用排查思路，具体以设备手册为准。</div>';
+      flow._end = nid;
+    }
+    $('flowRun').innerHTML = h;
+  }
+  $('flowRun').addEventListener('click', function (ev) {
+    var t = ev.target, d = t.dataset || {};
+    if (d.opt !== undefined) {
+      var cur = flow.nodes[fpath.length ? fpath[fpath.length - 1].to : flow.start], o = cur.options[+d.opt];
+      fpath.push({ from: cur, label: o.label, to: o.to, q: cur.text }); stepFlow(o.to);
+    } else if (d.fback) {
+      fpath.pop(); stepFlow(fpath.length ? fpath[fpath.length - 1].to : flow.start);
+    } else if (d.fexit) {
+      flow = null; $('flowRun').hidden = true; $('flowList').hidden = false; $('fq').parentNode.hidden = false;
+    } else if (d.fok !== undefined) {
+      fetch('/api/flows/' + encodeURIComponent(flow.id) + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ node: flow._end, helped: d.fok === '1' }) }).catch(function () {});
+      $('flowMsg').textContent = d.fok === '1' ? '谢谢反馈。' : '谢谢反馈。可以回到“故障查询”补充现象，或请有经验的同事看一下。';
+    } else if (d.fcopy) {
+      var end = flow.nodes[flow._end], txt = '【' + flow.title + '】\n' + fpath.map(function (p) { return p.q + ' → ' + p.label; }).join('\n') + '\n结论：' + end.title + '\n' + end.detail;
+      try { navigator.clipboard.writeText(txt).then(function () { $('flowMsg').textContent = '已复制。'; }, function () { $('flowMsg').textContent = '复制失败，请手动选择文字。'; }); } catch (e) { $('flowMsg').textContent = '复制失败，请手动选择文字。'; }
+    }
+  });
+  $('flowList').addEventListener('click', function (ev) { var b = ev.target.closest('[data-flow]'); if (b) openFlow(b.dataset.flow); });
+  var fqTimer = null;
+  $('fq').addEventListener('input', function () { clearTimeout(fqTimer); fqTimer = setTimeout(flowList, 250); });
+  $('modeFlow').onclick = function () { setMode('flow'); if (!flow) { $('flowRun').hidden = true; $('flowList').hidden = false; $('fq').parentNode.hidden = false; } flowList(); };
+  $('out').addEventListener('click', function (ev) { var b = ev.target.closest('[data-openflow]'); if (b) openFlow(b.dataset.openflow); });
+
   $('modePlan').onclick = function () {
     setMode(true);
     fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) {

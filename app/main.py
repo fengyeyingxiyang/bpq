@@ -29,9 +29,10 @@ from .audit import Audit, Events, Snapshots, Usage
 from .equipment import Equipment
 from .notify import Notifier, NotifyError
 from .prompts import DRAWING_PROMPT, IMAGE_PROMPT, PLAN_SMALL_SYSTEM_PROMPT, PLAN_SYSTEM_PROMPT, SAFETY_NOTE, SMALL_SYSTEM_PROMPT, SYSTEM_PROMPT, plain_answer
-from . import routes_equipment, stats
+from . import risk, routes_equipment, stats
 from types import SimpleNamespace
 from .expert import Expert
+from .flows import FlowError, Flows
 from .extract import (
     quality_warnings,
     guess_brand,
@@ -43,7 +44,7 @@ from .extract import (
     parse_rules,
     verify_llm_entries,
 )
-from .kb import RESET_LABELS, KnowledgeBase, norm
+from .kb import CATEGORIES, RESET_LABELS, KnowledgeBase, norm
 from .llm import LLM, LLMError, parse_json_object
 from .plans import Plans
 from .plans import validate as plans_validate
@@ -60,6 +61,7 @@ llmcfg.apply(settings, llmcfg.load(settings))  # options saved from the admin pa
 llm = LLM(settings)
 expert = Expert(settings.data_dir, Path(settings.local_dir) / "expert.json")
 plans = Plans(settings.data_dir, Path(settings.local_dir) / "plans.json")
+flows = Flows(settings.data_dir, Path(settings.local_dir) / "flows.json")
 store = LocalStore(settings.local_dir)
 candidates = Candidates(settings.local_dir)
 audit = Audit(settings.local_dir)
@@ -70,6 +72,18 @@ notifier = Notifier(settings.local_dir, settings.notify_hosts)
 accounts = Accounts(settings.local_dir)
 snaps = Snapshots(settings.local_dir)
 kb.set_local(store.entry_objects())
+_SERIES_META = Path(settings.local_dir) / "series_meta.json"
+
+
+def _load_series_meta() -> dict:
+    try:
+        d = json.loads(_SERIES_META.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+kb.set_categories(_load_series_meta())
 
 _maint_sent_day = ""
 
@@ -78,14 +92,19 @@ def maint_digest(now: float | None = None) -> tuple[str, str] | None:
     """Title and text of the 'service due' message, or None when nothing is due."""
     ahead = int(notifier.load()["events"]["maint_ahead"])
     rows = equip.due(ahead, now)
-    if not rows:
+    hot = [a for a in risk.rank(equip.list(), equip.history(), events.read(int((now or time.time()) - 35 * 86400)), now) if a["level"] == "高"][:5]
+    if not rows and not hot:
         return None
     lines = []
     for d in rows[:30]:
         left = d["days_left"]
         lines.append(f"{d['tag']} {d['name']}（{d['location'] or '位置未填'}）：" + (f"已超期 {-left} 天" if left < 0 else "今天到期" if left == 0 else f"还有 {left} 天"))
     more = f"\n……另有 {len(rows) - 30} 台" if len(rows) > 30 else ""
-    return f"【故障查询】{len(rows)} 台设备需要保养", "\n".join(lines) + more + "\n保养后请到管理页“设备台账”点“登记已保养”。"
+    text = ("\n".join(lines) + more + "\n保养后请到管理页“设备台账”点“登记已保养”。") if rows else ""
+    if hot:
+        text += ("\n\n" if text else "") + "重点关注：\n" + "\n".join(f"{a['tag']} {a['name']}：{'；'.join(a['reasons'][:2])}" for a in hot)
+    title = f"【故障查询】{len(rows)} 台设备需要保养" if rows else f"【故障查询】{len(hot)} 台设备需要重点关注"
+    return title, text
 
 
 def send_maint_digest(now: float | None = None) -> bool:
@@ -571,7 +590,7 @@ def doc_file(doc_id: str, name: str) -> FileResponse:
 def _plan_prompt(need: str, plan: dict, notes: list[dict], series_id: str | None) -> str:
     parts = [f"<requirement>\n{need}\n</requirement>"]
     if series_id:
-        parts.append(f"用户选择的变频器系列：{series_id}")
+        parts.append(f"用户选择的设备系列：{series_id}")
     parts.append(f"<template>\n{plans.for_prompt(plan, compact=settings.small_model)}\n</template>")
     if notes:
         manual = json.dumps(
@@ -582,6 +601,37 @@ def _plan_prompt(need: str, plan: dict, notes: list[dict], series_id: str | None
         parts.append(f"<manual>\n{manual}\n</manual>")
     parts.append("请按规则给出针对这个需求的改造方案。")
     return "\n\n".join(parts)
+
+
+@app.get("/api/flows")
+def flows_list(q: str = "", category: str = "") -> list[dict]:
+    """Troubleshooting flows by symptom: with q the best matches first, without q all of them."""
+    return flows.search(q.strip()[:200], category.strip()[:20], 50 if not q.strip() else 8)
+
+
+@app.get("/api/flows/{flow_id}")
+def flows_get(flow_id: str) -> dict:
+    try:
+        return flows.get(flow_id)
+    except KeyError:
+        raise HTTPException(404, "没有这个排查流程")
+
+
+class FlowFeedback(BaseModel):
+    node: str = ""
+    helped: bool = True
+
+
+@app.post("/api/flows/{flow_id}/feedback")
+def flows_feedback(flow_id: str, body: FlowFeedback, request: Request) -> dict:
+    """Did the conclusion solve it? Only counted, never shown with a name; the admin sees which flows work."""
+    _check_rate(request)
+    try:
+        flows.get(flow_id)
+    except KeyError:
+        raise HTTPException(404, "没有这个排查流程")
+    events.add("flow", flow_id, body.node[:20], "", body.helped)
+    return {"ok": True}
 
 
 @app.post("/api/plan")
@@ -742,7 +792,7 @@ async def diagnose(
             answer = plain_answer(entry_dicts, bool(approx and not codes), site_notes, fams, llm.enabled)
         else:
             mode = "none"
-            answer = "库中没有找到对应条目。请核对面板上的代码（注意大小写和数字 1 与字母 l），并选择正确的变频器系列。"
+            answer = "库中没有找到对应条目。请核对面板上的代码（注意大小写和数字 1 与字母 l），并选择正确的设备系列。"
 
     missed = usage.record(use_codes or ([code.strip()] if code.strip() else []), series_id or "", note if not use_codes else "", mode != "none")
     if missed and missed == int(notifier.load()["events"]["misses_threshold"]):
@@ -753,9 +803,11 @@ async def diagnose(
         device_info = {"id": device["id"], "tag": device["tag"], "name": device["name"], "location": device["location"],
                        "recent": [{"ts": r["ts"], "code": r["code"], "cause": r["cause"], "remedy": r["remedy"], "reporter": r["reporter"]}
                                   for r in routes_equipment.recent_visible(equip, store, device["id"], 5)]}
+    flow_hits = flows.search(" ".join(x for x in [note, (image_reading or {}).get("description", "")] if x), "", 3) if (note.strip() or image_reading) else []
     return JSONResponse(
         {
             "mode": mode,
+            "flows": flow_hits,
             "codes": use_codes,
             "approximate": bool(approx and not codes),
             "series": series_id,
@@ -1218,7 +1270,7 @@ def admin_series() -> list[dict]:
         local[e["series"]] = local.get(e["series"], 0) + 1
     out = []
     for s in kb.series_list():
-        out.append({"id": s["id"], "brand": s.get("brand", ""), "total": s["count"], "local": local.get(s["id"], 0), "from_file": not str(s.get("source", "")).startswith("现场录入")})
+        out.append({"id": s["id"], "brand": s.get("brand", ""), "category": s.get("category", ""), "total": s["count"], "local": local.get(s["id"], 0), "from_file": not str(s.get("source", "")).startswith("现场录入")})
     return sorted(out, key=lambda x: (x["brand"] or "~", x["id"]))
 
 
@@ -1238,6 +1290,30 @@ def admin_series_merge(body: SeriesMerge, request: Request) -> dict:
     return {**res, "candidates": cands, "dst": dst}
 
 
+class SeriesCategory(BaseModel):
+    series: str
+    category: str
+
+
+@admin.post("/series/category")
+def admin_series_category(body: SeriesCategory, request: Request) -> dict:
+    """Which kind of equipment a series is (drive, PLC, sensor...). Works for manual files too: it is a label, not an edit of the entries."""
+    sid = kb.resolve_series(body.series.strip())
+    if not sid:
+        raise HTTPException(404, "没有这个系列")
+    if body.category not in CATEGORIES:
+        raise HTTPException(400, "设备类型只能是：" + "、".join(CATEGORIES))
+    meta = _load_series_meta()
+    meta[sid] = body.category
+    _SERIES_META.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _SERIES_META.with_suffix(".tmp")
+    tmp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(_SERIES_META)
+    kb.set_categories(meta)
+    _note(request, f"{sid} 设备类型改为「{body.category}」")
+    return {"series": sid, "category": body.category}
+
+
 @admin.post("/series/brand")
 def admin_series_brand(body: SeriesBrand, request: Request) -> dict:
     n = store.set_brand(body.series.strip(), body.brand.strip())
@@ -1248,9 +1324,62 @@ def admin_series_brand(body: SeriesBrand, request: Request) -> dict:
     return {"entries": n}
 
 
+class FlowIn(BaseModel):
+    source: str
+    replace_id: str = ""
+
+
+@admin.get("/flows")
+def admin_flows() -> list[dict]:
+    return flows.list(full=True)
+
+
+@admin.post("/flows/check")
+def admin_flows_check(body: FlowIn) -> dict:
+    """Dry run: what would be saved, or what is wrong with the text."""
+    try:
+        from . import flows as flows_mod
+
+        fs = flows_mod.parse(body.source)
+    except FlowError as exc:
+        return {"ok": False, "errors": exc.errors}
+    return {"ok": True, "errors": [], "flows": [{"id": f["id"], "title": f["title"], "questions": sum(1 for n in f["nodes"].values() if n["type"] == "q"), "conclusions": sum(1 for n in f["nodes"].values() if n["type"] == "a")} for f in fs]}
+
+
+@admin.put("/flows")
+def admin_flows_save(body: FlowIn, request: Request) -> dict:
+    try:
+        f = flows.save(body.source, body.replace_id.strip())
+    except FlowError as exc:
+        raise HTTPException(400, "；".join(exc.errors[:6]))
+    _note(request, f"保存排查流程《{f['title']}》")
+    return f
+
+
+@admin.delete("/flows/{flow_id}")
+def admin_flows_delete(flow_id: str, request: Request) -> dict:
+    try:
+        res = flows.delete(flow_id)
+    except KeyError:
+        raise HTTPException(404, "没有这个流程")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    _note(request, f"{'恢复内置' if res == 'restored' else '删除'}排查流程 {flow_id}")
+    return {"result": res}
+
+
+@admin.get("/attention")
+def admin_attention(limit: int = 20) -> list[dict]:
+    """Devices ranked by how much attention they need, with the reasons."""
+    return risk.rank(equip.list(), equip.history(), events.read(int(time.time()) - 35 * 86400))[: max(1, min(limit, 200))]
+
+
 @admin.get("/stats")
 def admin_stats(days: int = 30) -> dict:
-    return stats.build(events.read(int(time.time()) - 730 * 86400), equip.history(), equip.list(), store.list_entries(), days)
+    res = stats.build(events.read(int(time.time()) - 730 * 86400), equip.history(), equip.list(), store.list_entries(), days)
+    titles = {f["id"]: f["title"] for f in flows.list()}
+    res["flows"] = [{**f, "title": titles.get(f["id"], f["id"] + "（已删除）")} for f in res["flows"]]
+    return res
 
 
 class NotifyIn(BaseModel):

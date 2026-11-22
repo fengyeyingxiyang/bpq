@@ -67,7 +67,7 @@ def required(method: str, path: str, entry_is_case: bool = False):
         return ("manuals",)
     if first == "equipment":
         return ("equipment",)
-    if first in ("plans", "expert"):
+    if first in ("plans", "expert", "flows"):
         return ("knowledge",)
     if first in ("llm", "notify", "site", "reload"):
         return ("settings",)

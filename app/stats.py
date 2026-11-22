@@ -50,6 +50,14 @@ def build(events: list[dict], log: list[dict], devices: list[dict], entries: lis
         key=lambda x: (-x["n"], -x["last"]),
     )[:10]
 
+    flow_rows: dict[str, list[int]] = {}
+    for e in ev:
+        if e.get("k") == "flow" and e.get("code"):
+            row = flow_rows.setdefault(e["code"], [0, 0])
+            row[0] += 1
+            row[1] += 1 if e.get("ok", True) else 0
+    flows = sorted(({"id": k, "n": v[0], "helped": v[1]} for k, v in flow_rows.items()), key=lambda x: -x["n"])[:10]
+
     months: Counter = Counter(datetime.fromtimestamp(r["ts"]).strftime("%Y-%m") for r in log if r.get("ts", 0) >= now - 365 * 86400 and r["eq"] in tag_of)
     case_entries = [e for e in entries if e.get("case")]
     return {
@@ -70,5 +78,6 @@ def build(events: list[dict], log: list[dict], devices: list[dict], entries: lis
         "top_devices": [{"name": t, "n": n, "queries": dev_queries.get(t, 0)} for t, n in dev_faults.most_common(10)],
         "queried_devices": top(dev_queries),
         "repeats": repeats,
+        "flows": flows,
         "faults_by_month": [{"month": m, "n": n} for m, n in sorted(months.items())],
     }

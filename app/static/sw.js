@@ -15,7 +15,7 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET" || url.origin !== location.origin) return;
   const p = url.pathname;
   if (p.startsWith("/admin") || p.startsWith("/api/admin")) return; // never cache the admin side
-  const cacheable = SHELL.includes(p) || OFFLINE_OK.includes(p) || p === "/icon-512.png";
+  const cacheable = SHELL.includes(p) || OFFLINE_OK.includes(p) || p === "/icon-512.png" || p.startsWith("/api/flows");  // flows work offline once opened
   if (!cacheable) return;
   // network first (so updates show up at once), the cached copy when offline
   e.respondWith(
