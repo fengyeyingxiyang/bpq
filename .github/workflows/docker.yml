@@ -21,23 +21,8 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
 
-  nightly-tag:
-    # 非 v* 标签的运行：把滚动的 nightly 标签指到当前提交，供“最新构建”发布使用
-    needs: test
-    if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api -X PATCH repos/${{ github.repository }}/git/refs/tags/nightly -f sha=${{ github.sha }} -F force=true \
-          || gh api -X POST repos/${{ github.repository }}/git/refs -f ref=refs/tags/nightly -f sha=${{ github.sha }}
-
   binary:
-    needs: [test, nightly-tag]
-    if: ${{ !cancelled() && needs.test.result == 'success' && needs.nightly-tag.result != 'failure' }}
+    needs: test
     permissions:
       contents: write
     strategy:
@@ -65,7 +50,7 @@ jobs:
       - run: python packaging/make_release.py ${{ matrix.name }}
       - name: Smoke test the packaged binary
         run: python packaging/smoke_test.py dist/release/fault-assistant-${{ matrix.name }}
-      # 直接上传到“发布”页：文件是单独的 zip/tar.gz，不经过 Actions 构建产物（后者会再套一层同名 zip，还占存储配额）
+      # 直接上传到“发布”页：文件是单独的 zip/tar.gz，不经过 Actions 构建产物（后者会再套一层同名 zip，还占存储配额）。已发布的文件不会被自动删除或覆盖
       - name: Publish to Releases (v* tag)
         if: ${{ github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/v') }}
         uses: softprops/action-gh-release@v2
@@ -74,17 +59,20 @@ jobs:
             dist/release/*.zip
             dist/release/*.tar.gz
           generate_release_notes: true
-      - name: Publish to Releases (nightly)
+          overwrite_files: false
+      # 非正式版本的构建：每次一个独立的“测试版”发布（build-编号），永远保留，不会被后面的构建覆盖或删除
+      - name: Publish to Releases (test build)
         if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nightly
-          name: 最新构建（测试版，自动更新）
+          tag_name: build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: 测试版 build-${{ github.run_number }}
           prerelease: true
           make_latest: "false"
-          overwrite_files: true
+          overwrite_files: false
           body: |
-            自动构建的测试版，每次构建都会替换下面的文件。
+            自动构建的测试版（第 ${{ github.run_number }} 次构建）。
             分支：`${{ github.ref_name }}`　提交：`${{ github.sha }}`
             正式版本请看带 v 开头版本号的发布。
           files: |
