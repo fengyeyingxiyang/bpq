@@ -606,7 +606,7 @@ def _plan_prompt(need: str, plan: dict, notes: list[dict], series_id: str | None
 @app.get("/api/flows")
 def flows_list(q: str = "", category: str = "") -> list[dict]:
     """Troubleshooting flows by symptom: with q the best matches first, without q all of them."""
-    return flows.search(q.strip()[:200], category.strip()[:20], 50 if not q.strip() else 8)
+    return flows.search(q.strip()[:200], category.strip()[:20], 300 if not q.strip() else 8)
 
 
 @app.get("/api/flows/{flow_id}")

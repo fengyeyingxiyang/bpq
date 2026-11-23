@@ -167,6 +167,10 @@
       <label for="fq">没有故障代码？描述一下现象</label>
       <input id="fq" type="text" autocomplete="off" placeholder="如：电机发烫、读数乱跳、PLC 连不上、柜子有焦味">
     </div>
+    <div class="row" id="fcatRow">
+      <label for="fcat">或按设备类别看</label>
+      <select id="fcat"><option value="">全部流程</option></select>
+    </div>
     <div id="flowList" class="flowlist"></div>
     <div id="flowRun" hidden></div>
   </div>
@@ -475,8 +479,14 @@
   var flow = null, fpath = [];
   function flowList() {
     var q = $('fq').value.trim();
-    fetch('/api/flows?q=' + encodeURIComponent(q), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
-      if (!q) list.forEach(function (f) { fetch('/api/flows/' + encodeURIComponent(f.id)).catch(function () {}); });  // warm the offline copy
+    fetch('/api/flows?q=' + encodeURIComponent(q) + '&category=' + encodeURIComponent(q ? '' : $('fcat').value), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+      if (!q && !$('fcat').value) {
+        list.forEach(function (f) { fetch('/api/flows/' + encodeURIComponent(f.id)).catch(function () {}); });  // warm the offline copy
+        if ($('fcat').options.length < 2) {
+          var cats = []; list.forEach(function (f) { (f.cats || []).forEach(function (c) { if (cats.indexOf(c) < 0) cats.push(c); }); });
+          cats.sort().forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = c; $('fcat').appendChild(o); });
+        }
+      }
       $('flowList').innerHTML = list.length ? list.map(function (f) {
         return '<button type="button" data-flow="' + esc(f.id) + '">' + esc(f.title) + '<span class="tag">' + esc((f.cats || []).join(' · ')) + (f.steps ? ' · 约 ' + f.steps + ' 步' : '') + '</span></button>';
       }).join('') : '<div class="tag" style="margin-top:8px">没有匹配的排查流程。换个说法试试，或回到“故障查询”输入代码。</div>';
@@ -489,7 +499,7 @@
   }
   function stepFlow(nid) {
     var n = flow.nodes[nid], h = '';
-    $('flowList').hidden = true; $('fq').parentNode.hidden = true; $('flowRun').hidden = false;
+    $('flowList').hidden = true; $('fq').parentNode.hidden = true; $('fcatRow').hidden = true; $('flowRun').hidden = false;
     h += '<div class="flowpath"><b>' + esc(flow.title) + '</b>' + (fpath.length ? ' · 已选：' + fpath.map(function (p) { return esc(p.label); }).join(' → ') : '') + '</div>';
     if (flow.safety && !fpath.length) h += '<div class="notice warn">⚠ ' + esc(flow.safety) + '</div>';
     if (n.type === 'q') {
@@ -512,7 +522,7 @@
     } else if (d.fback) {
       fpath.pop(); stepFlow(fpath.length ? fpath[fpath.length - 1].to : flow.start);
     } else if (d.fexit) {
-      flow = null; $('flowRun').hidden = true; $('flowList').hidden = false; $('fq').parentNode.hidden = false;
+      flow = null; $('flowRun').hidden = true; $('flowList').hidden = false; $('fq').parentNode.hidden = false; $('fcatRow').hidden = false;
     } else if (d.fok !== undefined) {
       fetch('/api/flows/' + encodeURIComponent(flow.id) + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ node: flow._end, helped: d.fok === '1' }) }).catch(function () {});
       $('flowMsg').textContent = d.fok === '1' ? '谢谢反馈。' : '谢谢反馈。可以回到“故障查询”补充现象，或请有经验的同事看一下。';
@@ -523,8 +533,9 @@
   });
   $('flowList').addEventListener('click', function (ev) { var b = ev.target.closest('[data-flow]'); if (b) openFlow(b.dataset.flow); });
   var fqTimer = null;
+  $('fcat').addEventListener('change', flowList);
   $('fq').addEventListener('input', function () { clearTimeout(fqTimer); fqTimer = setTimeout(flowList, 250); });
-  $('modeFlow').onclick = function () { setMode('flow'); if (!flow) { $('flowRun').hidden = true; $('flowList').hidden = false; $('fq').parentNode.hidden = false; } flowList(); };
+  $('modeFlow').onclick = function () { setMode('flow'); if (!flow) { $('flowRun').hidden = true; $('flowList').hidden = false; $('fq').parentNode.hidden = false; $('fcatRow').hidden = false; } flowList(); };
   $('out').addEventListener('click', function (ev) { var b = ev.target.closest('[data-openflow]'); if (b) openFlow(b.dataset.openflow); });
 
   $('modePlan').onclick = function () {

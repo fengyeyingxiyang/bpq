@@ -152,3 +152,33 @@ def test_attention_endpoint_and_digest(client, monkeypatch):
         client.post(f"/api/admin/equipment/{d['id']}/history", headers=H, json={"code": "OHF"})
     msg = main.maint_digest()
     assert msg and "重点关注" in msg[1] and "H-1" in msg[1]
+
+
+# ---------------------------------------------------------------- built-in flow library
+def test_builtin_library_quality():
+    base = Path("data") / "flows"
+    ids, total = set(), 0
+    for name in flows_mod.BUILTIN_FILES:
+        for f in flows_mod.parse((base / name).read_text(encoding="utf-8")):
+            total += 1
+            assert f["id"] not in ids, f"duplicate flow {f['title']}"
+            ids.add(f["id"])
+            assert f["keywords"] and f["cats"], f"{f['title']}: needs 症状 and 类别"
+            assert f["safety"], f"{f['title']}: needs a 安全 line"
+            for nid, n in f["nodes"].items():
+                if n["type"] == "a":
+                    assert len(n["detail"]) >= 12, f"{f['title']} {nid}: conclusion without advice"
+    assert total >= 55
+    assert len(main.flows.list()) == total
+
+
+@pytest.mark.parametrize("q,title", [
+    ("变频器报过压", "变频器过电压"), ("空开跳闸", "断路器频繁跳闸"), ("接触器嗡嗡响", "接触器吸合异常"),
+    ("皮带秤不准", "皮带秤计量不准"), ("PLC输出没反应", "PLC 输出点不动作"), ("触摸屏黑屏", "触摸屏（HMI）黑屏"),
+    ("温度显示不对", "热电偶或热电阻"), ("水泵打不上水", "水泵不出水"), ("液位不准", "液位计显示不准"),
+    ("编码器丢脉冲", "编码器计数不准"), ("Modbus通讯失败", "Modbus RTU"), ("皮带跑偏保护", "皮带机保护"),
+    ("漏保跳闸", "漏电保护器跳闸"), ("伺服位置偏差过大", "伺服驱动器报警"),
+])
+def test_symptom_search_finds_the_right_flow(q, title):
+    hits = main.flows.search(q)
+    assert hits and title in hits[0]["title"], (q, [h["title"] for h in hits])

@@ -23,7 +23,8 @@ from pathlib import Path
 
 from .config import data_file
 
-MAX_FLOWS = 200
+MAX_FLOWS = 300
+BUILTIN_FILES = ("flows.txt", "flows_drives.txt", "flows_electrical.txt", "flows_plc.txt", "flows_instruments.txt", "flows_equipment.txt")
 MAX_SOURCE = 20000
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,19}$")
 _OPT = re.compile(r"^[-－–•]\s*(.+?)\s*(?:->|→|＝>|=>)\s*([A-Za-z][A-Za-z0-9_]*)\s*$")
@@ -79,7 +80,7 @@ def parse_one(chunk: str, first_line: int = 1) -> dict:
         if key in ("类别", "分类"):
             flow["cats"] = val.split()[:8]
         elif key in ("症状", "关键词"):
-            flow["keywords"] = [w for w in re.split(r"[\s,，、;；]+", val) if w][:40]
+            flow["keywords"] = list(dict.fromkeys(w for w in re.split(r"[\s,，、;；]+", val) if w))[:40]  # no repeats: a word typed twice must not count twice
         elif key == "安全":
             flow["safety"] = val[:300]
         elif key in ("起点", "开始"):
@@ -206,11 +207,12 @@ class Flows:
 
     def reload(self) -> None:
         flows: dict[str, dict] = {}
-        try:
-            for f in parse(data_file(self.data_dir, "flows/flows.txt").read_text(encoding="utf-8")):
-                flows[f["id"]] = {**f, "builtin": True, "edited": False}
-        except (OSError, FlowError):
-            pass
+        for name in BUILTIN_FILES:  # one bad or missing file must not hide the others
+            try:
+                for f in parse(data_file(self.data_dir, f"flows/{name}").read_text(encoding="utf-8")):
+                    flows[f["id"]] = {**f, "builtin": True, "edited": False}
+            except (OSError, FlowError):
+                pass
         for fid, src in self._local().items():
             try:
                 f = parse(src)[0]
@@ -250,6 +252,10 @@ class Flows:
         q = re.sub(r"\s+", "", (query or "").lower())
         with self._lock:
             rows = list(self._all.values())
+        df: dict[str, int] = {}  # a word that tags many flows ("PLC") says little about which one is meant
+        for f in rows:
+            for w in set(k.lower() for k in f["keywords"]):
+                df[w] = df.get(w, 0) + 1
         scored = []
         for f in rows:
             if category and f["cats"] and category not in f["cats"]:
@@ -258,16 +264,20 @@ class Flows:
             if q:
                 for w in f["keywords"]:
                     w = w.lower()
+                    weight = 4 if df.get(w, 1) <= 2 else max(1.0, 8 / df[w])
                     if w in q:
-                        score += 4
+                        score += weight
                     elif len(w) >= 3 and re.search(".{0,2}".join(re.escape(c) for c in w), q):
-                        score += 2  # "电机特别烫" still finds the keyword "电机烫"
+                        score += weight * 0.75  # "电机特别烫" still finds the keyword "电机烫"
                 if f["title"].lower() in q:
                     score += 4
                 score += min(3, len(_bigrams(q) & _bigrams(f["title"] + " ".join(f["keywords"]))) // 2)
             if score or not q:
                 scored.append((score, f))
         scored.sort(key=lambda t: (-t[0], t[1]["title"]))
+        if q and scored:  # weak, accidental overlaps (a shared two-character word) are noise next to a clear hit
+            floor = max(3, 0.4 * scored[0][0])
+            scored = [t for t in scored if t[0] >= floor]
         return [_public(f) for _, f in scored[:limit]]
 
     # ------------------------------------------------------------ editing
