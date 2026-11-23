@@ -23,7 +23,7 @@ def test_health(client):
 
 def test_index_served(client):
     r = client.get("/")
-    assert r.status_code == 200 and "变频器故障查询" in r.text
+    assert r.status_code == 200 and "设备故障查询" in r.text
 
 
 def test_series(client):

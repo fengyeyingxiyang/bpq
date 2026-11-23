@@ -182,3 +182,20 @@ def test_builtin_library_quality():
 def test_symptom_search_finds_the_right_flow(q, title):
     hits = main.flows.search(q)
     assert hits and title in hits[0]["title"], (q, [h["title"] for h in hits])
+
+
+# ---------------------------------------------------------------- menu groups
+def test_menu_groups(client):
+    gs = client.get("/api/flows/groups").json()
+    names = [g["name"] for g in gs]
+    assert names[:5] == ["变频器与伺服", "低压电器与供电", "电机与现场设备", "PLC、触摸屏与通讯", "仪表与传感器"]
+    assert sum(g["count"] for g in gs) == len(main.flows.list())
+    inside = client.get("/api/flows", params={"group": "仪表与传感器"}).json()
+    assert inside and all(f["group"] == "仪表与传感器" for f in inside) and len(inside) == gs[4]["count"]
+    # a plant-defined group shows up after the built-in ones; without 分组 the first 类别 decides
+    own = GOOD.replace("症状:", "类别: 变频器\n分组: 本厂专用\n症状:")
+    client.put("/api/admin/flows", headers=H, json={"source": own})
+    assert client.get("/api/flows/groups").json()[-1] == {"name": "本厂专用", "count": 1}
+    plain = GOOD.replace("# 测试流程", "# 另一个").replace("症状:", "类别: PLC\n症状:")
+    assert client.put("/api/admin/flows", headers=H, json={"source": plain}).json()["group"] == "PLC、触摸屏与通讯"
+    assert client.get("/api/flows/groups").status_code == 200  # not swallowed by /api/flows/{id}

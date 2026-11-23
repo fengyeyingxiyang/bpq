@@ -24,6 +24,9 @@ from pathlib import Path
 from .config import data_file
 
 MAX_FLOWS = 300
+GROUP_ORDER = ["变频器与伺服", "低压电器与供电", "电机与现场设备", "PLC、触摸屏与通讯", "仪表与传感器"]
+_CAT_GROUP = {"变频器": GROUP_ORDER[0], "伺服": GROUP_ORDER[0], "低压电器": GROUP_ORDER[1], "软启动器": GROUP_ORDER[1],
+              "电机": GROUP_ORDER[2], "PLC": GROUP_ORDER[3], "HMI/触摸屏": GROUP_ORDER[3], "传感器/仪表": GROUP_ORDER[4]}
 BUILTIN_FILES = ("flows.txt", "flows_drives.txt", "flows_electrical.txt", "flows_plc.txt", "flows_instruments.txt", "flows_equipment.txt")
 MAX_SOURCE = 20000
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,19}$")
@@ -56,7 +59,7 @@ def _split(text: str) -> list[tuple[str, int]]:
 
 def parse_one(chunk: str, first_line: int = 1) -> dict:
     errs: list[str] = []
-    flow = {"title": "", "cats": [], "keywords": [], "safety": "", "start": "", "nodes": {}}
+    flow = {"title": "", "cats": [], "group": "", "keywords": [], "safety": "", "start": "", "nodes": {}}
     cur: dict | None = None
     for off, raw in enumerate(chunk.split("\n")):
         n = first_line + off
@@ -79,6 +82,8 @@ def parse_one(chunk: str, first_line: int = 1) -> dict:
         key, val = re.split(r"\s*[:：]\s*", line, maxsplit=1)
         if key in ("类别", "分类"):
             flow["cats"] = val.split()[:8]
+        elif key in ("分组", "菜单"):
+            flow["group"] = val.strip()[:20]
         elif key in ("症状", "关键词"):
             flow["keywords"] = list(dict.fromkeys(w for w in re.split(r"[\s,，、;；]+", val) if w))[:40]  # no repeats: a word typed twice must not count twice
         elif key == "安全":
@@ -102,6 +107,8 @@ def parse_one(chunk: str, first_line: int = 1) -> dict:
     errs += _check(flow)
     if errs:
         raise FlowError(errs)
+    if not flow["group"]:
+        flow["group"] = next((_CAT_GROUP[c] for c in flow["cats"] if c in _CAT_GROUP), "其他")
     flow["id"] = slug(flow["title"])
     flow["source"] = chunk.strip() + "\n"
     return flow
@@ -177,7 +184,7 @@ def parse(text: str) -> list[dict]:
 
 
 def _public(f: dict, full: bool = False) -> dict:
-    base = {k: f[k] for k in ("id", "title", "cats", "keywords", "builtin")}
+    base = {k: f[k] for k in ("id", "title", "cats", "group", "keywords", "builtin")}
     base["steps"] = sum(1 for n in f["nodes"].values() if n["type"] == "q")
     if full:
         base.update({k: f[k] for k in ("safety", "start", "nodes")})
@@ -248,7 +255,17 @@ class Flows:
         with self._lock:
             return self._all[fid]["source"]
 
-    def search(self, query: str, category: str = "", limit: int = 5) -> list[dict]:
+    def groups(self) -> list[dict]:
+        """The menu: group names in a fixed order (the plant's own groups after), with how many flows each holds."""
+        with self._lock:
+            rows = list(self._all.values())
+        n: dict[str, int] = {}
+        for f in rows:
+            n[f["group"]] = n.get(f["group"], 0) + 1
+        order = [g for g in GROUP_ORDER if g in n] + sorted(g for g in n if g not in GROUP_ORDER)
+        return [{"name": g, "count": n[g]} for g in order]
+
+    def search(self, query: str, category: str = "", limit: int = 5, group: str = "") -> list[dict]:
         q = re.sub(r"\s+", "", (query or "").lower())
         with self._lock:
             rows = list(self._all.values())
@@ -259,6 +276,8 @@ class Flows:
         scored = []
         for f in rows:
             if category and f["cats"] and category not in f["cats"]:
+                continue
+            if group and f["group"] != group:
                 continue
             score = 0
             if q:

@@ -1,5 +1,5 @@
 {
-  "name": "变频器故障查询",
+  "name": "设备故障查询",
   "short_name": "故障查询",
   "start_url": "/",
   "display": "standalone",

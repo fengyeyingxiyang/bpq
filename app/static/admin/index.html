@@ -28,6 +28,13 @@
   h2 { font-size: 16px; margin: 0 0 8px; }
   .sub, .tag { color: var(--muted); font-size: 13px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-top: 12px; }
+  .card.fold > h2 { cursor: pointer; position: relative; padding-right: 28px; margin-bottom: 0; user-select: none; }
+  .card.fold > h2::after { content: '▸'; position: absolute; right: 4px; color: var(--muted); }
+  .card.fold.open > h2::after { content: '▾'; }
+  .card.fold:not(.open) > :not(h2) { display: none !important; }
+  .card.fold.open > h2 { margin-bottom: 8px; }
+  details.flgrp { border-top: 1px solid var(--line); padding: 6px 0; }
+  details.flgrp > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
   label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
   input, select, textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg);
     border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
@@ -60,7 +67,7 @@
 <body>
 <main>
   <h1>知识库管理</h1>
-  <div class="sub">录入本厂变频器的接线、图纸、现场故障案例；查询页会自动引用。<a href="/">返回查询页</a></div>
+  <div class="sub">录入本厂设备的接线、图纸、现场故障案例；查询页会自动引用。<a href="/">返回查询页</a></div>
 
   <div class="card hide" id="adminOff">
     <h2>管理功能没有启用：程序没有读到 ADMIN_TOKEN</h2>
@@ -274,8 +281,8 @@
       </div>
       <div class="card">
         <h2>页面标题</h2>
-        <div class="sub">显示在查询页顶部和浏览器标签上，例如“××矿选煤厂变频器故障查询系统”。保存后刷新查询页即生效。标题留空保存＝恢复默认。</div>
-        <label for="siteT">标题（最多 40 字）</label><input id="siteT" maxlength="40" placeholder="××厂变频器故障查询系统">
+        <div class="sub">显示在查询页顶部和浏览器标签上，例如“××矿选煤厂设备故障查询系统”。保存后刷新查询页即生效。标题留空保存＝恢复默认。</div>
+        <label for="siteT">标题（最多 40 字）</label><input id="siteT" maxlength="40" placeholder="××厂设备故障查询系统">
         <label for="siteS">副标题（最多 80 字，可留空）</label><input id="siteS" maxlength="80">
         <div class="actions"><button class="primary" id="btnSite">保存标题</button></div>
         <div id="siteMsg"></div>
@@ -331,9 +338,10 @@
       <div class="card">
         <h2>排查流程（按现象）</h2>
         <div class="sub">给没有故障码的问题（电机发烫、读数乱跳、PLC 连不上……）写一步一步的“是/否”排查流程，查询页的“按现象排查”里使用。用普通文字写，保存前会检查：选项指向不存在的步骤、流程绕圈、没有结论都会报错。</div>
-        <div id="flList" class="sub" style="margin-top:8px">加载中…</div>
+        <input id="flFilter" type="search" placeholder="按名称或症状筛选流程" style="margin-top:8px">
+        <div id="flList" class="sub" style="margin-top:4px">加载中…</div>
         <h3 id="flTitle" style="margin:14px 0 4px">新建流程</h3>
-        <textarea id="flSrc" rows="14" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px" placeholder="# 流程标题&#10;症状: 用户可能怎么描述 用空格分开&#10;安全: 可选，开始前显示的安全提示&#10;Q1: 第一个问题？&#10;- 是 -> Q2&#10;- 否 -> A1&#10;Q2: 第二个问题？&#10;- 是 -> A2&#10;- 否 -> A1&#10;A1: 结论一 | 怎么处理&#10;A2: 结论二 | 怎么处理"></textarea>
+        <textarea id="flSrc" rows="14" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px" placeholder="# 流程标题&#10;分组: 菜单里放在哪一组，可不写&#10;症状: 用户可能怎么描述 用空格分开&#10;安全: 可选，开始前显示的安全提示&#10;Q1: 第一个问题？&#10;- 是 -> Q2&#10;- 否 -> A1&#10;Q2: 第二个问题？&#10;- 是 -> A2&#10;- 否 -> A1&#10;A1: 结论一 | 怎么处理&#10;A2: 结论二 | 怎么处理"></textarea>
         <div class="actions"><button id="flCheck" type="button">检查格式</button><button id="flSave" type="button" class="primary">保存（立即生效）</button><button id="flCancel" type="button" class="hide">取消编辑</button></div>
         <div class="sub">写法：Q 开头是问题，A 开头是结论（标题 | 处理办法），问题下面每行一个选项“- 选项 -> 去哪一步”。“症状:”后面写大家平时的说法，查询时靠它找到这个流程。</div>
         <div id="flMsg"></div>
@@ -743,7 +751,7 @@
 
   // ---- page title
   function loadSite() {
-    api('GET', '/site').then(function (j) { $('siteT').value = j.title === j.default_title && j.title === '变频器故障查询' ? '' : j.title; $('siteT').placeholder = j.default_title; $('siteS').value = j.subtitle; }).catch(function () {});
+    api('GET', '/site').then(function (j) { $('siteT').value = j.title === j.default_title && j.title === '设备故障查询' ? '' : j.title; $('siteT').placeholder = j.default_title; $('siteS').value = j.subtitle; }).catch(function () {});
   }
   $('btnSite').onclick = function () {
     apiJson('PUT', '/site', { title: $('siteT').value, subtitle: $('siteS').value }).then(function (j) {
@@ -839,26 +847,56 @@
   }
   $('stGo').onclick = loadStats; $('stDays').onchange = loadStats;
   document.querySelector('button[data-tab=stats]').addEventListener('click', loadStats);
+  // ---- long cards fold up: only the titles show until you open one (remembered per browser)
+  function openCard(el) { var c = el.closest ? el.closest('.card') : null; if (c && c.classList.contains('fold')) c.classList.add('open'); }
+  (function () {
+    var all = { tools: null, docs: ['官方手册库', '手册文件夹', '已有资料'], entries: ['Excel 导入', '系列 / 品牌管理'], equip: ['批量导入设备'] };
+    Object.keys(all).forEach(function (tab) {
+      Array.prototype.forEach.call(document.querySelectorAll('#tab-' + tab + ' > .card'), function (c) {
+        var h = c.querySelector(':scope > h2'); if (!h) return;
+        var t = h.textContent.trim();
+        if (all[tab] && !all[tab].some(function (k) { return t.indexOf(k) === 0; })) return;
+        var key = 'fold:' + t, was = null;
+        try { was = localStorage.getItem(key); } catch (e) {}
+        c.classList.add('fold'); if (was === '1') c.classList.add('open');
+        h.addEventListener('click', function (ev) {
+          if (ev.target.closest('button, a, select, input')) return;
+          c.classList.toggle('open');
+          try { localStorage.setItem(key, c.classList.contains('open') ? '1' : '0'); } catch (e) {}
+        });
+      });
+    });
+  })();
   // ---- symptom flows
   var flEdit = '';
   function flReset() { flEdit = ''; $('flSrc').value = ''; $('flTitle').textContent = '新建流程'; $('flCancel').classList.add('hide'); }
   $('flCancel').onclick = function () { flReset(); msg('flMsg', ''); };
+  function renderFlows() {
+    var q = ($('flFilter').value || '').trim().toLowerCase(), groups = {}, order = [];
+    window._flows.forEach(function (f) {
+      if (q && (f.title + ' ' + f.keywords.join(' ')).toLowerCase().indexOf(q) < 0) return;
+      (groups[f.group] = groups[f.group] || []).push(f); if (order.indexOf(f.group) < 0) order.push(f.group);
+    });
+    $('flList').innerHTML = order.map(function (g) {
+      return '<details class="flgrp"' + (q ? ' open' : '') + '><summary>' + esc(g) + ' <span class="tag">' + groups[g].length + ' 个</span></summary>' + groups[g].map(function (f) {
+        var tag = f.builtin ? '内置' : (f.edited ? '已修改的内置' : '本厂自建');
+        return '<div class="item"><div class="top"><div><b>' + esc(f.title) + '</b> <span class="tag">' + tag + ' · ' + f.steps + ' 个问题</span></div><div class="btns"><button class="small" data-fledit="' + esc(f.id) + '">编辑</button>' +
+          (f.builtin ? '' : '<button class="small danger" data-fldel="' + esc(f.id) + '">' + (f.edited ? '恢复内置' : '删除') + '</button>') + '</div></div></div>';
+      }).join('') + '</details>';
+    }).join('') || '<div class="tag">没有匹配的流程。</div>';
+  }
+  $('flFilter').addEventListener('input', renderFlows);
   function loadFlows() {
     if (!can('knowledge')) return;
     api('GET', '/flows').then(function (list) {
-      window._flows = list;
-      $('flList').innerHTML = list.map(function (f) {
-        var tag = f.builtin ? '内置' : (f.edited ? '已修改的内置' : '本厂自建');
-        return '<div class="item"><div class="top"><div><b>' + esc(f.title) + '</b> <span class="tag">' + tag + ' · ' + f.steps + ' 个问题 · ' + esc((f.cats || []).join(' ')) + '</span></div><div class="btns"><button class="small" data-fledit="' + esc(f.id) + '">编辑</button>' +
-          (f.builtin ? '' : '<button class="small danger" data-fldel="' + esc(f.id) + '">' + (f.edited ? '恢复内置' : '删除') + '</button>') + '</div></div></div>';
-      }).join('') || '还没有流程。';
+      window._flows = list; renderFlows();
     }).catch(function (e) { $('flList').textContent = e.message; });
   }
   $('flList').onclick = function (ev) {
     var d = ev.target.dataset || {};
     if (d.fledit) {
       var f = window._flows.filter(function (x) { return x.id === d.fledit; })[0];
-      flEdit = f.id; $('flSrc').value = f.source; $('flTitle').textContent = '编辑：' + f.title; $('flCancel').classList.remove('hide'); $('flSrc').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      flEdit = f.id; $('flSrc').value = f.source; $('flTitle').textContent = '编辑：' + f.title; $('flCancel').classList.remove('hide'); openCard($('flSrc')); $('flSrc').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } else if (d.fldel) {
       if (confirm('确定？内置流程被修改过的会恢复成程序自带版本，本厂自建的会被删除。')) api('DELETE', '/flows/' + encodeURIComponent(d.fldel)).then(function () { loadFlows(); flReset(); }).catch(function (e) { msg('flMsg', e.message, 'err'); });
     }

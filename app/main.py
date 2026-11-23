@@ -215,7 +215,7 @@ def _site_search(codes: list[str], entries: list[dict], text: str, series_id: st
 
 
 # ------------------------------------------------------------ site title
-DEFAULT_TITLE = "变频器故障查询"
+DEFAULT_TITLE = "设备故障查询"
 DEFAULT_SUBTITLE = "输入故障代码，或拍下面板照片，给出说明、原因和处理办法"
 
 
@@ -604,9 +604,15 @@ def _plan_prompt(need: str, plan: dict, notes: list[dict], series_id: str | None
 
 
 @app.get("/api/flows")
-def flows_list(q: str = "", category: str = "") -> list[dict]:
-    """Troubleshooting flows by symptom: with q the best matches first, without q all of them."""
-    return flows.search(q.strip()[:200], category.strip()[:20], 300 if not q.strip() else 8)
+def flows_list(q: str = "", category: str = "", group: str = "") -> list[dict]:
+    """Troubleshooting flows by symptom: with q the best matches first, without q all of them (optionally one menu group)."""
+    return flows.search(q.strip()[:200], category.strip()[:20], 300 if not q.strip() else 8, group.strip()[:20])
+
+
+@app.get("/api/flows/groups")
+def flows_groups() -> list[dict]:
+    """The menu: which groups there are and how many flows each holds."""
+    return flows.groups()
 
 
 @app.get("/api/flows/{flow_id}")
