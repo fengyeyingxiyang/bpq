@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-README = """变频器故障查询（施耐德）— 单文件版
+README = """设备故障查询— 单文件版
 ====================================
 
 1. 把本文件夹整个放到任意位置。
