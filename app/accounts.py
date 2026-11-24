@@ -20,7 +20,7 @@ PERMS = {
     "approve_cases": "审核现场案例（通过 / 退回 / 修改措辞）",
     "edit_entries": "维护故障条目、系列和品牌、Excel 导入",
     "manuals": "资料与提取审核（上传、提取、采用、清除）",
-    "equipment": "设备台账（增删改设备、补记故障）",
+    "equipment": "设备台账与设备图纸（增删改设备、补记故障、上传图纸）",
     "knowledge": "编辑改造方案模板和排查经验库",
     "settings": "系统设置（网站标题、大模型、通知）",
     "backup": "下载 / 恢复备份、撤销清除",
@@ -65,7 +65,7 @@ def required(method: str, path: str, entry_is_case: bool = False):
         return ("edit_entries",)
     if first in ("docs", "candidates", "import-url", "scan-inbox", "import-jobs"):
         return ("manuals",)
-    if first == "equipment":
+    if first in ("equipment", "drawings"):
         return ("equipment",)
     if first in ("plans", "expert", "flows"):
         return ("knowledge",)

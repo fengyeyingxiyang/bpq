@@ -75,8 +75,8 @@
   @keyframes s { to { transform: rotate(360deg); } }
   footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 18px; }
   [hidden] { display: none !important; }
-  .modes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
-  .modes button { min-height: 44px; font-weight: 600; }
+  .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .modes button { min-height: 44px; font-weight: 600; padding: 6px 4px; font-size: 15px; }
   .flowlist button, .flowopts button { display: block; width: 100%; text-align: left; margin-top: 8px; min-height: 44px; padding: 10px 12px; }
   .flowlist .tag { display: block; font-weight: 400; }
   .flowmenu { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
@@ -101,6 +101,21 @@
   .note img { max-width: 100%; border-radius: 8px; border: 1px solid var(--line); margin-top: 6px; display: block; }
   .note a { color: var(--brand); }
   .local { background: var(--warn-bg); color: var(--warn-text); border-radius: 6px; padding: 0 6px; font-size: 12px; }
+  .dgroup { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; }
+  .dgroup:first-child { border-top: 0; margin-top: 4px; padding-top: 0; }
+  .dgroup h3 { margin: 0; font-size: 18px; }
+  .drow { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; margin-top: 8px; min-height: 48px; padding: 8px 12px; }
+  .drow .t { flex: 1; min-width: 0; }
+  .drow .t b { display: block; overflow-wrap: anywhere; }
+  .drow small { color: var(--muted); font-weight: 400; }
+  #viewer { position: fixed; inset: 0; z-index: 50; background: #12161c; color: #e6ebf2; display: flex; flex-direction: column; }
+  #viewer .bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); background: #1b222c; flex-wrap: wrap; }
+  #viewer .bar .ttl { flex: 1; min-width: 40%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #viewer .bar button, #viewer .bar a { min-height: 36px; padding: 4px 12px; border-radius: 8px; border: 1px solid #3a4656; background: #232c39; color: #e6ebf2; font-size: 14px; text-decoration: none; display: inline-flex; align-items: center; }
+  #vstage { position: relative; flex: 1; overflow: hidden; touch-action: none; cursor: grab; background: #212830; }
+  #vstage img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; -webkit-user-drag: none; background: #fff; }
+  #vstage img.dark { background: transparent; }
+  #vmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; pointer-events: none; }
   #printSheet { display: none; }
   .planbtns { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; }
   .planbtns button { padding: 7px 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; font-size: 14px; }
@@ -127,6 +142,7 @@
     <button type="button" id="modeFault" class="on">故障查询</button>
     <button type="button" id="modeFlow">按现象排查</button>
     <button type="button" id="modePlan">改造方案</button>
+    <button type="button" id="modeDraw">设备图纸</button>
   </div>
 
   <form id="form" class="card" autocomplete="off">
@@ -176,6 +192,14 @@
     <div id="flowRun" hidden></div>
   </div>
 
+  <div id="drawForm" class="card" hidden>
+    <div class="row">
+      <label for="dq">设备编号</label>
+      <input id="dq" type="text" inputmode="search" autocomplete="off" placeholder="输入设备编号，如 251">
+    </div>
+    <div id="drawRes"><div class="tag">输入编号后直接显示这台设备的图纸，在线查看，可放大缩小。</div></div>
+  </div>
+
   <form id="planForm" class="card" autocomplete="off" hidden>
     <div class="row">
       <label for="pSeries">设备系列（可选，选了会从手册里找相关页）</label>
@@ -191,6 +215,16 @@
 
   <div id="out"></div>
   <div id="printSheet"></div>
+  <div id="viewer" hidden>
+    <div class="bar">
+      <span class="ttl" id="vtitle"></span>
+      <span id="vpages" hidden><button type="button" id="vprev">‹</button> <span id="vpg"></span> <button type="button" id="vnext">›</button></span>
+      <button type="button" id="vminus">－</button><button type="button" id="vplus">＋</button><button type="button" id="vfit">适应</button>
+      <a id="vdl" hidden>下载原文件</a>
+      <button type="button" id="vclose">关闭</button>
+    </div>
+    <div id="vstage"><img id="vimg" alt="图纸" draggable="false"><div id="vmsg"></div></div>
+  </div>
   <footer>内容整理自厂家手册和公开资料，现场处理请以原版手册为准</footer>
 </main>
 
@@ -472,8 +506,8 @@
   // ---- retrofit plans
   function setMode(m) {
     if (m === false) m = 'fault'; if (m === true) m = 'plan';
-    $('modeFault').classList.toggle('on', m === 'fault'); $('modePlan').classList.toggle('on', m === 'plan'); $('modeFlow').classList.toggle('on', m === 'flow');
-    $('form').hidden = m !== 'fault'; $('planForm').hidden = m !== 'plan'; $('flowForm').hidden = m !== 'flow'; show('');
+    $('modeFault').classList.toggle('on', m === 'fault'); $('modePlan').classList.toggle('on', m === 'plan'); $('modeFlow').classList.toggle('on', m === 'flow'); $('modeDraw').classList.toggle('on', m === 'draw');
+    $('form').hidden = m !== 'fault'; $('planForm').hidden = m !== 'plan'; $('flowForm').hidden = m !== 'flow'; $('drawForm').hidden = m !== 'draw'; show('');
   }
   $('modeFault').onclick = function () { setMode(false); };
   // ---- symptom flows (decision trees)
@@ -548,6 +582,98 @@
   $('fq').addEventListener('input', function () { clearTimeout(fqTimer); fqTimer = setTimeout(flowList, 250); });
   $('modeFlow').onclick = function () { setMode('flow'); if (!flow) { $('flowRun').hidden = true; $('flowList').hidden = false; $('fq').parentNode.hidden = false; } flowList(); };
   $('out').addEventListener('click', function (ev) { var b = ev.target.closest('[data-openflow]'); if (b) openFlow(b.dataset.openflow); });
+
+  // ---- equipment drawings: search by equipment number, view online, download only when the admin allows it
+  var DRAWSITE = { download: false }, vState = null, vDoc = null;
+  var EXT_LABEL = { dwg: 'DWG', dxf: 'CAD', pdf: 'PDF' };
+  function extLabel(e) { return EXT_LABEL[e] || '图片'; }
+  function drawSearch() {
+    var q = $('dq').value.trim();
+    if (!q) { $('drawRes').innerHTML = '<div class="tag">输入编号后直接显示这台设备的图纸，在线查看，可放大缩小。</div>'; return; }
+    fetch('/api/drawings/search?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (d) {
+      DRAWSITE.download = !!d.download;
+      if (!d.groups.length) { $('drawRes').innerHTML = '<div class="tag">没有找到编号“' + esc(q) + '”的图纸。' + (d.total ? '换个编号试试，或输入前几位。' : '管理员还没有上传任何图纸。') + '</div>'; return; }
+      $('drawRes').innerHTML = d.groups.map(function (g) {
+        var h = '<div class="dgroup"><h3>' + esc(g.tag) + (g.name ? ' ' + esc(g.name) : '') + '</h3>' +
+          (g.location ? '<div class="tag">' + esc(g.location) + '</div>' : '') + (g.in_ledger ? '' : '<div class="tag">台账里没有这个编号，仅有图纸</div>');
+        h += g.drawings.length ? g.drawings.map(function (x) {
+          var c = x.current, can = !!c.preview, note = can ? '' : (DRAWSITE.download ? '不能在线预览，可下载' : '暂无在线预览');
+          return '<button type="button" class="drow" data-draw="' + esc(x.id) + '"><span class="t"><b>' + esc(x.title) + '</b><small>' + esc(x.kind || '') + (note ? (x.kind ? ' · ' : '') + esc(note) : '') + '</small></span><span class="chip">' + extLabel(c.ext) + '</span></button>';
+        }).join('') : '<div class="tag" style="margin-top:6px">这台设备还没有上传图纸。</div>';
+        if (g.id) h += '<div class="planbtns"><button type="button" data-tofault="' + esc(g.id) + '">查这台设备的故障</button></div>';
+        return h + '</div>';
+      }).join('');
+      $('drawRes')._data = d;
+    }).catch(function () { $('drawRes').innerHTML = '<div class="tag">连不上服务器。看过的图纸在没网时仍可打开。</div>'; });
+  }
+  var dqTimer = null;
+  $('dq').addEventListener('input', function () { clearTimeout(dqTimer); dqTimer = setTimeout(drawSearch, 250); });
+  $('modeDraw').onclick = function () { setMode('draw'); drawSearch(); };
+  $('drawRes').addEventListener('click', function (ev) {
+    var f = ev.target.closest('[data-tofault]');
+    if (f) { setMode('fault'); try { if ($('equipment').querySelector('option[value="' + f.dataset.tofault + '"]')) { $('equipment').value = f.dataset.tofault; $('equipment').dispatchEvent(new Event('change')); } } catch (e) {} window.scrollTo(0, 0); return; }
+    var b = ev.target.closest('[data-draw]'); if (!b) return;
+    var d = $('drawRes')._data, found = null;
+    d.groups.forEach(function (g) { g.drawings.forEach(function (x) { if (x.id === b.dataset.draw) found = x; }); });
+    if (found) openDrawing(found);
+  });
+
+  // pan / zoom viewer
+  var vs = { s: 1, x: 0, y: 0, fit: 1 }, ptrs = {}, lastDist = 0;
+  function vApply() { $('vimg').style.transform = 'translate(' + vs.x + 'px,' + vs.y + 'px) scale(' + vs.s + ')'; }
+  function vFit() {
+    var im = $('vimg'), st = $('vstage'), w = im.naturalWidth || 1, h = im.naturalHeight || 1;
+    vs.fit = Math.min(st.clientWidth / w, st.clientHeight / h); vs.s = vs.fit;
+    vs.x = (st.clientWidth - w * vs.s) / 2; vs.y = (st.clientHeight - h * vs.s) / 2; vApply();
+  }
+  function vZoom(k, cx, cy) {
+    var st = $('vstage'); if (cx == null) { cx = st.clientWidth / 2; cy = st.clientHeight / 2; }
+    var ns = Math.max(vs.fit * 0.5, Math.min(vs.fit * 40, vs.s * k)), r = ns / vs.s;
+    vs.x = cx - (cx - vs.x) * r; vs.y = cy - (cy - vs.y) * r; vs.s = ns; vApply();
+  }
+  var vst = $('vstage');
+  vst.addEventListener('wheel', function (e) { e.preventDefault(); var r = vst.getBoundingClientRect(); vZoom(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  vst.addEventListener('pointerdown', function (e) { vst.setPointerCapture(e.pointerId); ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; lastDist = 0; });
+  vst.addEventListener('pointermove', function (e) {
+    var p = ptrs[e.pointerId]; if (!p) return;
+    var ids = Object.keys(ptrs);
+    if (ids.length === 2) {
+      var a = ptrs[ids[0]], b = ptrs[ids[1]]; p.x = e.clientX; p.y = e.clientY;
+      var dist = Math.hypot(a.x - b.x, a.y - b.y), r = vst.getBoundingClientRect();
+      if (lastDist) vZoom(dist / lastDist, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+      lastDist = dist;
+    } else { vs.x += e.clientX - p.x; vs.y += e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; vApply(); }
+  });
+  function vUp(e) { delete ptrs[e.pointerId]; lastDist = 0; }
+  vst.addEventListener('pointerup', vUp); vst.addEventListener('pointercancel', vUp);
+  vst.addEventListener('dblclick', function (e) { var r = vst.getBoundingClientRect(); if (vs.s > vs.fit * 1.5) vFit(); else vZoom(3, e.clientX - r.left, e.clientY - r.top); });
+  $('vplus').onclick = function () { vZoom(1.4); }; $('vminus').onclick = function () { vZoom(1 / 1.4); }; $('vfit').onclick = vFit;
+  window.addEventListener('resize', function () { if (!$('viewer').hidden) vFit(); });
+  function vLoad(page) {
+    var d = vDoc, im = $('vimg'); $('vmsg').textContent = '加载中…'; im.style.visibility = 'hidden';
+    im.onload = function () { $('vmsg').textContent = ''; im.style.visibility = 'visible'; vFit(); };
+    im.onerror = function () { $('vmsg').textContent = '图纸打开失败。没有网络时，只有看过的图纸能打开。'; };
+    im.classList.toggle('dark', d.current.ext === 'dxf');
+    im.src = '/api/drawings/' + encodeURIComponent(d.id) + '/preview?page=' + page + '&v=' + d.current.v + '&t=' + d.current.ts;
+    $('vpg').textContent = page + ' / ' + d.current.pages; vState = page;
+  }
+  function openDrawing(d) {
+    vDoc = d;
+    $('vtitle').textContent = d.title;
+    var dl = $('vdl'); dl.hidden = !DRAWSITE.download; dl.href = '/api/drawings/' + encodeURIComponent(d.id) + '/file';
+    $('vpages').hidden = !(d.current.pages > 1);
+    $('viewer').hidden = false; document.body.style.overflow = 'hidden';
+    if (!d.current.preview) {
+      $('vimg').removeAttribute('src'); $('vimg').style.visibility = 'hidden';
+      $('vmsg').textContent = DRAWSITE.download ? '这个文件不能在线预览，请点右上角“下载原文件”。' : '这个文件暂时不能在线预览，请联系管理员。';
+    } else vLoad(1);
+  }
+  $('vprev').onclick = function () { if (vState > 1) vLoad(vState - 1); };
+  $('vnext').onclick = function () { if (vDoc && vState < vDoc.current.pages) vLoad(vState + 1); };
+  $('vclose').onclick = function () { $('viewer').hidden = true; document.body.style.overflow = ''; $('vimg').removeAttribute('src'); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('viewer').hidden) $('vclose').onclick(); });
+  // scanned QR code on the equipment: /?eq=251 opens its drawings
+  try { var eq = new URLSearchParams(location.search).get('eq'); if (eq) { setMode('draw'); $('dq').value = eq; drawSearch(); } } catch (e) {}
 
   $('modePlan').onclick = function () {
     setMode(true);

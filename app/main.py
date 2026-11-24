@@ -29,7 +29,8 @@ from .audit import Audit, Events, Snapshots, Usage
 from .equipment import Equipment
 from .notify import Notifier, NotifyError
 from .prompts import DRAWING_PROMPT, IMAGE_PROMPT, PLAN_SMALL_SYSTEM_PROMPT, PLAN_SYSTEM_PROMPT, SAFETY_NOTE, SMALL_SYSTEM_PROMPT, SYSTEM_PROMPT, plain_answer
-from . import risk, routes_equipment, stats
+from . import risk, routes_drawings, routes_equipment, stats
+from .drawings import Drawings
 from types import SimpleNamespace
 from .expert import Expert
 from .flows import FlowError, Flows
@@ -68,6 +69,7 @@ audit = Audit(settings.local_dir)
 usage = Usage(settings.local_dir)
 events = Events(settings.local_dir)
 equip = Equipment(settings.local_dir)
+drawings = Drawings(settings.local_dir)
 notifier = Notifier(settings.local_dir, settings.notify_hosts)
 accounts = Accounts(settings.local_dir)
 snaps = Snapshots(settings.local_dir)
@@ -233,7 +235,7 @@ def _site() -> dict:
     title = str(data.get("title") or settings.site_title or DEFAULT_TITLE).strip()[:40]
     sub = data.get("subtitle")
     sub = DEFAULT_SUBTITLE if sub is None else str(sub).strip()[:80]
-    return {"title": title or DEFAULT_TITLE, "subtitle": sub}
+    return {"title": title or DEFAULT_TITLE, "subtitle": sub, "drawings_download": bool(data.get("drawings_download"))}
 
 
 # ------------------------------------------------- manual -> fault codes (any brand)
@@ -1532,6 +1534,7 @@ async def admin_restore(request: Request, file: UploadFile = File(...)) -> dict:
     plans.reload()
     expert.reload()
     equip.reload()
+    drawings.reload()
     _refresh_entries()
     _note(request, f"恢复备份 {file.filename}：词条 {res['entries']}，资料 {res['docs']}")
     return res
@@ -1803,8 +1806,9 @@ async def admin_search_test(code: str = Form(""), text: str = Form(""), series: 
 
 
 class SiteIn(BaseModel):
-    title: str = ""
+    title: str | None = None  # None = keep the stored title (so the drawings switch can be saved on its own)
     subtitle: str | None = None
+    drawings_download: bool | None = None  # None = leave the switch as it is
 
 
 @admin.get("/site")
@@ -1813,15 +1817,24 @@ def admin_get_site() -> dict:
 
 
 @admin.put("/site")
-def admin_set_site(body: SiteIn) -> dict:
+def admin_set_site(body: SiteIn, request: Request) -> dict:
     """Empty title = go back to the .env / built-in default."""
-    data = {"title": " ".join(body.title.split())[:40]}
+    try:
+        old = json.loads(_site_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = {}
+    data = {"title": str(old.get("title", "")) if body.title is None else " ".join(body.title.split())[:40]}
     if body.subtitle is not None:
         data["subtitle"] = " ".join(body.subtitle.split())[:80]
+    elif body.title is None and "subtitle" in old:
+        data["subtitle"] = old["subtitle"]
+    data["drawings_download"] = bool(old.get("drawings_download")) if body.drawings_download is None else body.drawings_download
     Path(settings.local_dir).mkdir(parents=True, exist_ok=True)
     tmp = _site_path().with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     tmp.replace(_site_path())
+    if body.drawings_download is not None and bool(old.get("drawings_download")) != body.drawings_download:
+        _note(request, "开放图纸下载" if body.drawings_download else "关闭图纸下载（只能预览）")
     return _site()
 
 
@@ -1940,6 +1953,7 @@ def admin_export() -> FileResponse:
 
 
 routes_equipment.install(app, admin, equip, SimpleNamespace(kb=kb, store=store, note=_note, fault_logged=_fault_logged))
+routes_drawings.install(app, admin, equip, drawings, SimpleNamespace(note=_note, download_open=lambda: _site()["drawings_download"]))
 app.include_router(admin)
 
 

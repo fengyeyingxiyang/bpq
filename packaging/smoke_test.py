@@ -12,11 +12,35 @@ import urllib.request
 from pathlib import Path
 
 
+DXF = (
+    "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n30\n0\n11\n100\n21\n50\n31\n0\n"
+    "0\nTEXT\n8\n0\n10\n0\n20\n60\n30\n0\n40\n5\n1\nM251\n0\nENDSEC\n0\nEOF\n"
+).encode()
+
+
+def check_drawings(port: int) -> None:
+    """Upload a tiny DXF and ask for its preview: proves ezdxf and its data files are really inside the binary."""
+    boundary = "----smoke"
+    fields = {"title": "smoke", "tags": "251", "kind": ""}
+    body = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields.items())
+    body += f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.dxf"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + DXF + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/admin/drawings", data=body, method="POST",
+                                 headers={"Authorization": "Bearer smoke-token", "Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        rec = json.load(r)
+    assert rec["current"]["preview"] == "svg" and not rec["current"]["error"], rec
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/drawings/{rec['id']}/preview", timeout=30) as r:
+        assert b"<svg" in r.read()
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/drawings/qr?tag=251", timeout=10) as r:
+        assert b"<svg" in r.read()
+    print("drawings preview + QR ok")
+
+
 def main() -> int:
     folder = Path(sys.argv[1]).resolve()
     exe = next(p for p in folder.glob("fault-assistant*") if p.is_file() and p.suffix in ("", ".exe"))
     port = 18080
-    env = {**os.environ, "PORT": str(port), "LLM_PROVIDER": "none"}
+    env = {**os.environ, "PORT": str(port), "LLM_PROVIDER": "none", "ADMIN_TOKEN": "smoke-token"}
     # Log to a file, not a pipe: on Windows the real server is a child of the PyInstaller launcher
     # and can keep a pipe open after the launcher is killed, which would hang this script.
     log_path = Path(tempfile.gettempdir()) / "fault-assistant-smoke.log"
@@ -40,6 +64,7 @@ def main() -> int:
         assert health["ok"] and health["series"] >= 3 and health["entries"] > 200, health
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as r:
             assert "<title>" in r.read().decode("utf-8")
+        check_drawings(port)
         print("smoke test passed")
         return 0
     finally:

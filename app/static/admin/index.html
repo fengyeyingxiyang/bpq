@@ -62,6 +62,7 @@
   a { color: var(--brand); }
   .hide { display: none !important; }
   #undoBar:not(.hide) { display: flex; }
+  #dwList .note { padding: 10px 0; border-bottom: 1px dashed #cfd6e0; }
 </style>
 </head>
 <body>
@@ -226,6 +227,31 @@
         <div class="actions"><input type="file" id="dvCsv" accept=".csv,text/csv"><button id="dvCsvGo">导入</button></div><div id="dvCsvMsg"></div></div>
       <div class="card hide" id="dvDueCard"><h2>需要保养</h2><div id="dvDue" class="sub"></div></div>
       <div class="card"><h2>设备台账</h2><div id="dvList" class="sub">加载中…</div></div>
+      <div class="card" id="dwCard"><h2>设备图纸</h2>
+        <div class="sub">按设备编号（如 251）上传图纸，查询页输入编号就能看。支持 DXF、PDF、图片，可以在线预览；DWG 浏览器不能预览，转成 DXF 再上传即可（旧的 DWG 可留作存档）。同一张图可以挂在多个编号下，用逗号分开。已上传的文件不会被覆盖，传新版本时旧版本保留。</div>
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="dwDl" style="width:auto"> 允许普通用户下载图纸原文件（关闭时只能在线预览；打开时在预览窗口里出现“下载原文件”）</label>
+        <div id="dwDlMsg"></div>
+        <form id="dwForm" autocomplete="off">
+          <div class="row2"><div><label for="dwFile">图纸文件（DXF / PDF / 图片 / DWG）</label><input type="file" id="dwFile" accept=".dxf,.dwg,.pdf,.png,.jpg,.jpeg,.gif,.webp,.bmp"></div><div><label for="dwTags">设备编号（多个用逗号分开）</label><input id="dwTags" placeholder="如 251 或 251, 252"></div></div>
+          <div class="row2"><div><label for="dwTitle">图纸名称</label><input id="dwTitle" maxlength="80" placeholder="如 251 皮带机主回路"></div><div><label for="dwKind">类别</label><input id="dwKind" list="dwKinds" placeholder="可选"><datalist id="dwKinds"></datalist></div></div>
+          <label for="dwNote">备注（可空）</label><input id="dwNote" maxlength="200" placeholder="如 2026 年整改后">
+          <div class="actions"><button type="submit" class="primary" id="dwGo">上传</button></div>
+          <div id="dwMsg"></div>
+        </form>
+      </div>
+      <div class="card"><h2>已有图纸 <span class="tag" id="dwCount"></span></h2>
+        <input id="dwFilter" placeholder="按设备编号或名称筛选">
+        <div id="dwList" class="sub" style="margin-top:8px">加载中…</div>
+      </div>
+      <div class="card"><h2>设备二维码标签</h2>
+        <div class="sub">打印后贴在设备上，现场手机扫一扫就打开这台设备的图纸页。二维码里是当前网址，换了服务器地址要重新打印。</div>
+        <label for="qrTags">设备编号（逗号分开，留空 = 所有有图纸的编号）</label><input id="qrTags" placeholder="如 251, 252">
+        <div class="actions"><button id="qrGo">生成标签页并打印</button></div>
+      </div>
+      <div id="dwView" style="position:fixed;inset:0;z-index:60;background:#12161c;color:#e6ebf2;display:none;flex-direction:column">
+        <div style="display:flex;gap:8px;padding:8px 10px;align-items:center;background:#1b222c"><b id="dwVt" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b><span id="dwVp"></span><button id="dwVm">－</button><button id="dwVpl">＋</button><button id="dwVc">关闭</button></div>
+        <div id="dwVbox" style="flex:1;overflow:auto;background:#212830;text-align:center"><img id="dwVi" style="width:100%;background:#fff" alt=""><div id="dwVmsg" style="padding:30px"></div></div>
+      </div>
     </section>
 
     <!-- stats -->
@@ -422,7 +448,7 @@
       fill($('eReset'), [['', '（不填）']].concat(Object.keys(j.reset_labels).map(function (k) { return [k, j.reset_labels[k]]; })));
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
       applyPerms(); showStats(j.stats); showUndo(j);
-      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadAccounts();
+      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadAccounts(); loadDrawings();
       if (can('settings')) { loadNotify(); loadLlm(); }
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
@@ -747,6 +773,114 @@
       });
       $('testOut').innerHTML = h;
     }).catch(function (e) { $('testOut').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
+  };
+
+
+  // ---- equipment drawings
+  var dwItems = [], dwKinds = [];
+  function dwSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function dwDate(ts) { var d = new Date(ts * 1000); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function loadDrawings() {
+    api('GET', '/drawings').then(function (j) {
+      dwItems = j.items; dwKinds = j.kinds; $('dwDl').checked = !!j.download;
+      $('dwKinds').innerHTML = j.kinds.map(function (k) { return '<option value="' + esc(k) + '">'; }).join('');
+      dwRender();
+    }).catch(function (e) { $('dwList').textContent = e.message; });
+  }
+  function dwRender() {
+    var q = $('dwFilter').value.trim().toLowerCase();
+    var list = dwItems.filter(function (d) { return !q || d.title.toLowerCase().indexOf(q) >= 0 || d.tags.some(function (t) { return t.toLowerCase().indexOf(q) >= 0; }); });
+    $('dwCount').textContent = '共 ' + dwItems.length + ' 张';
+    $('dwList').innerHTML = list.length ? list.map(function (d) {
+      var c = d.current;
+      return '<div class="note" data-id="' + esc(d.id) + '"><b>' + esc(d.title) + '</b> <span class="tag">' + esc(d.kind || '') + '</span><br>' +
+        '<span class="tag">设备：' + esc(d.tags.join('、')) + ' · ' + esc(c.ext.toUpperCase()) + ' · ' + dwSize(c.size) + ' · v' + c.v + ' · ' + dwDate(c.ts) + (d.versions.length > 1 ? ' · 共 ' + d.versions.length + ' 个版本' : '') + '</span>' +
+        (c.error ? '<br><span class="tag" style="color:#b26a00">' + esc(c.error) + '</span>' : '') + (c.note ? '<br><span class="tag">' + esc(c.note) + '</span>' : '') +
+        '<div class="actions" style="margin-top:6px">' + (c.preview ? '<button data-act="view">预览</button>' : '') + '<button data-act="dl">下载</button><button data-act="ver">传新版本</button><button data-act="edit">改名称/编号</button>' +
+        (d.versions.length > 1 ? '<select data-act="old"><option value="">历史版本…</option>' + d.versions.slice(0, -1).reverse().map(function (v) { return '<option value="' + v.v + '">v' + v.v + ' ' + dwDate(v.ts) + ' ' + esc(v.ext) + '</option>'; }).join('') + '</select>' : '') +
+        '<button class="danger" data-act="del">移除</button></div></div>';
+    }).join('') : '<div class="tag">' + (dwItems.length ? '没有匹配的图纸' : '还没有上传图纸') + '</div>';
+  }
+  $('dwFilter').addEventListener('input', dwRender);
+  $('dwFile').addEventListener('change', function () {
+    var f = $('dwFile').files[0]; if (f && !$('dwTitle').value) $('dwTitle').value = f.name.replace(/\.[^.]+$/, '');
+  });
+  $('dwForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var f = $('dwFile').files[0]; if (!f) { msg('dwMsg', '请先选择图纸文件', 'err'); return; }
+    var fd = new FormData(); fd.append('file', f); fd.append('title', $('dwTitle').value); fd.append('tags', $('dwTags').value); fd.append('kind', $('dwKind').value); fd.append('note', $('dwNote').value);
+    $('dwGo').disabled = true; msg('dwMsg', '上传并生成预览中…（大图纸可能要几十秒）', 'ok');
+    api('POST', '/drawings', fd).then(function (d) {
+      msg('dwMsg', '已上传：' + d.title + (d.current.error ? '。注意：' + d.current.error : '。') , d.current.error ? 'err' : 'ok');
+      $('dwFile').value = ''; $('dwTitle').value = ''; $('dwNote').value = ''; loadDrawings();
+    }).catch(function (e) { msg('dwMsg', e.message, 'err'); }).then(function () { $('dwGo').disabled = false; });
+  });
+  $('dwDl').addEventListener('change', function () {
+    var on = $('dwDl').checked;
+    apiJson('PUT', '/site', { drawings_download: on }).then(function () { msg('dwDlMsg', on ? '已开放：普通用户可以下载图纸原文件。' : '已关闭：普通用户只能在线预览。'); })
+      .catch(function (e) { $('dwDl').checked = !on; msg('dwDlMsg', e.message, 'err'); });
+  });
+  function dwFetchBlob(path) {
+    return fetch('/api/admin' + path, { headers: { 'Authorization': 'Bearer ' + token } }).then(function (r) {
+      if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.detail || ('HTTP ' + r.status)); });
+      return r.blob();
+    });
+  }
+  function dwSave(path, name) {
+    dwFetchBlob(path).then(function (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); })
+      .catch(function (e) { msg('dwMsg', e.message, 'err'); });
+  }
+  var dwPage = 1, dwCur = null, dwVer = null;
+  function dwShow(d, v, page) {
+    dwCur = d; dwVer = v; dwPage = page; var ver = d.versions.filter(function (x) { return x.v === v; })[0];
+    $('dwView').style.display = 'flex'; $('dwVt').textContent = d.title + '  v' + v; $('dwVi').style.display = 'none'; $('dwVmsg').textContent = '加载中…';
+    $('dwVp').innerHTML = ver.pages > 1 ? '<button id="dwPp">‹</button> ' + page + ' / ' + ver.pages + ' <button id="dwPn">›</button>' : '';
+    if ($('dwPp')) { $('dwPp').onclick = function () { if (page > 1) dwShow(d, v, page - 1); }; $('dwPn').onclick = function () { if (page < ver.pages) dwShow(d, v, page + 1); }; }
+    dwFetchBlob('/drawings/' + d.id + '/preview?v=' + v + '&page=' + page).then(function (b) {
+      var im = $('dwVi'); if (im._u) URL.revokeObjectURL(im._u); im._u = URL.createObjectURL(b); im.src = im._u; im.style.width = '100%'; im.style.display = 'inline-block'; $('dwVmsg').textContent = '';
+    }).catch(function (e) { $('dwVmsg').textContent = e.message; });
+  }
+  $('dwVc').onclick = function () { $('dwView').style.display = 'none'; };
+  function dwZoom(k) { var im = $('dwVi'), w = parseFloat(im.style.width) || 100; im.style.width = Math.max(20, Math.min(1500, w * k)) + '%'; }
+  $('dwVpl').onclick = function () { dwZoom(1.4); }; $('dwVm').onclick = function () { dwZoom(1 / 1.4); };
+  $('dwList').addEventListener('change', function (ev) {
+    var sel = ev.target.closest('select[data-act="old"]'); if (!sel || !sel.value) return;
+    var d = dwItems.filter(function (x) { return x.id === sel.closest('[data-id]').dataset.id; })[0], v = +sel.value, ver = d.versions.filter(function (x) { return x.v === v; })[0];
+    sel.value = '';
+    if (ver.preview && confirm('预览这个旧版本？（点“取消”则下载它）')) dwShow(d, v, 1); else dwSave('/drawings/' + d.id + '/file?v=' + v, ver.name);
+  });
+  $('dwList').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-act]'); if (!b) return;
+    var d = dwItems.filter(function (x) { return x.id === b.closest('[data-id]').dataset.id; })[0], act = b.dataset.act;
+    if (act === 'view') dwShow(d, d.current.v, 1);
+    else if (act === 'dl') dwSave('/drawings/' + d.id + '/file', d.current.name);
+    else if (act === 'ver') {
+      var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.dxf,.dwg,.pdf,.png,.jpg,.jpeg,.gif,.webp,.bmp';
+      inp.onchange = function () {
+        if (!inp.files[0]) return; var note = prompt('这一版的说明（可空，如“整改后”）', '') || '';
+        var fd = new FormData(); fd.append('file', inp.files[0]); fd.append('note', note); msg('dwMsg', '上传并生成预览中…', 'ok');
+        api('POST', '/drawings/' + d.id + '/versions', fd).then(function () { msg('dwMsg', '已上传新版本，旧版本保留在“历史版本”里。'); loadDrawings(); }).catch(function (e) { msg('dwMsg', e.message, 'err'); });
+      };
+      inp.click();
+    } else if (act === 'edit') {
+      var t = prompt('图纸名称', d.title); if (t === null) return;
+      var tg = prompt('设备编号（多个用逗号分开）', d.tags.join(', ')); if (tg === null) return;
+      var k = prompt('类别（可空）', d.kind || ''); if (k === null) return;
+      apiJson('PUT', '/drawings/' + d.id, { title: t, tags: tg, kind: k }).then(function () { msg('dwMsg', '已保存。'); loadDrawings(); }).catch(function (e) { msg('dwMsg', e.message, 'err'); });
+    } else if (act === 'del') {
+      if (!confirm('把“' + d.title + '”从查询页移除？文件仍保留在服务器 local/drawings 文件夹里，不会真正删除。')) return;
+      api('DELETE', '/drawings/' + d.id).then(function () { msg('dwMsg', '已移除。'); loadDrawings(); }).catch(function (e) { msg('dwMsg', e.message, 'err'); });
+    }
+  });
+  $('qrGo').onclick = function () {
+    var tags = $('qrTags').value.split(/[,，、;；\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!tags.length) { var seen = {}; dwItems.forEach(function (d) { d.tags.forEach(function (t) { if (!seen[t]) { seen[t] = 1; tags.push(t); } }); }); tags.sort(function (a, b) { return a.localeCompare(b, 'zh', { numeric: true }); }); }
+    if (!tags.length) { msg('dwMsg', '还没有可生成的编号，先上传图纸或在上面填写编号', 'err'); return; }
+    var names = {}; (window._dev || []).forEach(function (d) { names[d.tag] = d.name; });
+    var w = window.open('', '_blank'); if (!w) { msg('dwMsg', '浏览器拦截了新窗口，请允许弹出窗口后再试', 'err'); return; }
+    w.document.write('<!doctype html><meta charset="utf-8"><title>设备二维码标签</title><style>body{font-family:sans-serif;margin:10mm}.g{display:flex;flex-wrap:wrap;gap:6mm}.l{width:42mm;border:1px solid #888;padding:3mm;text-align:center;page-break-inside:avoid}.l img{width:34mm;height:34mm}.l b{display:block;font-size:20px}.l span{font-size:12px;color:#444}@media print{.np{display:none}}</style><div class="np"><button onclick="print()">打印</button> 共 ' + tags.length + ' 个标签</div><div class="g">' +
+      tags.map(function (t) { return '<div class="l"><img src="/api/drawings/qr?tag=' + encodeURIComponent(t) + '"><b>' + esc(t) + '</b><span>' + esc(names[t] || '扫码看图纸') + '</span></div>'; }).join('') + '</div>');
+    w.document.close();
   };
 
   // ---- page title
