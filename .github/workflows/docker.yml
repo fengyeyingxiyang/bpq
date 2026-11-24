@@ -21,8 +21,37 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
 
-  binary:
+  # 先建好发布（只建一次），两个平台的打包任务再各自往里传文件。两个任务同时创建同一个发布会互相冲突（一个报 422）
+  release:
     needs: test
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release (v* tag)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+      # 非正式版本的构建：每次一个独立的“测试版”发布（build-编号），永远保留，不会被后面的构建覆盖或删除
+      - name: Create the release (test build)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: 测试版 build-${{ github.run_number }}
+          prerelease: true
+          make_latest: "false"
+          body: |
+            自动构建的测试版（第 ${{ github.run_number }} 次构建）。
+            分支：`${{ github.ref_name }}`　提交：`${{ github.sha }}`
+            正式版本请看带 v 开头版本号的发布。
+
+  binary:
+    needs: [test, release]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
     permissions:
       contents: write
     strategy:
@@ -51,30 +80,20 @@ jobs:
       - name: Smoke test the packaged binary
         run: python packaging/smoke_test.py dist/release/fault-assistant-${{ matrix.name }}
       # 直接上传到“发布”页：文件是单独的 zip/tar.gz，不经过 Actions 构建产物（后者会再套一层同名 zip，还占存储配额）。已发布的文件不会被自动删除或覆盖
-      - name: Publish to Releases (v* tag)
+      - name: Upload to the release (v* tag)
         if: ${{ github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/v') }}
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/release/*.zip
             dist/release/*.tar.gz
-          generate_release_notes: true
           overwrite_files: false
-      # 非正式版本的构建：每次一个独立的“测试版”发布（build-编号），永远保留，不会被后面的构建覆盖或删除
-      - name: Publish to Releases (test build)
+      - name: Upload to the release (test build)
         if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          target_commitish: ${{ github.sha }}
-          name: 测试版 build-${{ github.run_number }}
-          prerelease: true
-          make_latest: "false"
           overwrite_files: false
-          body: |
-            自动构建的测试版（第 ${{ github.run_number }} 次构建）。
-            分支：`${{ github.ref_name }}`　提交：`${{ github.sha }}`
-            正式版本请看带 v 开头版本号的发布。
           files: |
             dist/release/*.zip
             dist/release/*.tar.gz
