@@ -126,3 +126,28 @@ def test_qr_and_permission_rule(client):
 
     assert required("POST", "drawings") == ("equipment",) and required("DELETE", "drawings/abc") == ("equipment",)
     assert required("PUT", "site") == ("settings",)
+
+
+def test_far_away_objects_do_not_shrink_the_drawing(client):
+    """A page frame scaled up and left millions of units away used to squeeze the real drawing into a speck."""
+    import ezdxf
+
+    d = ezdxf.new("R2010")
+    m = d.modelspace()
+    for i in range(40):
+        m.add_line((i * 10, 0), (i * 10, 50))
+    m.add_text("主体 251", height=5).set_placement((0, 60))
+    for k in range(3):
+        m.add_line((5e7 + k, -5e7), (6e7, -6e7))  # stray objects far off
+    buf = io.StringIO()
+    d.write(buf)
+    rec = _up(client, data=buf.getvalue().encode()).json()
+    assert rec["current"]["preview"] == "svg" and "3 个离图纸主体很远" in rec["current"]["error"]
+    svg = client.get(f"/api/drawings/{rec['id']}/preview").content.decode()
+    import re
+
+    w, h = (int(x) for x in re.search(r'width="(\d+)" height="(\d+)"', svg).groups())
+    assert max(w, h) == 2400  # a sane pixel size, not the real size in millimetres
+    vb = [float(x) for x in re.search(r'viewBox="([^"]+)"', svg).group(1).split()]
+    assert vb[2] / vb[3] < 20  # the body fills the view instead of being 1/100000 of it
+    assert "主体 251" in svg and "stroke-width: 0;" not in svg

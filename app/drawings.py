@@ -26,6 +26,7 @@ EXTS = IMAGE_EXTS | {"pdf", "dxf", "dwg"}
 KINDS = ["一次回路图", "控制原理图", "接线图", "布置图", "铭牌/照片", "其他"]
 PREVIEW_PX = 2400
 PDF_PX = 1700
+SVG_PX = 2400  # longest side of a DXF preview in pixels
 
 
 class DrawingError(ValueError):
@@ -144,19 +145,23 @@ def _texts(doc, msp, limit: int = 20000):
                 if t == "TEXT":
                     s = e.dxf.text
                     p = e.dxf.insert
-                    if e.dxf.hasattr("align_point") and getattr(e.dxf, "halign", 0) + getattr(e.dxf, "valign", 0) > 0:
+                    ha, va = getattr(e.dxf, "halign", 0), getattr(e.dxf, "valign", 0)
+                    if e.dxf.hasattr("align_point") and ha + va > 0:
                         p = e.dxf.align_point
-                    out.append((e, s, p.x, p.y, e.dxf.height, getattr(e.dxf, "rotation", 0.0)))
+                    anchor = ({1: "middle", 2: "end", 4: "middle"}.get(ha, "start"), {1: "alphabetic", 2: "central", 3: "hanging"}.get(va, "alphabetic") if ha != 4 else "central")
+                    out.append((e, s, p.x, p.y, e.dxf.height, getattr(e.dxf, "rotation", 0.0), anchor))
                 elif t == "MTEXT":
                     s = e.plain_text(split=False)
                     p = e.dxf.insert
                     rot = e.dxf.rotation if e.dxf.hasattr("rotation") else 0.0
-                    out.append((e, s, p.x, p.y, e.dxf.char_height, rot))
+                    ap = (e.dxf.attachment_point if e.dxf.hasattr("attachment_point") else 1) or 1
+                    anchor = (("start", "middle", "end")[(ap - 1) % 3], ("hanging", "central", "alphabetic")[min((ap - 1) // 3, 2)])
+                    out.append((e, s, p.x, p.y, e.dxf.char_height, rot, anchor))
                 elif t == "INSERT" and depth < 4:
                     walk(e.virtual_entities(), depth + 1)
                     for a in getattr(e, "attribs", []):
                         p = a.dxf.insert
-                        out.append((a, a.dxf.text, p.x, p.y, a.dxf.height, getattr(a.dxf, "rotation", 0.0)))
+                        out.append((a, a.dxf.text, p.x, p.y, a.dxf.height, getattr(a.dxf, "rotation", 0.0), ("start", "alphabetic")))
             except Exception:
                 continue
 
@@ -180,7 +185,46 @@ def _fix_text(s: str) -> str:
     return s
 
 
+def _main_entities(msp) -> tuple[list, int]:
+    """Drop stray objects far away from the body of the drawing (typically page frames scaled by thousands and left
+    miles off in model space). Otherwise one of them shrinks the real drawing to a speck. Returns (kept, dropped)."""
+    from ezdxf import bbox
+
+    ents = list(msp)
+    if not 20 <= len(ents) <= 60000:
+        return ents, 0
+    boxes = []
+    for e in ents:
+        try:
+            b = bbox.extents([e], fast=True)
+        except Exception:
+            b = None
+        boxes.append(b if b is not None and b.has_data else None)
+    known = [b for b in boxes if b is not None]
+    if len(known) < 20:
+        return ents, 0
+    stretch = []
+    for axis in (0, 1):
+        vals = sorted(b.center[axis] for b in known)
+        k = max(1, math.ceil(len(vals) * 0.9))
+        i = min(range(len(vals) - k + 1), key=lambda j: vals[j + k - 1] - vals[j])  # shortest stretch holding 90% of the objects
+        stretch.append((vals[i], vals[i + k - 1]))
+    margin = max(stretch[0][1] - stretch[0][0], stretch[1][1] - stretch[1][0], 1.0) * 2  # same margin both ways: a row of parallel lines has ~0 height
+    window = [(lo - margin, hi + margin) for lo, hi in stretch]
+    kept, dropped = [], 0
+    for e, b in zip(ents, boxes):
+        if b is None or all(b.extmax[a] >= window[a][0] and b.extmin[a] <= window[a][1] for a in (0, 1)):
+            kept.append(e)
+        else:
+            dropped += 1
+    return kept, dropped
+
+
 def _dxf_svg(data: bytes) -> bytes:
+    return _dxf_render(data)[0]
+
+
+def _dxf_render(data: bytes) -> tuple[bytes, int]:
     """Draw a DXF to SVG on the server. Lines are rendered by ezdxf; text is added as real <text> so any Chinese
     font on the viewer's device is used (ezdxf's own text outlines show boxes when the server has no CJK font)."""
     import xml.etree.ElementTree as ET
@@ -197,10 +241,11 @@ def _dxf_svg(data: bytes) -> bytes:
     if len(msp) > MAX_DXF_ENTITIES:
         raise DrawingError("图纸太复杂，无法在线预览，请导出为 PDF 后上传")
     backend = svg.SVGBackend()
-    Frontend(RenderContext(doc), backend, config=Configuration(text_policy=TextPolicy.IGNORE)).draw_layout(msp)
-    texts = _texts(doc, msp)
+    kept, dropped = _main_entities(msp)
+    Frontend(RenderContext(doc), backend, config=Configuration(text_policy=TextPolicy.IGNORE)).draw_entities(kept)
+    texts = _texts(doc, kept)
     box = backend.player().bbox()
-    for _e, s, x, y, h, _r in texts:  # text is not part of the drawn box, so widen it or notes at the edge get cut off
+    for _e, s, x, y, h, _r, _a in texts:  # text is not part of the drawn box, so widen it or notes at the edge get cut off
         w = max((len(line) for line in (s or "").split("\n")), default=1) * (h or 1) * 1.0
         box.extend([(x, y - (h or 0)), (x + w, y + 2 * (h or 0))])
     if not box.has_data:
@@ -209,6 +254,22 @@ def _dxf_svg(data: bytes) -> bytes:
     box.extend([(box.extmin.x - pad, box.extmin.y - pad), (box.extmax.x + pad, box.extmax.y + pad)])
     root = backend.get_xml_root_element(layout.Page(0, 0), render_box=box)
     m = getattr(backend, "transformation_matrix", None)
+    try:  # the backend writes the real drawing size in mm (a plant layout can be 65 m wide); give the browser a sane pixel size
+        _, _, vw, vh = (float(x) for x in root.get("viewBox").split())
+        thin = max(vw, vh) / SVG_PX * 1.4  # hairlines are ~0 units wide next to a 1,000,000-unit viewBox, so they vanish: floor at ~1.4 px
+
+        def _floor(m):
+            return f"stroke-width: {max(float(m.group(1)), thin):.1f}"
+
+        for el in root.iter():
+            if el.text and "stroke-width" in el.text:
+                el.text = re.sub(r"stroke-width:\s*([0-9.eE+-]+)", _floor, el.text)
+            if el.get("stroke-width"):
+                el.set("stroke-width", f"{max(float(el.get('stroke-width')), thin):.1f}")
+        root.set("width", str(SVG_PX if vw >= vh else max(200, round(SVG_PX * vw / vh))))
+        root.set("height", str(SVG_PX if vh > vw else max(200, round(SVG_PX * vh / vw))))
+    except Exception:
+        pass
     if root.tag.endswith("svg") and len(root) and m is not None:
         ns = root.tag[: root.tag.index("}") + 1] if root.tag.startswith("{") else ""
         g = ET.SubElement(root, f"{ns}g", {"font-family": "Microsoft YaHei, PingFang SC, Noto Sans CJK SC, SimSun, sans-serif"})
@@ -217,7 +278,7 @@ def _dxf_svg(data: bytes) -> bytes:
             vb_h = float(root.get("viewBox").split()[3])
         except Exception:
             vb_h = 1000.0
-        for e, s, x, y, h, rot in texts:
+        for e, s, x, y, h, rot, anchor in texts:
             s = _fix_text((s or "").replace("\r", "")).strip()
             if not s or not h:
                 continue
@@ -231,14 +292,14 @@ def _dxf_svg(data: bytes) -> bytes:
                 continue
             ang = -float(rot or 0.0)
             lines = s.split("\n")[:12]
-            t = ET.SubElement(g, f"{ns}text", {"x": f"{px:.2f}", "y": f"{py:.2f}", "font-size": f"{size:.2f}", "fill": _aci_hex(e, layers)})
+            t = ET.SubElement(g, f"{ns}text", {"x": f"{px:.2f}", "y": f"{py:.2f}", "font-size": f"{size:.2f}", "fill": _aci_hex(e, layers), "text-anchor": anchor[0], "dominant-baseline": anchor[1]})
             if ang:
                 t.set("transform", f"rotate({ang:.2f} {px:.2f} {py:.2f})")
             for i, line in enumerate(lines):
                 tspan = ET.SubElement(t, f"{ns}tspan", {"x": f"{px:.2f}", "dy": "0" if i == 0 else f"{size * 1.2:.2f}"})
                 tspan.text = line[:200]
     ET.register_namespace("", "http://www.w3.org/2000/svg")
-    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True), dropped
 
 
 # --------------------------------------------------------------------- store
@@ -332,8 +393,11 @@ class Drawings:
                 pages = _pdf_pages(data)
                 ver["preview"], ver["pages"] = "pdf", min(pages, MAX_PDF_PAGES)
             elif ext == "dxf":
-                (d / f"v{n}.svg").write_bytes(_dxf_svg(data))
+                body, dropped = _dxf_render(data)
+                (d / f"v{n}.svg").write_bytes(body)
                 ver["preview"], ver["pages"] = "svg", 1
+                if dropped:
+                    ver["error"] = f"预览里没有画 {dropped} 个离图纸主体很远的对象（多半是放错位置的图框），不影响查看；原文件没有改动"
         except DrawingError as exc:
             if ext == "pdf":
                 (d / f"v{n}.{ext}").unlink(missing_ok=True)
