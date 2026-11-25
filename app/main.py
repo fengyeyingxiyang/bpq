@@ -1535,6 +1535,7 @@ async def admin_restore(request: Request, file: UploadFile = File(...)) -> dict:
     expert.reload()
     equip.reload()
     drawings.reload()
+    flows.reload()
     _refresh_entries()
     _note(request, f"恢复备份 {file.filename}：词条 {res['entries']}，资料 {res['docs']}")
     return res

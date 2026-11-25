@@ -6,6 +6,8 @@ import pytest
 
 from fastapi.testclient import TestClient
 
+from pathlib import Path
+
 from app import main
 from tests.test_extract_api import ABB_STYLE, H, _extract_and_accept, client, make_manual  # noqa: F401
 
@@ -119,3 +121,21 @@ def test_restore_rejects_bad_files(client):
         r = client.post("/api/admin/restore", headers=H, files={"file": (name, data)})
         assert r.status_code == 400, name
     assert [e["code"] for e in _entries(client)] == ["K1"]  # nothing was touched
+
+
+def test_restore_accepts_a_backup_with_only_settings_and_drawings(client):
+    """A fresh install has no entries yet; its backup holds just site.json / drawings / stats and must still restore."""
+    import json
+
+    back = _zip_of({
+        "site.json": json.dumps({"title": "备份站", "subtitle": "", "drawings_download": True}),
+        "usage.json": "{}",
+        "events.jsonl": "",
+        "drawings.json": "[]",
+        "drawings/ab12cd34/v1.dxf": "0\nEOF\n",
+    })
+    r = client.post("/api/admin/restore", headers=H, files={"file": ("fault-assistant-local.zip", back)})
+    assert r.status_code == 200, r.text
+    assert client.get("/api/site").json()["title"] == "备份站" and client.get("/api/site").json()["drawings_download"] is True
+    assert (Path(main.settings.local_dir) / "drawings" / "ab12cd34" / "v1.dxf").is_file()
+    assert client.post("/api/admin/restore", headers=H, files={"file": ("x.zip", _zip_of({"readme.txt": "hi"}))}).status_code == 400  # still rejects strangers

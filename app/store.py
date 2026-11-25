@@ -118,6 +118,11 @@ def _snippet(text: str, patterns: list[re.Pattern], size: int = 700) -> str:
 
 
 PRIVATE_DIRS = ("undo", "_backups")
+# data files this system writes into local/; a backup is recognised by holding any of them (or a docs/ or drawings/ folder)
+BACKUP_FILES = {
+    "entries.json", "candidates.json", "pages.json", "series_meta.json", "plans.json", "expert.json", "flows.json", "site.json",
+    "equipment.json", "equipment_log.json", "drawings.json", "usage.json", "events.jsonl", "inbox_done.json", "manuals_catalog.json",
+}
 
 
 class StoreError(ValueError):
@@ -819,8 +824,8 @@ class LocalStore:
             parts = Path(n).parts
             if n.startswith(("/", "\\")) or ".." in parts or ":" in parts[0]:
                 raise StoreError("备份文件里有不安全的路径，已拒绝")
-        if not any(n == "entries.json" or (n.startswith("docs/") and n.endswith("/meta.json")) or n == "candidates.json" for n in good):
-            raise StoreError("这个 zip 里没有找到词条或资料，不像是本系统导出的备份")
+        if not any(n in BACKUP_FILES or n.startswith("drawings/") or (n.startswith("docs/") and n.endswith("/meta.json")) for n in good):
+            raise StoreError("这个 zip 里没有找到本系统的数据文件（词条、资料、设备台账、图纸、设置等），不像是本系统导出的备份")
         if sum(i.file_size for i in z.infolist()) > 4 * 1024**3:
             raise StoreError("备份文件解压后过大")
         with self._lock:
