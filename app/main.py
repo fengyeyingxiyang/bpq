@@ -47,6 +47,7 @@ from .extract import (
 )
 from .kb import CATEGORIES, RESET_LABELS, KnowledgeBase, norm
 from .llm import LLM, LLMError, parse_json_object
+from . import plans_text
 from .plans import Plans
 from .plans import validate as plans_validate
 from .expert import validate as expert_validate
@@ -1165,6 +1166,40 @@ class TextIn(BaseModel):
 
 
 _knowledge_endpoints("plans", "改造方案模板", plans, plans_validate)
+
+
+def _plans_doc() -> dict:
+    return json.loads(plans.source_path().read_text(encoding="utf-8"))
+
+
+@admin.get("/plans/text")
+def admin_plans_text() -> dict:
+    """The plan templates as plain editable text (the JSON endpoints above stay for tools that want JSON)."""
+    return {"text": plans_text.render(_plans_doc()), "custom": bool(plans.override and plans.override.is_file()), "skeleton": plans_text.SKELETON}
+
+
+@admin.post("/plans/check")
+def admin_plans_check(body: TextIn) -> dict:
+    doc, errors, warnings = plans_text.parse(body.text)
+    if doc is None:
+        return {"ok": False, "errors": errors, "warnings": warnings, "plans": []}
+    allp = doc["plans"] + ([doc["generic"]] if "generic" in doc else [])
+    return {"ok": True, "errors": [], "warnings": warnings,
+            "plans": [{"title": p["title"], "sections": len(p["sections"]), "items": sum(len(x["items"]) for x in p["sections"]), "keywords": len(p["keywords"])} for p in allp]}
+
+
+@admin.put("/plans/text")
+def admin_plans_save_text(body: TextIn, request: Request) -> dict:
+    doc, errors, warnings = plans_text.parse(body.text)
+    if doc is None:
+        raise HTTPException(400, "；".join(errors))
+    plans.override.parent.mkdir(parents=True, exist_ok=True)
+    tmp = plans.override.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, plans.override)
+    plans.reload()
+    _note(request, f"修改改造方案模板（共 {len(plans.plans)} 个方案）")
+    return {"ok": True, "plans": len(plans.plans), "warnings": warnings}
 _knowledge_endpoints("expert", "排查经验库", expert, expert_validate)
 
 

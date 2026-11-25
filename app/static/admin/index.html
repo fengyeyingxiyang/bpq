@@ -366,13 +366,13 @@
       </div>
       <div class="card">
         <h2>改造方案模板</h2>
-        <div class="sub">用 JSON 编辑“改造方案”的模板：可以改步骤、参数，也可以复制一个方案改成新的（id 不能重复，keywords 决定哪些描述会匹配到它）。保存前会检查格式，错了不会生效。备份 zip 里包含你的修改。</div>
-        <div class="actions"><button data-kload="plans">载入编辑</button></div>
-        <div id="k_plans_box" class="hide">
-          <textarea id="k_plans" rows="18" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px"></textarea>
-          <div class="actions"><button class="primary" data-ksave="plans">保存（立即生效）</button><button data-kreset="plans">恢复程序自带版本</button></div>
+        <div class="sub">直接用文字写，不用 JSON：<b># 方案名</b> 开头，<b>关键词: 皮带、软启动</b> 这样的设置行，<b>## 小节名</b> 下面每条前面加 <b>- </b>。关键词、编号可以不写，系统会按名称自动生成；保存前自动检查，写错了会告诉你在哪一行。这里显示的是<b>全部</b>方案，删掉某一段就是删掉那个方案；改乱了可以点“恢复程序自带版本”。备份 zip 里包含你的修改。</div>
+        <div class="actions"><button id="plLoad">载入编辑</button><button id="plNew">插入一个新方案模板</button></div>
+        <div id="plBox" class="hide">
+          <textarea id="plSrc" rows="18" spellcheck="false" style="width:100%;font-family:monospace;font-size:13px"></textarea>
+          <div class="actions"><button id="plCheck">检查格式</button><button class="primary" id="plSave">保存（立即生效）</button><button id="plReset">恢复程序自带版本</button></div>
         </div>
-        <div id="k_plans_msg"></div>
+        <div id="plMsg"></div>
       </div>
       <div class="card">
         <h2>排查流程（按现象）</h2>
@@ -1290,6 +1290,37 @@
       }).catch(function (e) { msg('k_' + k + '_msg', e.message, 'err'); });
     }
   });
+
+  // ---- retrofit plans written as text
+  var plSkeleton = '';
+  function plMsg(j, ok) { return ok + (j.warnings && j.warnings.length ? '　提示：' + j.warnings.join('；') : ''); }
+  $('plLoad').onclick = function () {
+    api('GET', '/plans/text').then(function (j) {
+      plSkeleton = j.skeleton; $('plSrc').value = j.text; $('plBox').classList.remove('hide');
+      msg('plMsg', j.custom ? '当前使用的是本厂修改过的版本。' : '当前是程序自带版本；保存后会生成本厂版本。', 'ok');
+    }).catch(function (e) { msg('plMsg', e.message, 'err'); });
+  };
+  $('plNew').onclick = function () {
+    var go = function () { var t = $('plSrc'); t.value = t.value.replace(/\s*$/, '') + '\n\n' + plSkeleton; t.scrollTop = t.scrollHeight; t.focus(); msg('plMsg', '已在最后加了一个新方案模板，把里面的说明改成你自己的内容。', 'ok'); };
+    if ($('plBox').classList.contains('hide')) api('GET', '/plans/text').then(function (j) { plSkeleton = j.skeleton; $('plSrc').value = j.text; $('plBox').classList.remove('hide'); go(); }).catch(function (e) { msg('plMsg', e.message, 'err'); });
+    else go();
+  };
+  $('plCheck').onclick = function () {
+    apiJson('POST', '/plans/check', { text: $('plSrc').value }).then(function (j) {
+      if (j.ok) msg('plMsg', plMsg(j, '格式正确：' + j.plans.map(function (p) { return '《' + p.title + '》' + p.sections + ' 个小节、' + p.items + ' 条内容、' + p.keywords + ' 个关键词'; }).join('；')));
+      else msg('plMsg', j.errors.join('；'), 'err');
+    }).catch(function (e) { msg('plMsg', e.message, 'err'); });
+  };
+  $('plSave').onclick = function () {
+    apiJson('PUT', '/plans/text', { text: $('plSrc').value }).then(function (j) {
+      msg('plMsg', plMsg(j, '已保存并生效，共 ' + j.plans + ' 个方案。'));
+      return api('GET', '/plans/text');
+    }).then(function (j) { if (j) $('plSrc').value = j.text; }).catch(function (e) { msg('plMsg', e.message, 'err'); });
+  };
+  $('plReset').onclick = function () {
+    if (!confirm('放弃本厂的修改，恢复成程序自带版本？')) return;
+    api('DELETE', '/plans').then(function () { return api('GET', '/plans/text'); }).then(function (j) { $('plSrc').value = j.text; msg('plMsg', '已恢复为程序自带版本。'); }).catch(function (e) { msg('plMsg', e.message, 'err'); });
+  };
   $('btnRestore').onclick = function () {
     var f = $('restoreFile').files[0];
     if (!f) { msg('restoreMsg', '请先选择备份 zip 文件', 'err'); return; }
