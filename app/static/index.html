@@ -219,7 +219,7 @@
     <div class="bar">
       <span class="ttl" id="vtitle"></span>
       <span id="vpages" hidden><button type="button" id="vprev">‹</button> <span id="vpg"></span> <button type="button" id="vnext">›</button></span>
-      <button type="button" id="vminus">－</button><button type="button" id="vplus">＋</button><button type="button" id="vfit">适应</button>
+      <button type="button" id="vminus">－</button><button type="button" id="vplus">＋</button><button type="button" id="vfit">适应</button><button type="button" id="vrot">旋转</button>
       <a id="vdl" hidden>下载原文件</a>
       <button type="button" id="vclose">关闭</button>
     </div>
@@ -619,13 +619,17 @@
   });
 
   // pan / zoom viewer
-  var vs = { s: 1, x: 0, y: 0, fit: 1 }, ptrs = {}, lastDist = 0;
-  function vApply() { $('vimg').style.transform = 'translate(' + vs.x + 'px,' + vs.y + 'px) scale(' + vs.s + ')'; }
+  var vs = { s: 1, x: 0, y: 0, fit: 1, rot: 0 }, ptrs = {}, lastDist = 0;
+  function vApply() { $('vimg').style.transform = 'translate(' + vs.x + 'px,' + vs.y + 'px) rotate(' + vs.rot + 'deg) scale(' + vs.s + ')'; }
   function vFit() {
-    var im = $('vimg'), st = $('vstage'), w = im.naturalWidth || 1, h = im.naturalHeight || 1;
-    vs.fit = Math.min(st.clientWidth / w, st.clientHeight / h); vs.s = vs.fit;
-    vs.x = (st.clientWidth - w * vs.s) / 2; vs.y = (st.clientHeight - h * vs.s) / 2; vApply();
+    var im = $('vimg'), st = $('vstage'), w = im.naturalWidth || 1, h = im.naturalHeight || 1, odd = vs.rot % 180 !== 0;
+    var bw = odd ? h : w, bh = odd ? w : h;  // size of the picture once turned
+    vs.fit = Math.min(st.clientWidth / bw, st.clientHeight / bh); vs.s = vs.fit;
+    // rotate() turns around the top-left corner, so shift by how far the turned picture reaches left / up
+    var ox = vs.rot === 90 ? h * vs.s : vs.rot === 180 ? w * vs.s : 0, oy = vs.rot === 180 ? h * vs.s : vs.rot === 270 ? w * vs.s : 0;
+    vs.x = (st.clientWidth - bw * vs.s) / 2 + ox; vs.y = (st.clientHeight - bh * vs.s) / 2 + oy; vApply();
   }
+  function vRotate() { vs.rot = (vs.rot + 90) % 360; vFit(); }
   function vZoom(k, cx, cy) {
     var st = $('vstage'); if (cx == null) { cx = st.clientWidth / 2; cy = st.clientHeight / 2; }
     var ns = Math.max(vs.fit * 0.5, Math.min(vs.fit * 40, vs.s * k)), r = ns / vs.s;
@@ -647,7 +651,7 @@
   function vUp(e) { delete ptrs[e.pointerId]; lastDist = 0; }
   vst.addEventListener('pointerup', vUp); vst.addEventListener('pointercancel', vUp);
   vst.addEventListener('dblclick', function (e) { var r = vst.getBoundingClientRect(); if (vs.s > vs.fit * 1.5) vFit(); else vZoom(3, e.clientX - r.left, e.clientY - r.top); });
-  $('vplus').onclick = function () { vZoom(1.4); }; $('vminus').onclick = function () { vZoom(1 / 1.4); }; $('vfit').onclick = vFit;
+  $('vplus').onclick = function () { vZoom(1.4); }; $('vminus').onclick = function () { vZoom(1 / 1.4); }; $('vfit').onclick = vFit; $('vrot').onclick = vRotate;
   window.addEventListener('resize', function () { if (!$('viewer').hidden) vFit(); });
   function vLoad(page) {
     var d = vDoc, im = $('vimg'); $('vmsg').textContent = '加载中…'; im.style.visibility = 'hidden';
@@ -658,7 +662,7 @@
     $('vpg').textContent = page + ' / ' + d.current.pages; vState = page;
   }
   function openDrawing(d) {
-    vDoc = d;
+    vDoc = d; vs.rot = 0;
     $('vtitle').textContent = d.title;
     var dl = $('vdl'); dl.hidden = !DRAWSITE.download; dl.href = '/api/drawings/' + encodeURIComponent(d.id) + '/file';
     $('vpages').hidden = !(d.current.pages > 1);
