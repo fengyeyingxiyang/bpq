@@ -151,3 +151,32 @@ def test_far_away_objects_do_not_shrink_the_drawing(client):
     vb = [float(x) for x in re.search(r'viewBox="([^"]+)"', svg).group(1).split()]
     assert vb[2] / vb[3] < 20  # the body fills the view instead of being 1/100000 of it
     assert "主体 251" in svg and "stroke-width: 0;" not in svg
+
+
+def test_batch_skips_identical_and_versions_changed(client):
+    a = _up(client, batch="1").json()
+    assert a["action"] == "new"
+    b = _up(client, batch="1").json()  # same file, same numbers
+    assert b["action"] == "skipped" and b["id"] == a["id"] and len(b["versions"]) == 1
+    changed = DXF.replace("电机 251".encode(), "电机 251A".encode())
+    c = _up(client, data=changed, batch="1").json()  # same title and numbers, different file
+    assert c["action"] == "version" and c["id"] == a["id"] and c["current"]["v"] == 2 and c["current"]["note"] == "批量上传"
+    d = _up(client, tags="251", batch="1").json()  # other numbers: a separate drawing
+    assert d["action"] == "new" and d["id"] != a["id"]
+    assert len(client.get("/api/admin/drawings", headers=H).json()["items"]) == 2
+    assert _up(client).json()["action"] == "new"  # without the batch flag nothing is merged
+
+
+def test_batch_skips_files_stored_before_checksums(client):
+    a = _up(client).json()
+    import json as _json
+
+    path = Path(main.settings.local_dir) / "drawings.json"
+    doc = _json.loads(path.read_text(encoding="utf-8"))
+    items = doc["items"] if isinstance(doc, dict) else doc
+    for it in items:
+        for v in it["versions"]:
+            v.pop("sha", None)
+    path.write_text(_json.dumps(doc), encoding="utf-8")
+    main.drawings.reload()
+    assert _up(client, batch="1").json()["action"] == "skipped" and a["id"]

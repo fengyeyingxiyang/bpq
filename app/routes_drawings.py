@@ -111,15 +111,21 @@ def install(app: FastAPI, admin: APIRouter, equip: Equipment, drawings: Drawings
         return data
 
     @admin.post("/drawings")
-    async def admin_add(request: Request, title: str = Form(""), kind: str = Form(""), tags: str = Form(""), note: str = Form(""), file: UploadFile = File(...)) -> dict:
+    async def admin_add(request: Request, title: str = Form(""), kind: str = Form(""), tags: str = Form(""), note: str = Form(""), batch: str = Form(""), file: UploadFile = File(...)) -> dict:
+        """batch="1": skip a file that is already stored for these numbers, add a new version when only the file differs.
+        The reply then carries "action": new / version / skipped."""
         data = await _read(file)
         try:
             async with _convert:
-                rec = await run_in_threadpool(drawings.add, title, kind, tags, file.filename or "", data, note)
+                if batch:
+                    rec, action = await run_in_threadpool(drawings.add_smart, title, kind, tags, file.filename or "", data, note)
+                else:
+                    rec, action = await run_in_threadpool(drawings.add, title, kind, tags, file.filename or "", data, note), "new"
         except DrawingError as exc:
             raise HTTPException(400, str(exc))
-        ctx.note(request, f"上传图纸 {rec['title']}（设备 {'、'.join(rec['tags'][:5])}）")
-        return rec
+        if action != "skipped":
+            ctx.note(request, f"{'批量' if batch else ''}{'上传新版本' if action == 'version' else '上传图纸'} {rec['title']}（设备 {'、'.join(rec['tags'][:5])}）")
+        return {**rec, "action": action}
 
     @admin.post("/drawings/{did}/versions")
     async def admin_version(did: str, request: Request, note: str = Form(""), file: UploadFile = File(...)) -> dict:

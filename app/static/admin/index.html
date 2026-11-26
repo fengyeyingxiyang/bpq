@@ -252,6 +252,16 @@
           <div id="dwMsg"></div>
         </form>
       </div>
+      <div class="card" id="dwBatch"><h2>批量上传图纸</h2>
+        <div class="sub">一次选很多文件，或者选一个文件夹。系统按文件名自动识别设备编号：文件名以编号开头最好，如“251 主回路图.dxf”、“251、252 联合接线图.pdf”；文件名里没有编号时会看所在文件夹的名字。识别结果可在下面的表格里直接改。已经传过的同一个文件会自动跳过；名称和编号相同但内容不同的，会作为新版本加进去，旧版本保留。</div>
+        <div class="actions"><button id="bbFiles" type="button">选择多个文件…</button><button id="bbDir" type="button">选择文件夹…</button><button id="bbClear" type="button">清空列表</button></div>
+        <input type="file" id="bbFileIn" multiple accept=".dxf,.dwg,.pdf,.png,.jpg,.jpeg,.gif,.webp,.bmp" style="display:none">
+        <input type="file" id="bbDirIn" webkitdirectory multiple style="display:none">
+        <div class="row2"><div><label for="bbKind">统一类别（只填到没有类别的行）</label><input id="bbKind" list="dwKinds" placeholder="可选"></div><div><label for="bbNote">统一备注（可空）</label><input id="bbNote" maxlength="200" placeholder="如 2026 年资料整理"></div></div>
+        <div id="bbTable" style="overflow-x:auto;margin-top:8px"></div>
+        <div class="actions"><button class="primary" id="bbGo" type="button" disabled>开始上传</button></div>
+        <div id="bbMsg"></div>
+      </div>
       <div class="card"><h2>已有图纸 <span class="tag" id="dwCount"></span></h2>
         <input id="dwFilter" placeholder="按设备编号或名称筛选">
         <div id="dwList" class="sub" style="margin-top:8px">加载中…</div>
@@ -331,7 +341,7 @@
         <div class="sub">下载本厂录入的全部内容（条目、资料、图纸、PDF）。服务器重装前务必备份，也可以直接复制服务器上的 local 文件夹。</div>
         <div class="actions"><button class="primary" id="btnExport">下载备份 zip</button></div>
       </div>
-      <div class="card fold" id="abCard">
+      <div class="card" id="abCard">
         <h2>自动备份</h2>
         <div class="sub">每天自动备份一次，升级到新版本前也会备份一次，保存在服务器 local/_backups 里。超过保留天数的从最旧的开始自动删除（最新的一份永远保留）。备份里不含大模型密钥、通知和账号设置。要恢复时下载其中一份，用下面的“从备份恢复”。</div>
         <label><input type="checkbox" id="abOn"> 开启自动备份</label>
@@ -804,7 +814,7 @@
   function dwDate(ts) { var d = new Date(ts * 1000); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function loadDrawings() {
     api('GET', '/drawings').then(function (j) {
-      dwItems = j.items; dwKinds = j.kinds; $('dwDl').checked = !!j.download;
+      dwItems = j.items; dwKinds = j.kinds; bbMax = j.max_mb || 40; $('dwDl').checked = !!j.download;
       $('dwKinds').innerHTML = j.kinds.map(function (k) { return '<option value="' + esc(k) + '">'; }).join('');
       dwRender();
     }).catch(function (e) { $('dwList').textContent = e.message; });
@@ -894,6 +904,95 @@
       api('DELETE', '/drawings/' + d.id).then(function () { msg('dwMsg', '已移除。'); loadDrawings(); }).catch(function (e) { msg('dwMsg', e.message, 'err'); });
     }
   });
+  // ---- batch upload of drawings
+  var bbRows = [], bbBusy = false, bbMax = 40, bbExt = /\.(dxf|dwg|pdf|png|jpe?g|gif|webp|bmp)$/i;
+  // "251、252 联合图.dxf" -> numbers 251, 252 and the title "联合图"; no number in the name -> look at the folder names
+  function dwParseName(path) {
+    var parts = path.replace(/\\/g, '/').split('/'), file = parts[parts.length - 1].replace(/\.[^.]+$/, ''), dirs = parts.slice(0, -1).reverse();
+    function lead(t) {
+      var m = /^\s*(\d+(?:\s*[、，,+＋&_和]\s*\d+)*)[\s\-_.．、—]*(.*)$/.exec(t);
+      return m ? { tags: m[1].split(/[^\d]+/).filter(Boolean), rest: m[2] } : null;
+    }
+    var r = lead(file), title = file, tags = [], i, m;
+    if (r && /^(19|20)\d\d$/.test(r.tags[0]) && r.tags.length === 1 && /\D\d{2,6}(\D|$)/.test(' ' + r.rest)) r = null;  // "2026整改 251": a year, the number comes later
+    if (r) { tags = r.tags; title = r.rest; }
+    else if ((m = /(?:^|\D)(?!(?:19|20)\d\d(?:\D|$))(\d{2,6})/.exec(file))) { tags = [m[1]]; title = file.replace(m[1], ' '); }
+    else { for (i = 0; i < dirs.length && !tags.length; i++) { var d = lead(dirs[i]) || (/(\d{2,6})/.exec(dirs[i]) ? { tags: [/(\d{2,6})/.exec(dirs[i])[1]], rest: '' } : null); if (d) tags = d.tags; } }
+    title = title.replace(/^[\s\-_.．、—]+|[\s\-_.．、—]+$/g, '');
+    if (!title) title = file.replace(/^\s*\d+[\s\-_.．、—]*/, '') || file;
+    return { tags: tags, title: title.slice(0, 80) };
+  }
+  window.dwParseName = dwParseName;
+  function bbKindOf(title) { for (var i = 0; i < dwKinds.length; i++) if (title.indexOf(dwKinds[i].split('/')[0]) >= 0) return dwKinds[i]; return ''; }
+  function bbAdd(files) {
+    var seen = {}; bbRows.forEach(function (r) { seen[r.path + '|' + r.file.size] = 1; });
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i], path = f.webkitRelativePath || f.name;
+      if (seen[path + '|' + f.size]) continue;
+      var p = dwParseName(path), st = '';
+      if (!bbExt.test(f.name)) { if (f.webkitRelativePath) continue; st = '不支持的格式'; }
+      else if (f.size > bbMax * 1048576) st = '文件超过 ' + bbMax + 'MB';
+      else if (!f.size) st = '文件是空的';
+      bbRows.push({ file: f, path: path, tags: p.tags.join(', '), title: p.title, kind: bbKindOf(p.title), state: st, bad: !!st, on: !st });
+    }
+    bbRender();
+  }
+  function bbRender() {
+    if (!bbRows.length) { $('bbTable').innerHTML = ''; $('bbGo').disabled = true; return; }
+    var h = '<table style="width:100%;font-size:13px;border-collapse:collapse"><tr><th></th><th align="left">文件</th><th align="left">设备编号</th><th align="left">图纸名称</th><th align="left">类别</th><th align="left">状态</th></tr>';
+    bbRows.forEach(function (r, i) {
+      h += '<tr data-i="' + i + '" style="border-top:1px solid #e2e6ec"><td><input type="checkbox" data-f="on"' + (r.on ? ' checked' : '') + (r.bad ? ' disabled' : '') + ' style="width:auto"></td>' +
+        '<td style="max-width:200px;word-break:break-all">' + esc(r.path) + '<br><span class="tag">' + dwSize(r.file.size) + '</span></td>' +
+        '<td><input data-f="tags" value="' + esc(r.tags) + '" style="min-width:90px"' + (r.bad ? ' disabled' : '') + (r.on && !r.tags.trim() ? ' placeholder="必填" ' : '') + '></td>' +
+        '<td><input data-f="title" value="' + esc(r.title) + '" maxlength="80" style="min-width:140px"' + (r.bad ? ' disabled' : '') + '></td>' +
+        '<td><input data-f="kind" value="' + esc(r.kind) + '" list="dwKinds" style="min-width:90px"' + (r.bad ? ' disabled' : '') + '></td>' +
+        '<td data-s="1" style="' + (r.err ? 'color:#c0392b' : r.done ? 'color:#2e7d32' : '') + '">' + esc(r.state) + '</td></tr>';
+    });
+    $('bbTable').innerHTML = h + '</table>';
+    bbCount();
+  }
+  function bbCount() {
+    var n = bbRows.filter(function (r) { return r.on && !r.done; }).length;
+    $('bbGo').disabled = bbBusy || !n; $('bbGo').textContent = n ? '开始上传（' + n + ' 个）' : '开始上传';
+  }
+  $('bbTable').addEventListener('input', function (ev) {
+    var tr = ev.target.closest('tr[data-i]'), f = ev.target.getAttribute('data-f'); if (!tr || !f || f === 'on') return;
+    bbRows[+tr.getAttribute('data-i')][f] = ev.target.value;
+  });
+  $('bbTable').addEventListener('change', function (ev) {
+    var tr = ev.target.closest('tr[data-i]'); if (tr && ev.target.getAttribute('data-f') === 'on') { bbRows[+tr.getAttribute('data-i')].on = ev.target.checked; bbCount(); }
+  });
+  $('bbFiles').onclick = function () { $('bbFileIn').click(); };
+  $('bbDir').onclick = function () { $('bbDirIn').click(); };
+  $('bbFileIn').addEventListener('change', function () { bbAdd($('bbFileIn').files); $('bbFileIn').value = ''; });
+  $('bbDirIn').addEventListener('change', function () { bbAdd($('bbDirIn').files); $('bbDirIn').value = ''; });
+  $('bbClear').onclick = function () { if (bbBusy) return; bbRows = []; bbRender(); msg('bbMsg', ''); };
+  $('bbGo').onclick = function () {
+    var todo = bbRows.filter(function (r) { return r.on && !r.done; }), k = $('bbKind').value.trim(), note = $('bbNote').value, stat = { new: 0, version: 0, skipped: 0, err: 0 }, i = 0;
+    if (!todo.length) return;
+    bbBusy = true; bbCount();
+    function cell(r) { var tr = $('bbTable').querySelector('tr[data-i="' + bbRows.indexOf(r) + '"] td[data-s]'); return tr; }
+    function next() {
+      if (i >= todo.length) {
+        bbBusy = false; bbCount(); loadDrawings();
+        msg('bbMsg', '完成：新增 ' + stat.new + '，新版本 ' + stat.version + '，已有相同文件跳过 ' + stat.skipped + (stat.err ? '，失败 ' + stat.err + '（见表格，改好后再点“开始上传”重试）' : ''), stat.err ? 'err' : 'ok');
+        return;
+      }
+      var r = todo[i++], c = cell(r);
+      if (!r.tags.trim()) { r.state = '缺少设备编号'; r.err = true; stat.err++; if (c) { c.textContent = r.state; c.style.color = '#c0392b'; } return next(); }
+      r.state = '上传中…（' + i + '/' + todo.length + '）'; r.err = false; if (c) { c.textContent = r.state; c.style.color = ''; }
+      var fd = new FormData(); fd.append('file', r.file); fd.append('title', r.title); fd.append('tags', r.tags); fd.append('kind', r.kind || k); fd.append('note', note); fd.append('batch', '1');
+      api('POST', '/drawings', fd).then(function (d) {
+        r.done = true; r.on = false; stat[d.action] = (stat[d.action] || 0) + 1;
+        r.state = d.action === 'skipped' ? '已有相同文件，跳过' : d.action === 'version' ? '已作为新版本 v' + d.current.v : '已新增' + (d.current.error ? '（' + d.current.error + '）' : '');
+      }).catch(function (e) { r.err = true; r.state = e.message; stat.err++; }).then(function () {
+        var c2 = cell(r); if (c2) { c2.textContent = r.state; c2.style.color = r.err ? '#c0392b' : '#2e7d32'; }
+        next();
+      });
+    }
+    next();
+  };
+
   $('qrGo').onclick = function () {
     var tags = $('qrTags').value.split(/[,，、;；\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
     if (!tags.length) { var seen = {}; dwItems.forEach(function (d) { d.tags.forEach(function (t) { if (!seen[t]) { seen[t] = 1; tags.push(t); } }); }); tags.sort(function (a, b) { return a.localeCompare(b, 'zh', { numeric: true }); }); }
@@ -1006,7 +1105,7 @@
   // ---- long cards fold up: only the titles show until you open one (remembered per browser)
   function openCard(el) { var c = el.closest ? el.closest('.card') : null; if (c && c.classList.contains('fold')) c.classList.add('open'); }
   (function () {
-    var all = { tools: null, docs: ['官方手册库', '手册文件夹', '已有资料'], entries: ['Excel 导入', '系列 / 品牌管理'], equip: ['批量导入设备'] };
+    var all = { tools: null, docs: ['官方手册库', '手册文件夹', '已有资料'], entries: ['Excel 导入', '系列 / 品牌管理'], equip: ["批量导入设备", "批量上传图纸"] };
     Object.keys(all).forEach(function (tab) {
       Array.prototype.forEach.call(document.querySelectorAll('#tab-' + tab + ' > .card'), function (c) {
         var h = c.querySelector(':scope > h2'); if (!h) return;

@@ -6,6 +6,7 @@ Nothing is deleted from disk: removing a drawing only hides it, and an old versi
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
@@ -382,7 +383,7 @@ class Drawings:
         if len(data) > MAX_BYTES:
             raise DrawingError(f"文件太大（上限 {MAX_BYTES // 1024 // 1024}MB）")
         _check_content(ext, data)
-        ver = {"v": n, "ext": ext, "name": Path(filename).name[:120], "size": len(data), "ts": int(time.time()), "note": (note or "").strip()[:200], "preview": None, "pages": 0, "error": ""}
+        ver = {"v": n, "ext": ext, "name": Path(filename).name[:120], "size": len(data), "ts": int(time.time()), "note": (note or "").strip()[:200], "sha": hashlib.sha256(data).hexdigest(), "preview": None, "pages": 0, "error": ""}
         d = self.dir / did
         d.mkdir(parents=True, exist_ok=True)
         (d / f"v{n}.{ext}").write_bytes(data)
@@ -424,6 +425,34 @@ class Drawings:
             self._items.append(rec)
             self._save()
             return self.view(rec, True)
+
+    def _same_tags(self, tags: list[str]) -> list[dict]:
+        want = {norm(t) for t in tags}
+        with self._lock:
+            return [d for d in self._live() if {norm(t) for t in d["tags"]} == want]
+
+    def _ver_sha(self, did: str, ver: dict) -> str:
+        if ver.get("sha"):
+            return ver["sha"]
+        try:  # uploaded before checksums were kept
+            return hashlib.sha256((self.dir / did / f"v{ver['v']}.{ver['ext']}").read_bytes()).hexdigest()
+        except OSError:
+            return ""
+
+    def add_smart(self, title: str, kind: str, tags, filename: str, data: bytes, note: str = "") -> tuple[dict, str]:
+        """For batch uploads. Same file already stored for these equipment numbers -> nothing added ("skipped");
+        same name and numbers but a different file -> a new version ("version"); otherwise a new drawing ("new")."""
+        tg = split_tags(tags)
+        t = " ".join((title or "").split())[:80]
+        sha = hashlib.sha256(data).hexdigest()
+        same = self._same_tags(tg) if tg else []
+        for rec in same:
+            if any(self._ver_sha(rec["id"], v) == sha for v in rec["versions"]):
+                return self.view(rec, True), "skipped"
+        for rec in same:
+            if t and rec["title"] == t:
+                return self.add_version(rec["id"], filename, data, note or "批量上传"), "version"
+        return self.add(title, kind, tags, filename, data, note), "new"
 
     def add_version(self, did: str, filename: str, data: bytes, note: str = "") -> dict:
         rec = self.get(did)
