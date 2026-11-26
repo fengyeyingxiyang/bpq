@@ -360,6 +360,14 @@ class Drawings:
         with self._lock:
             return [self.view(d) for d in self._live() if any(norm(t) == n for t in d["tags"])]
 
+    def tags_matching(self, text: str) -> set[str]:
+        """Normalized tags of the drawings whose name or type contains the text (people often know "主回路图", not the number)."""
+        n = norm(text)
+        if len(n) < 2:
+            return set()
+        with self._lock:
+            return {norm(t) for d in self._live() if n in norm(d["title"] + d.get("kind", "")) for t in d["tags"]}
+
     def tags(self) -> dict[str, str]:
         """normalized tag -> tag as written, for every tag that has at least one drawing."""
         with self._lock:

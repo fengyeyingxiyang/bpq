@@ -264,12 +264,13 @@
       </div>
       <div class="card"><h2>已有图纸 <span class="tag" id="dwCount"></span></h2>
         <input id="dwFilter" placeholder="按设备编号或名称筛选">
+        <div id="dwGaps" style="margin-top:6px"></div>
         <div id="dwList" class="sub" style="margin-top:8px">加载中…</div>
       </div>
       <div class="card"><h2>设备二维码标签</h2>
         <div class="sub">打印后贴在设备上，现场手机扫一扫就打开这台设备的图纸页。二维码里是当前网址，换了服务器地址要重新打印。</div>
         <label for="qrTags">设备编号（逗号分开，留空 = 所有有图纸的编号）</label><input id="qrTags" placeholder="如 251, 252">
-        <div class="actions"><button id="qrGo">生成标签页并打印</button></div>
+        <div class="actions"><button id="qrGo">生成标签页并打印</button><button id="qrAll" type="button">台账里全部设备都生成</button></div>
       </div>
       <div id="dwView" style="position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;background:#12161c;color:#e6ebf2;display:none;flex-direction:column">
         <div style="display:flex;gap:8px;padding:8px 10px;align-items:center;background:#1b222c"><b id="dwVt" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></b><span id="dwVp"></span><button id="dwVm">－</button><button id="dwVpl">＋</button><button id="dwVc">关闭</button></div>
@@ -809,12 +810,12 @@
 
 
   // ---- equipment drawings
-  var dwItems = [], dwKinds = [];
+  var dwItems = [], dwKinds = [], dwDevs = [], dwUnknown = [];
   function dwSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
   function dwDate(ts) { var d = new Date(ts * 1000); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function loadDrawings() {
     api('GET', '/drawings').then(function (j) {
-      dwItems = j.items; dwKinds = j.kinds; bbMax = j.max_mb || 40; $('dwDl').checked = !!j.download;
+      dwItems = j.items; dwDevs = j.devices || []; dwUnknown = j.unknown_tags || []; dwKinds = j.kinds; bbMax = j.max_mb || 40; $('dwDl').checked = !!j.download;
       $('dwKinds').innerHTML = j.kinds.map(function (k) { return '<option value="' + esc(k) + '">'; }).join('');
       dwRender();
     }).catch(function (e) { $('dwList').textContent = e.message; });
@@ -823,6 +824,10 @@
     var q = $('dwFilter').value.trim().toLowerCase();
     var list = dwItems.filter(function (d) { return !q || d.title.toLowerCase().indexOf(q) >= 0 || d.tags.some(function (t) { return t.toLowerCase().indexOf(q) >= 0; }); });
     $('dwCount').textContent = '共 ' + dwItems.length + ' 张';
+    var miss = dwDevs.filter(function (d) { return !d.n; }), gh = '';
+    if (dwDevs.length) gh += '<div class="tag">台账里 ' + dwDevs.length + ' 台设备，其中 <b>' + miss.length + '</b> 台还没有图纸' + (miss.length ? '：' + miss.slice(0, 30).map(function (d) { return esc(d.tag); }).join('、') + (miss.length > 30 ? ' 等' : '') : '，都齐了') + '</div>';
+    if (dwUnknown.length) gh += '<div class="tag" style="color:#b26a00">有图纸的编号不在设备台账里（可能写错了）：' + dwUnknown.slice(0, 30).map(esc).join('、') + (dwUnknown.length > 30 ? ' 等' : '') + '</div>';
+    $('dwGaps').innerHTML = gh;
     $('dwList').innerHTML = list.length ? list.map(function (d) {
       var c = d.current;
       return '<div class="note" data-id="' + esc(d.id) + '"><b>' + esc(d.title) + '</b> <span class="tag">' + esc(d.kind || '') + '</span><br>' +
@@ -993,11 +998,12 @@
     next();
   };
 
+  $('qrAll').onclick = function () { $('qrTags').value = dwDevs.map(function (d) { return d.tag; }).join(', '); if (!dwDevs.length) msg('dwMsg', '设备台账是空的', 'err'); else $('qrGo').onclick(); };
   $('qrGo').onclick = function () {
     var tags = $('qrTags').value.split(/[,，、;；\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
     if (!tags.length) { var seen = {}; dwItems.forEach(function (d) { d.tags.forEach(function (t) { if (!seen[t]) { seen[t] = 1; tags.push(t); } }); }); tags.sort(function (a, b) { return a.localeCompare(b, 'zh', { numeric: true }); }); }
     if (!tags.length) { msg('dwMsg', '还没有可生成的编号，先上传图纸或在上面填写编号', 'err'); return; }
-    var names = {}; (window._dev || []).forEach(function (d) { names[d.tag] = d.name; });
+    var names = {}; dwDevs.forEach(function (d) { names[d.tag] = d.name; });
     var w = window.open('', '_blank'); if (!w) { msg('dwMsg', '浏览器拦截了新窗口，请允许弹出窗口后再试', 'err'); return; }
     w.document.write('<!doctype html><meta charset="utf-8"><title>设备二维码标签</title><style>body{font-family:sans-serif;margin:10mm}.g{display:flex;flex-wrap:wrap;gap:6mm}.l{width:42mm;border:1px solid #888;padding:3mm;text-align:center;page-break-inside:avoid}.l img{width:34mm;height:34mm}.l b{display:block;font-size:20px}.l span{font-size:12px;color:#444}@media print{.np{display:none}}</style><div class="np"><button onclick="print()">打印</button> 共 ' + tags.length + ' 个标签</div><div class="g">' +
       tags.map(function (t) { return '<div class="l"><img src="/api/drawings/qr?tag=' + encodeURIComponent(t) + '"><b>' + esc(t) + '</b><span>' + esc(names[t] || '扫码看图纸') + '</span></div>'; }).join('') + '</div>');
@@ -1412,23 +1418,6 @@
       });
     }).catch(function (e) { msg('toolMsg', e.message, 'err'); });
   };
-  document.querySelector('#tab-tools').addEventListener('click', function (ev) {
-    var b = ev.target, k;
-    if (b.getAttribute && (k = b.getAttribute('data-kload'))) {
-      api('GET', '/' + k).then(function (j) {
-        $('k_' + k).value = j.text; $('k_' + k + '_box').classList.remove('hide');
-        msg('k_' + k + '_msg', j.custom ? '当前使用的是本厂修改过的版本。' : '当前是程序自带版本；保存后会生成本厂版本。', 'ok');
-      }).catch(function (e) { msg('k_' + k + '_msg', e.message, 'err'); });
-    } else if (b.getAttribute && (k = b.getAttribute('data-ksave'))) {
-      apiJson('PUT', '/' + k, { text: $('k_' + k).value }).then(function () { msg('k_' + k + '_msg', '已保存并生效。'); })
-        .catch(function (e) { msg('k_' + k + '_msg', e.message, 'err'); });
-    } else if (b.getAttribute && (k = b.getAttribute('data-kreset'))) {
-      if (!confirm('放弃本厂的修改，恢复成程序自带版本？')) return;
-      api('DELETE', '/' + k).then(function () { return api('GET', '/' + k); }).then(function (j) {
-        $('k_' + k).value = j.text; msg('k_' + k + '_msg', '已恢复为程序自带版本。');
-      }).catch(function (e) { msg('k_' + k + '_msg', e.message, 'err'); });
-    }
-  });
 
   // ---- retrofit plans written as text
   var plSkeleton = '';

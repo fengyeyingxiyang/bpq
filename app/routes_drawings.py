@@ -54,7 +54,8 @@ def install(app: FastAPI, admin: APIRouter, equip: Equipment, drawings: Drawings
             return {"download": ctx.download_open(), "groups": [], "total": len(tags)}
         n = norm(q)
         exact = [k for k in set(tags) | set(devs) if k == n]
-        rest = sorted((k for k in set(tags) | set(devs) if k != n and (k.startswith(n) or (len(n) >= 2 and n in k) or n in norm(devs.get(k, {}).get("name", "")))),
+        by_title = drawings.tags_matching(q) if not n.isdigit() else set()  # "主回路" finds drawings by their name or type
+        rest = sorted((k for k in set(tags) | set(devs) if k != n and (k.startswith(n) or (len(n) >= 2 and n in k) or n in norm(devs.get(k, {}).get("name", "")) or k in by_title)),
                       key=lambda k: (not k.startswith(n), k))
         keys = exact + rest[:30]
         out = []
@@ -104,7 +105,13 @@ def install(app: FastAPI, admin: APIRouter, equip: Equipment, drawings: Drawings
     # ------------------------------------------------------------ admin
     @admin.get("/drawings")
     def admin_list() -> dict:
-        return {"items": drawings.list(True), "kinds": KINDS, "download": ctx.download_open(), "max_mb": MAX_BYTES // 1024 // 1024}
+        counts = drawings.counts()
+        devs = equip.list()
+        known = {norm(d["tag"]) for d in devs}
+        return {"items": drawings.list(True), "kinds": KINDS, "download": ctx.download_open(), "max_mb": MAX_BYTES // 1024 // 1024,
+                # for the admin page: ledger devices and how many drawings each has; drawing numbers the ledger does not know
+                "devices": [{"tag": d["tag"], "name": d["name"], "n": counts.get(norm(d["tag"]), 0)} for d in devs],
+                "unknown_tags": sorted((t for k, t in drawings.tags().items() if k not in known), key=lambda x: (len(x), x))}
 
     async def _read(file: UploadFile) -> bytes:
         data = await file.read(MAX_BYTES + 1)

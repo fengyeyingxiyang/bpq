@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from pathlib import Path
 
 from .config import data_file
@@ -155,8 +154,5 @@ class Expert:
         ]
 
 
-_WORD = re.compile(r"\s+")
 
 
-def one_line(text: str) -> str:
-    return _WORD.sub(" ", text or "").strip()

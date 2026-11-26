@@ -128,15 +128,6 @@ def ocr_bytes(data: bytes) -> str:
     return ocr_image(Image.open(io.BytesIO(data)))
 
 
-def pdf_page_count(data: bytes) -> int:
-    import pypdfium2 as pdfium
-
-    doc = pdfium.PdfDocument(data)
-    try:
-        return len(doc)
-    finally:
-        doc.close()
-
 
 def render_page(data: bytes, index: int, scale: float = 3.0):
     """0-based page index -> PIL image (scale 3 is about 216 dpi, good for OCR; ~1.5 is enough to look at)."""

@@ -307,9 +307,6 @@ class LocalStore:
                 raise KeyError(entry_id)
             self._save_entries()
 
-    def delete_auto_entries(self, doc_id: str = "", doc_title: str = "") -> int:
-        return len(self.pop_auto_entries(doc_id, doc_title))
-
     def pop_auto_entries(self, doc_id: str = "", doc_title: str = "") -> list[dict]:
         """Remove entries that were extracted from a manual (all of them, or one manual's). Typed-in entries are kept.
 

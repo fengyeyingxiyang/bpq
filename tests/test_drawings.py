@@ -209,3 +209,17 @@ def test_device_card_hides_unapproved_case_faults(client):
     main.equip.log_add(dev["id"], {"code": "F1", "cause": "c", "case_id": "gone-case"})  # the case no longer exists
     g = client.get("/api/drawings/search", params={"q": "300"}).json()["groups"]
     assert g[0]["device"]["recent"] == [] and g[0]["device"]["faults_total"] == 0
+
+
+def test_search_by_drawing_name_and_admin_gaps(client):
+    main.equip.add({"tag": "251", "name": "一号皮带电机"})
+    main.equip.add({"tag": "300", "name": "水泵"})
+    _up(client, title="皮带机主回路图", tags="251")
+    _up(client, title="水泵控制图", tags="999")  # 999 is not in the ledger
+    g = client.get("/api/drawings/search", params={"q": "主回路"}).json()["groups"]
+    assert [x["tag"] for x in g] == ["251"]
+    assert [x["tag"] for x in client.get("/api/drawings/search", params={"q": "一次回路图"}).json()["groups"]] == ["251", "999"]  # by type
+    assert client.get("/api/drawings/search", params={"q": "回"}).json()["groups"] == []  # one character is too vague
+    adm = client.get("/api/admin/drawings", headers=H).json()
+    assert {d["tag"]: d["n"] for d in adm["devices"]} == {"251": 1, "300": 0}
+    assert adm["unknown_tags"] == ["999"]
