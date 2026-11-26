@@ -2050,7 +2050,7 @@ def admin_backup_file(name: str) -> FileResponse:
 
 
 routes_equipment.install(app, admin, equip, SimpleNamespace(kb=kb, store=store, note=_note, fault_logged=_fault_logged))
-routes_drawings.install(app, admin, equip, drawings, SimpleNamespace(note=_note, download_open=lambda: _site()["drawings_download"]))
+routes_drawings.install(app, admin, equip, drawings, SimpleNamespace(note=_note, download_open=lambda: _site()["drawings_download"], card=lambda dev: routes_equipment.device_card(equip, store, dev)))
 app.include_router(admin)
 
 

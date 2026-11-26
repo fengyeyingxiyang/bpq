@@ -50,6 +50,27 @@ def recent_visible(equip: Equipment, store, dev_id: str, n: int = 5) -> list[dic
     return [r for r in equip.history(dev_id) if visible(r, store)][:n]
 
 
+def device_card(equip: Equipment, store, dev: dict, now: float | None = None) -> dict:
+    """What anyone may see on a device's home page: the basics, service status, recent approved faults, codes that keep coming back.
+    The free-text notes of the ledger stay private."""
+    import time as _time
+
+    now = now or _time.time()
+    maint = None
+    info = Equipment.due_info(dev, now)
+    if info:
+        maint = {"interval_days": int(dev.get("interval_days") or 0), "last": int(dev.get("last_maint") or 0), "next": info["next"], "days_left": info["days_left"]}
+    rows = [r for r in equip.history(dev["id"]) if visible(r, store)]
+    recent = [{"ts": r["ts"], "code": r["code"], "cause": r["cause"][:100], "remedy": r["remedy"][:160]} for r in rows[:5]]
+    counts: dict[str, int] = {}
+    for r in rows:
+        if r["code"] and r["ts"] >= now - 90 * 86400:
+            counts[r["code"].upper()] = counts.get(r["code"].upper(), 0) + 1
+    repeats = [{"code": c, "n": n} for c, n in sorted(counts.items(), key=lambda x: -x[1]) if n >= 2][:3]
+    return {"id": dev["id"], "tag": dev["tag"], "name": dev["name"], "series": dev["series"], "brand": dev["brand"], "power_kw": dev["power_kw"],
+            "location": dev["location"], "maintenance": maint, "recent": recent, "repeats": repeats, "faults_total": len(rows)}
+
+
 def install(app: FastAPI, admin: APIRouter, equip: Equipment, ctx: SimpleNamespace) -> None:
     """ctx: kb, store, note(request, text), refresh()"""
 

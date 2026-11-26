@@ -24,8 +24,9 @@ class DrawingIn(BaseModel):
     tags: str = ""
 
 
-def _group(tag: str, shown: str, dev: dict | None, drawings: list[dict]) -> dict:
+def _group(tag: str, shown: str, dev: dict | None, drawings: list[dict], card: dict | None = None) -> dict:
     return {
+        "device": card,
         "id": (dev or {}).get("id", ""),
         "tag": shown or tag,
         "name": (dev or {}).get("name", ""),
@@ -36,7 +37,7 @@ def _group(tag: str, shown: str, dev: dict | None, drawings: list[dict]) -> dict
 
 
 def install(app: FastAPI, admin: APIRouter, equip: Equipment, drawings: Drawings, ctx: SimpleNamespace) -> None:
-    """ctx: note(request, text), download_open() -> bool"""
+    """ctx: note(request, text), download_open() -> bool, card(dev) -> dict (the device home page data)"""
 
     def _devices() -> dict[str, dict]:
         return {norm(d["tag"]): d for d in equip.list()}
@@ -61,7 +62,8 @@ def install(app: FastAPI, admin: APIRouter, equip: Equipment, drawings: Drawings
             dev = devs.get(k)
             shown = tags.get(k) or (dev or {}).get("tag") or q
             if k in exact or counts.get(k):
-                out.append(_group(k, shown, dev, drawings.by_tag(shown) if counts.get(k) else []))
+                card = ctx.card(dev) if dev is not None and k in exact else None
+                out.append(_group(k, shown, dev, drawings.by_tag(shown) if counts.get(k) else [], card))
         return {"download": ctx.download_open(), "groups": out, "total": len(tags)}
 
     @app.get("/api/drawings/{did}/preview")

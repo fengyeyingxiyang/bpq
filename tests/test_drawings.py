@@ -180,3 +180,32 @@ def test_batch_skips_files_stored_before_checksums(client):
     path.write_text(_json.dumps(doc), encoding="utf-8")
     main.drawings.reload()
     assert _up(client, batch="1").json()["action"] == "skipped" and a["id"]
+
+
+def test_device_home_card_only_for_exact_number_and_hides_notes(client):
+    import time as _t
+
+    dev = main.equip.add({"tag": "251", "name": "一号皮带电机", "location": "主厂房", "series": "ACS550", "brand": "ABB", "power_kw": 22, "interval_days": 30, "notes": "内部备注：不要公开"})
+    main.equip.add({"tag": "2510", "name": "别的设备"})
+    _up(client, tags="2510")  # partial matches are listed only when they have drawings
+    for i in range(3):
+        main.equip.log_add(dev["id"], {"code": "E04", "cause": "过流", "remedy": "查电机绝缘", "ts": _t.time() - i * 86400})
+    main.equip.log_add(dev["id"], {"code": "E09", "cause": "x" * 300, "remedy": "y"})
+    g = client.get("/api/drawings/search", params={"q": "251"}).json()["groups"]
+    assert [x["tag"] for x in g] == ["251", "2510"]
+    card = g[0]["device"]
+    assert card["brand"] == "ABB" and card["power_kw"] == 22 and card["faults_total"] == 4
+    assert card["maintenance"]["interval_days"] == 30 and isinstance(card["maintenance"]["days_left"], int)
+    assert card["repeats"] == [{"code": "E04", "n": 3}]
+    assert len(card["recent"]) == 4 and len(card["recent"][0]["cause"]) <= 100
+    assert "notes" not in card and "不要公开" not in str(g)
+    assert g[1]["device"] is None  # a partial match is just a list entry
+    only = client.get("/api/drawings/search", params={"q": "999"}).json()["groups"]
+    assert only == []
+
+
+def test_device_card_hides_unapproved_case_faults(client):
+    dev = main.equip.add({"tag": "300", "name": "泵"})
+    main.equip.log_add(dev["id"], {"code": "F1", "cause": "c", "case_id": "gone-case"})  # the case no longer exists
+    g = client.get("/api/drawings/search", params={"q": "300"}).json()["groups"]
+    assert g[0]["device"]["recent"] == [] and g[0]["device"]["faults_total"] == 0
