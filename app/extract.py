@@ -95,7 +95,7 @@ _STOP = {
     "NOTE", "STEP", "TABLE", "FIGURE", "PAGE", "CHAPTER", "SECTION", "NO", "YES", "ON", "OFF", "IN", "OUT", "OR", "IF",
     "OK", "PLC", "AC", "DC", "LED", "RS", "IP", "PC", "HMI", "USB", "PID", "ID", "IO", "DI", "DO", "AI", "AO", "RUN", "STOP",
     "START", "TYPE", "MODE", "NAME", "CODE", "FAULT", "ALARM", "WARNING", "ERROR", "CAUSE", "REMEDY", "NONE", "AUTO",
-    "CAUSES", "REASON", "ACTION", "ACTIONS", "SOLUTION", "REACTION", "RESET", "TRIP", "FAULTS", "ALARMS", "TABLE",
+    "CAUSES", "REASON", "ACTION", "ACTIONS", "SOLUTION", "REACTION", "RESET", "TRIP", "FAULTS", "ALARMS",
     "MOTOR", "DRIVE", "POWER", "CHECK", "VALUE", "LEVEL", "LIMIT", "UNIT", "TIME", "FIRST", "SECOND", "MENU", "PARAM",
 }
 _COMMON_LOWER = {

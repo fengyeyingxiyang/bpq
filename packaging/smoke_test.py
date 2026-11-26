@@ -36,6 +36,23 @@ def check_drawings(port: int) -> None:
     print("drawings preview + QR ok")
 
 
+def check_admin_extras(port: int) -> None:
+    """Version in the health data, an automatic backup can be made, the expert knowledge opens as text."""
+    def call(method: str, path: str, body: bytes | None = None):
+        req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=body, method=method, headers={"Authorization": "Bearer smoke-token", "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
+        h = json.load(r)
+    assert h.get("version") and h.get("version_label"), h
+    res = call("POST", "/api/admin/backups/run", b"{}")
+    assert res["items"] and res["items"][0]["name"].endswith(".zip"), res
+    ex = call("GET", "/api/admin/expert/text")
+    assert ex["text"].startswith("# ") and "# 症状对应" in ex["text"], ex["text"][:80]
+    print("admin extras ok, version", h["version_label"])
+
+
 def main() -> int:
     folder = Path(sys.argv[1]).resolve()
     exe = next(p for p in folder.glob("fault-assistant*") if p.is_file() and p.suffix in ("", ".exe"))
@@ -65,6 +82,7 @@ def main() -> int:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as r:
             assert "<title>" in r.read().decode("utf-8")
         check_drawings(port)
+        check_admin_extras(port)
         print("smoke test passed")
         return 0
     finally:

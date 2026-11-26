@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import uuid
@@ -163,7 +164,9 @@ class Snapshots:
         data = {"id": sid, "ts": int(time.time()), "action": action, "who": who, "entries": entries, "candidates": cands}
         with self._lock:
             self.dir.mkdir(parents=True, exist_ok=True)
-            (self.dir / f"{sid}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            tmp = self.dir / f"{sid}.json.tmp"  # written whole, then renamed: a crash never leaves a half snapshot
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.dir / f"{sid}.json")
             for old in sorted(self.dir.glob("*.json"))[:-KEEP_SNAPSHOTS]:
                 old.unlink(missing_ok=True)
         return sid
