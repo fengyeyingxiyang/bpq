@@ -44,7 +44,7 @@ def required(method: str, path: str, entry_is_case: bool = False):
     if first == "accounts":
         return "*"
     if method in ("GET", "HEAD"):
-        if p == "/export":
+        if p == "/export" or p.startswith("/backups"):
             return ("backup",)
         if p in ("/llm", "/notify"):
             return ("settings",)
@@ -71,7 +71,7 @@ def required(method: str, path: str, entry_is_case: bool = False):
         return ("knowledge",)
     if first in ("llm", "notify", "site", "reload"):
         return ("settings",)
-    if first == "restore":
+    if first in ("restore", "backups"):
         return ("backup",)
     if first == "undo":
         return UNDO_PERMS

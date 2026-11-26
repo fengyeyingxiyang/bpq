@@ -47,7 +47,8 @@ from .extract import (
 )
 from .kb import CATEGORIES, RESET_LABELS, KnowledgeBase, norm
 from .llm import LLM, LLMError, parse_json_object
-from . import plans_text
+from . import autobackup as autobackup_mod
+from . import plans_text, version
 from .plans import Plans
 from .plans import validate as plans_validate
 from .expert import validate as expert_validate
@@ -71,6 +72,7 @@ usage = Usage(settings.local_dir)
 events = Events(settings.local_dir)
 equip = Equipment(settings.local_dir)
 drawings = Drawings(settings.local_dir)
+autobackup = autobackup_mod.AutoBackup(store, version.info()["version"])
 notifier = Notifier(settings.local_dir, settings.notify_hosts)
 accounts = Accounts(settings.local_dir)
 snaps = Snapshots(settings.local_dir)
@@ -125,6 +127,17 @@ def send_maint_digest(now: float | None = None) -> bool:
     return True
 
 
+async def _backup_loop() -> None:
+    while True:
+        try:
+            res = await asyncio.to_thread(autobackup.tick)
+            if res["made"] or res["deleted"]:
+                log.info("auto backup: made %s, deleted %s", res["made"], res["deleted"])
+        except Exception as exc:  # a backup problem must never take the server down
+            log.warning("auto backup failed: %s", exc)
+        await asyncio.sleep(3600)
+
+
 async def _maint_loop() -> None:
     while True:
         try:
@@ -156,10 +169,12 @@ async def _lifespan(_app: FastAPI):
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)
     loop_task = asyncio.create_task(_maint_loop())
+    backup_task = asyncio.create_task(_backup_loop())
     try:
         yield
     finally:
         loop_task.cancel()
+        backup_task.cancel()
 
 
 app = FastAPI(title="Inverter Fault Assistant", docs_url=None, redoc_url=None, lifespan=_lifespan)
@@ -559,6 +574,8 @@ def health() -> dict:
         "profile": "small" if settings.small_model else "full",
         "families": len(expert.families),
         "plans": len(plans.plans),
+        "version": version.info()["version"],
+        "version_label": version.label(),
     }
 
 
@@ -1986,6 +2003,50 @@ def admin_export() -> FileResponse:
         filename=f"fault-assistant-local-{stamp}.zip",
         background=BackgroundTask(os.unlink, tmp),
     )
+
+
+class AutoBackupIn(BaseModel):
+    enabled: bool | None = None
+    days: int | None = None
+
+
+def _backups_view() -> dict:
+    return {"items": autobackup.list(), "config": autobackup.config()}
+
+
+@admin.get("/backups")
+def admin_backups() -> dict:
+    return _backups_view()
+
+
+@admin.put("/backups/config")
+def admin_backups_config(body: AutoBackupIn, request: Request) -> dict:
+    try:
+        cfg = autobackup.set_config(body.enabled, body.days)
+    except autobackup_mod.BackupError as exc:
+        raise HTTPException(400, str(exc))
+    _note(request, f"自动备份设置：{'开启' if cfg['enabled'] else '关闭'}，保留 {cfg['days']} 天")
+    return _backups_view()
+
+
+@admin.post("/backups/run")
+async def admin_backups_run(request: Request) -> dict:
+    try:
+        rec = await run_in_threadpool(autobackup.run, "auto")
+    except autobackup_mod.BackupError as exc:
+        raise HTTPException(400, str(exc))
+    await run_in_threadpool(autobackup.prune)
+    _note(request, f"立即备份 {rec['name']}")
+    return _backups_view()
+
+
+@admin.get("/backups/{name}")
+def admin_backup_file(name: str) -> FileResponse:
+    try:
+        path = autobackup.path(name)
+    except KeyError:
+        raise HTTPException(404, "没有这个备份")
+    return FileResponse(path, media_type="application/zip", filename=name)
 
 
 routes_equipment.install(app, admin, equip, SimpleNamespace(kb=kb, store=store, note=_note, fault_logged=_fault_logged))

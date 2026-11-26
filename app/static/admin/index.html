@@ -81,7 +81,7 @@
 <body>
 <main>
   <h1>知识库管理</h1>
-  <div class="sub">录入本厂设备的接线、图纸、现场故障案例；查询页会自动引用。<a href="/">返回查询页</a></div>
+  <div class="sub">录入本厂设备的接线、图纸、现场故障案例；查询页会自动引用。<a href="/">返回查询页</a> <span id="ver" style="margin-left:8px"></span></div>
 
   <div class="card hide" id="adminOff">
     <h2>管理功能没有启用：程序没有读到 ADMIN_TOKEN</h2>
@@ -331,6 +331,15 @@
         <div class="sub">下载本厂录入的全部内容（条目、资料、图纸、PDF）。服务器重装前务必备份，也可以直接复制服务器上的 local 文件夹。</div>
         <div class="actions"><button class="primary" id="btnExport">下载备份 zip</button></div>
       </div>
+      <div class="card fold" id="abCard">
+        <h2>自动备份</h2>
+        <div class="sub">每天自动备份一次，升级到新版本前也会备份一次，保存在服务器 local/_backups 里。超过保留天数的从最旧的开始自动删除（最新的一份永远保留）。备份里不含大模型密钥、通知和账号设置。要恢复时下载其中一份，用下面的“从备份恢复”。</div>
+        <label><input type="checkbox" id="abOn"> 开启自动备份</label>
+        <label for="abDays">保留天数（7～365）</label><input id="abDays" type="number" min="7" max="365" style="max-width:120px">
+        <div class="actions"><button class="primary" id="abSave">保存设置</button> <button id="abRun">立即备份一次</button></div>
+        <div id="abMsg"></div>
+        <div id="abList"></div>
+      </div>
       <div class="card">
         <h2>通知（企业微信 / 邮件）</h2>
         <div class="sub">有新的待审核案例，或某个代码被反复查却没结果时，自动通知你。同一类消息每分钟最多发一条。密钥和密码只保存在服务器，页面不会再显示出来，也不进入备份。</div>
@@ -461,7 +470,7 @@
       fill($('eReset'), [['', '（不填）']].concat(Object.keys(j.reset_labels).map(function (k) { return [k, j.reset_labels[k]]; })));
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
       applyPerms(); showStats(j.stats); showUndo(j);
-      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadAccounts(); loadDrawings();
+      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadAccounts(); loadDrawings(); loadBackups();
       if (can('settings')) { loadNotify(); loadLlm(); }
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
@@ -1262,6 +1271,37 @@
     }).catch(function (e) { msg('enMsg', e.message, 'err'); });
   });
 
+  // ---- auto backups
+  function loadBackups() {
+    api('GET', '/backups').then(showBackups).catch(function () {});
+  }
+  function showBackups(j) {
+    $('abOn').checked = !!j.config.enabled; $('abDays').value = j.config.days;
+    var h = j.items.length ? '<table style="width:100%;font-size:13px"><tr><th align="left">时间</th><th align="left">类型</th><th align="left">大小</th><th></th></tr>' : '<div class="sub">还没有备份。</div>';
+    j.items.forEach(function (b) {
+      h += '<tr><td>' + esc(b.time) + '</td><td>' + (b.kind === 'upgrade' ? '升级前' : '每日') + '</td><td>' + (b.size > 1048576 ? (b.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b.size / 1024)) + ' KB') + '</td><td><a href="#" data-ab="' + esc(b.name) + '">下载</a></td></tr>';
+    });
+    $('abList').innerHTML = h + (j.items.length ? '</table>' : '');
+  }
+  $('abSave').onclick = function () {
+    apiJson('PUT', '/backups/config', { enabled: $('abOn').checked, days: parseInt($('abDays').value, 10) || 0 }).then(function (j) { showBackups(j); msg('abMsg', '已保存', 'ok'); }).catch(function (e) { msg('abMsg', e.message, 'err'); });
+  };
+  $('abRun').onclick = function () {
+    msg('abMsg', '正在备份……', 'ok');
+    api('POST', '/backups/run').then(function (j) { showBackups(j); msg('abMsg', '已备份：' + j.items[0].name, 'ok'); }).catch(function (e) { msg('abMsg', e.message, 'err'); });
+  };
+  $('abList').onclick = function (ev) {
+    var a = ev.target; if (!a.getAttribute || !a.getAttribute('data-ab')) return;
+    ev.preventDefault();
+    fetch('/api/admin/backups/' + encodeURIComponent(a.getAttribute('data-ab')), { headers: { 'Authorization': 'Bearer ' + token } }).then(function (r) {
+      if (!r.ok) throw new Error('下载失败 HTTP ' + r.status);
+      return r.blob().then(function (b) {
+        var l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = a.getAttribute('data-ab');
+        document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(l.href); }, 5000);
+      });
+    }).catch(function (e) { msg('abMsg', e.message, 'err'); });
+  };
+
   // ---- tools
   $('btnExport').onclick = function () {
     fetch('/api/admin/export', { headers: { 'Authorization': 'Bearer ' + token } }).then(function (r) {
@@ -1347,6 +1387,7 @@
 
   // ---- is admin enabled at all?
   fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) {
+    var ve = document.getElementById('ver'); if (ve && h.version_label) ve.textContent = '版本 ' + h.version_label;
     if (h.admin) return;
     var d = h.admin_hint || {};
     var lines = ['程序类型：' + (d.in_docker ? 'Docker 容器' : d.frozen ? '独立程序' : '源码运行'),

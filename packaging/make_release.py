@@ -3,6 +3,7 @@
 usage: python packaging/make_release.py <platform-name>   (e.g. linux-x64, windows-x64)
 Expects the PyInstaller output in dist/. Writes dist/release/fault-assistant-<name>/ and an archive next to it.
 """
+import json
 import shutil
 import sys
 import tarfile
@@ -50,6 +51,10 @@ def main() -> None:
     shutil.copy2(ROOT / ".env.example", folder / ".env.example")
     shutil.copy2(ROOT / ".env.example", folder / ".env")  # ready to edit; the program reads .env only
     (folder / "使用说明.txt").write_text(README, encoding="utf-8")
+    info = ROOT / "app" / "build_info.json"
+    if info.is_file():
+        d = json.loads(info.read_text(encoding="utf-8"))
+        (folder / "版本.txt").write_text(f"版本：{d.get('version')}\n提交：{d.get('commit')}\n日期：{d.get('date')}\n", encoding="utf-8")
 
     if name.startswith("windows"):
         archive = out / f"fault-assistant-{name}.zip"

@@ -237,7 +237,7 @@
     </div>
     <div id="vstage"><img id="vimg" alt="图纸" draggable="false"><div id="vmsg"></div></div>
   </div>
-  <footer>内容整理自厂家手册和公开资料，现场处理请以原版手册为准</footer>
+  <footer>内容整理自厂家手册和公开资料，现场处理请以原版手册为准<span id="ver"></span></footer>
 </main>
 
 <script>
@@ -408,7 +408,7 @@
   });
 
   var casesOn = false;
-  fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) { casesOn = !!h.cases; }).catch(function () {});
+  fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) { casesOn = !!h.cases; var v = document.getElementById('ver'); if (v && h.version_label) v.textContent = ' · 版本 ' + h.version_label; }).catch(function () {});
   function lastWho() { try { return localStorage.getItem('caseWho') || ''; } catch (e) { return ''; } }
   $('out').addEventListener('click', function (ev) {
     var t = ev.target;

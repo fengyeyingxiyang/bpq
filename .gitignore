@@ -10,3 +10,4 @@ dist/
 *.spec.bak
 local/
 manuals/*.pdf
+app/build_info.json
