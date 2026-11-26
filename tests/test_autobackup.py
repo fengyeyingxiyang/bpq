@@ -72,6 +72,7 @@ def test_path_rejects_traversal(ab):
 
 
 def test_api_list_run_download_and_permission(client):
+    main.equip.add({"tag": "AB1", "name": "备份测试设备"})  # so there is something to zip
     r = client.post("/api/admin/backups/run", headers=H)
     assert r.status_code == 200, r.text
     items = r.json()["items"]
@@ -86,3 +87,11 @@ def test_api_list_run_download_and_permission(client):
     client.put("/api/admin/backups/config", headers=H, json={"days": 30})
     from app.accounts import required
     assert required("GET", "backups") == ("backup",) and required("POST", "backups/run") == ("backup",)
+
+
+def test_an_automatic_backup_can_be_restored(client):
+    main.equip.add({"tag": "AB2", "name": "备份测试设备"})
+    items = client.post("/api/admin/backups/run", headers=H).json()["items"]
+    data = client.get(f"/api/admin/backups/{items[0]['name']}", headers=H).content
+    r = client.post("/api/admin/restore", headers=H, files={"file": ("auto.zip", data)})
+    assert r.status_code == 200, r.text
