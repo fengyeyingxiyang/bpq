@@ -50,7 +50,7 @@ def check_admin_extras(port: int) -> None:
     assert res["items"] and res["items"][0]["name"].endswith(".zip"), res
     ex = call("GET", "/api/admin/expert/text")
     assert ex["text"].startswith("# ") and "# 症状对应" in ex["text"], ex["text"][:80]
-    print("admin extras ok, version", h["version_label"])
+    print("admin extras ok, version", h["version"])
 
 
 def main() -> int:
@@ -77,7 +77,7 @@ def main() -> int:
         if not health:
             print("binary did not come up")
             return 1
-        print("health:", health)
+        print("health:", json.dumps(health))  # ascii only: the Windows console cannot print the full-width brackets
         assert health["ok"] and health["series"] >= 3 and health["entries"] > 200, health
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as r:
             assert "<title>" in r.read().decode("utf-8")
@@ -95,7 +95,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             proc.kill()
         log.close()
-        print(log_path.read_text(encoding="utf-8", errors="replace")[-1500:])
+        print(log_path.read_text(encoding="utf-8", errors="replace")[-1500:].encode("ascii", "replace").decode())
 
 
 if __name__ == "__main__":
