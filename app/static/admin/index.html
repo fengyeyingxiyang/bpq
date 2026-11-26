@@ -406,13 +406,13 @@
       </div>
       <div class="card">
         <h2>排查经验库</h2>
-        <div class="sub">故障类别的原理、常见原因、排查步骤、现场经验（field）、追问（ask）和“症状词→类别”的对应。把你们厂的实际经验写进 field，查询页就会显示。</div>
-        <div class="actions"><button data-kload="expert">载入编辑</button></div>
-        <div id="k_expert_box" class="hide">
-          <textarea id="k_expert" rows="18" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px"></textarea>
-          <div class="actions"><button class="primary" data-ksave="expert">保存（立即生效）</button><button data-kreset="expert">恢复程序自带版本</button></div>
+        <div class="sub">各类故障（过电流、过压、缺相……）的原理、常见原因、排查步骤和现场经验，直接用文字写，不用 JSON：<b># 类别名</b> 开头；<b>故障码:</b>、<b>关键词:</b>、<b>原理:</b> 这样的设置行；<b>常见原因:</b> 下面每条写成 <b>- 原因 => 怎么判断</b>；<b>排查顺序:</b>、<b>不要这样做:</b>、<b>追问:</b>、<b>现场经验:</b> 下面每条前面加 <b>- </b>。<b>把你们厂的实际经验加到“现场经验:”里</b>，查询页就会显示。最后的 <b># 症状对应</b> 写“用户怎么说 => 对应哪几类故障”。保存前自动检查，写错了会告诉你在哪一行；改乱了可以点“恢复程序自带版本”。</div>
+        <div class="actions"><button id="exLoad">载入编辑</button><button id="exNew">插入一个新故障类别</button></div>
+        <div id="exBox" class="hide">
+          <textarea id="exSrc" rows="20" spellcheck="false" style="width:100%;font-family:monospace;font-size:13px"></textarea>
+          <div class="actions"><button id="exCheck">检查格式</button><button class="primary" id="exSave">保存（立即生效）</button><button id="exReset">恢复程序自带版本</button></div>
         </div>
-        <div id="k_expert_msg"></div>
+        <div id="exMsg"></div>
       </div>
       <div class="card">
         <h2>重新读取手册库</h2>
@@ -1459,6 +1459,38 @@
   $('plReset').onclick = function () {
     if (!confirm('放弃本厂的修改，恢复成程序自带版本？')) return;
     api('DELETE', '/plans').then(function () { return api('GET', '/plans/text'); }).then(function (j) { $('plSrc').value = j.text; msg('plMsg', '已恢复为程序自带版本。'); }).catch(function (e) { msg('plMsg', e.message, 'err'); });
+  };
+  // ---- troubleshooting knowledge written as text
+  var exSkeleton = '';
+  function exMsg(j, ok) { return ok + (j.warnings && j.warnings.length ? '　提示：' + j.warnings.join('；') : ''); }
+  function exFill(j) { exSkeleton = j.skeleton || exSkeleton; $('exSrc').value = j.text; $('exBox').classList.remove('hide'); }
+  $('exLoad').onclick = function () {
+    api('GET', '/expert/text').then(function (j) {
+      exFill(j); msg('exMsg', j.custom ? '当前使用的是本厂修改过的版本。' : '当前是程序自带版本；保存后会生成本厂版本。', 'ok');
+    }).catch(function (e) { msg('exMsg', e.message, 'err'); });
+  };
+  $('exNew').onclick = function () {
+    var go = function () { var t = $('exSrc'), at = t.value.indexOf('\n# 症状对应'); var add = '\n' + exSkeleton;
+      t.value = at < 0 ? t.value.replace(/\s*$/, '') + '\n' + add : t.value.slice(0, at).replace(/\s*$/, '') + '\n' + add + t.value.slice(at);
+      t.focus(); msg('exMsg', '已加了一个新故障类别（在“症状对应”之前），把里面的说明改成你自己的内容。', 'ok'); };
+    if ($('exBox').classList.contains('hide')) api('GET', '/expert/text').then(function (j) { exFill(j); go(); }).catch(function (e) { msg('exMsg', e.message, 'err'); });
+    else go();
+  };
+  $('exCheck').onclick = function () {
+    apiJson('POST', '/expert/check', { text: $('exSrc').value }).then(function (j) {
+      if (j.ok) msg('exMsg', exMsg(j, '格式正确：共 ' + j.families.length + ' 个故障类别，' + j.symptoms + ' 条症状对应。'));
+      else msg('exMsg', j.errors.join('；'), 'err');
+    }).catch(function (e) { msg('exMsg', e.message, 'err'); });
+  };
+  $('exSave').onclick = function () {
+    apiJson('PUT', '/expert/text', { text: $('exSrc').value }).then(function (j) {
+      msg('exMsg', exMsg(j, '已保存并生效，共 ' + j.families + ' 个故障类别。'));
+      return api('GET', '/expert/text');
+    }).then(function (j) { if (j) $('exSrc').value = j.text; }).catch(function (e) { msg('exMsg', e.message, 'err'); });
+  };
+  $('exReset').onclick = function () {
+    if (!confirm('放弃本厂的修改，恢复成程序自带版本？')) return;
+    api('DELETE', '/expert').then(function () { return api('GET', '/expert/text'); }).then(function (j) { $('exSrc').value = j.text; msg('exMsg', '已恢复为程序自带版本。'); }).catch(function (e) { msg('exMsg', e.message, 'err'); });
   };
   $('btnRestore').onclick = function () {
     var f = $('restoreFile').files[0];

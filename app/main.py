@@ -48,7 +48,7 @@ from .extract import (
 from .kb import CATEGORIES, RESET_LABELS, KnowledgeBase, norm
 from .llm import LLM, LLMError, parse_json_object
 from . import autobackup as autobackup_mod
-from . import plans_text, version
+from . import expert_text, plans_text, version
 from .plans import Plans
 from .plans import validate as plans_validate
 from .expert import validate as expert_validate
@@ -1218,6 +1218,41 @@ def admin_plans_save_text(body: TextIn, request: Request) -> dict:
     _note(request, f"修改改造方案模板（共 {len(plans.plans)} 个方案）")
     return {"ok": True, "plans": len(plans.plans), "warnings": warnings}
 _knowledge_endpoints("expert", "排查经验库", expert, expert_validate)
+
+
+def _expert_doc() -> dict:
+    doc = json.loads(expert.source_path().read_text(encoding="utf-8"))
+    doc.pop("_note", None)
+    return doc
+
+
+@admin.get("/expert/text")
+def admin_expert_text() -> dict:
+    """The troubleshooting knowledge as plain editable text (the JSON endpoint above stays for tools)."""
+    return {"text": expert_text.render(_expert_doc()), "custom": bool(expert.override and expert.override.is_file()), "skeleton": expert_text.SKELETON}
+
+
+@admin.post("/expert/check")
+def admin_expert_check(body: TextIn) -> dict:
+    doc, errors, warnings = expert_text.parse(body.text)
+    if doc is None:
+        return {"ok": False, "errors": errors, "warnings": warnings, "families": []}
+    return {"ok": True, "errors": [], "warnings": warnings, "symptoms": len(doc["symptoms"]),
+            "families": [{"title": f["title"], "causes": len(f["causes"]), "steps": len(f["steps"]), "field": len(f["field"])} for f in doc["families"]]}
+
+
+@admin.put("/expert/text")
+def admin_expert_save_text(body: TextIn, request: Request) -> dict:
+    doc, errors, warnings = expert_text.parse(body.text)
+    if doc is None:
+        raise HTTPException(400, "；".join(errors))
+    expert.override.parent.mkdir(parents=True, exist_ok=True)
+    tmp = expert.override.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, expert.override)
+    expert.reload()
+    _note(request, f"修改排查经验库（共 {len(expert.families)} 个故障类别）")
+    return {"ok": True, "families": len(expert.families), "warnings": warnings}
 
 
 CSV_COLUMNS = [("series", "系列"), ("brand", "品牌"), ("code", "故障代码"), ("name", "故障名称"), ("cause", "可能原因"), ("remedy", "处理办法"), ("reset", "复位方式")]
