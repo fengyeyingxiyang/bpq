@@ -1,0 +1,397 @@
+"""Public API of the query page: health, site, series, diagnose, retrofit plans, symptom flows."""
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import re
+
+from fastapi import File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
+
+from . import ocr
+from .prompts import IMAGE_PROMPT, PLAN_SMALL_SYSTEM_PROMPT, PLAN_SYSTEM_PROMPT, SAFETY_NOTE, SMALL_SYSTEM_PROMPT, SYSTEM_PROMPT, plain_answer
+from . import routes_equipment
+from .llm import LLMError, parse_json_object
+from . import version
+
+from .deps import accounts, equip, events, expert, flows, kb, llm, log, notifier, plans, settings, store, usage
+from .core import _check_rate, _site, public
+
+
+_PARAM_RE = re.compile(r"\[([^\]\[]{2,40})\]\s*([A-Za-z][A-Za-z0-9]{1,6})?")
+
+
+_BARE_PARAM_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,5}[0-9]?-?)(?![A-Za-z0-9])")
+
+
+_NOT_PARAMS = {
+    "PLC", "EMC", "IGBT", "PTC", "CPU", "LED", "USB", "CAN", "PWM", "STO", "DC", "AC", "VDC", "RMS", "EEPROM", "RTC",
+    "ATV", "IP", "IO", "DI", "AI", "AO", "DO", "PT", "NTC", "PID", "FDR", "MDL", "AFE", "BU", "LH", "PCBA", "CPLD",
+    "TCP", "HMI", "LCD", "PC", "RS", "CRC", "SD", "VW", "NO", "NC", "IEC", "UL", "EN", "AWG", "GG",
+}
+
+
+def _fault_params(entries: list[dict]) -> list[str]:
+    """Parameter names/codes mentioned in the fault entries, e.g. '[进线接触器动作超时] LCT' -> both parts.
+
+    The manual explains these parameters on other pages, so searching for them finds the pages
+    the remedy tells the electrician to go and check.
+    """
+    out: list[str] = []
+    for e in entries[:6]:
+        text = f"{e.get('cause', '')} {e.get('remedy', '')}"
+        for m in _PARAM_RE.finditer(text):
+            for g in m.groups():
+                if g and g not in out:
+                    out.append(g)
+        # parameter codes written without brackets (CLI, HRFC, tUn ...): mixed/upper-case short tokens
+        for m in _BARE_PARAM_RE.finditer(text):
+            tok = m.group(1)
+            if (tok.upper().rstrip("-") in _NOT_PARAMS) or tok.islower() or tok in out:
+                continue
+            out.append(tok)
+    return out[:12]
+
+
+def _site_search(codes: list[str], entries: list[dict], text: str, series_id: str | None, limit: int, params: list[str] | None = None) -> list[dict]:
+    names = " ".join(e.get("name", "") for e in entries[:3])
+    return store.search(
+        codes, f"{text} {names}".strip(), series_id, limit,
+        params=_fault_params(entries) if params is None else params, snippet_size=550 if settings.small_model else 800,
+    )
+
+
+def _prepare_image(data: bytes) -> tuple[bytes, str]:
+    """Validate and downscale an uploaded image; returns (bytes, mime)."""
+    try:
+        from PIL import Image, ImageOps
+
+        img = Image.open(io.BytesIO(data))
+        img = ImageOps.exif_transpose(img)
+        img.thumbnail((1600, 1600))
+        if img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=85)
+        return out.getvalue(), "image/jpeg"
+    except Exception as exc:  # not an image, or unsupported format
+        raise HTTPException(400, "无法识别这张图片，请换一张 JPG/PNG 照片") from exc
+
+
+def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note: str, image_reading: dict | None, fams: list[dict] | None = None) -> str:
+    ref = json.dumps(
+        [
+            {k: e[k] for k in ("series", "code", "name", "cause", "remedy", "reset_label", "origin")}
+            for e in entries
+        ],
+        ensure_ascii=False,
+        indent=1,
+    )
+    parts = [
+        f"用户查询的故障代码：{', '.join(codes) if codes else '（未识别到）'}",
+        f"<reference>\n{ref}\n</reference>",
+    ]
+    if notes:
+        site = json.dumps(
+            [{"title": n["title"], "type": n["kind_label"], "series": n["series"], "page": n["page"], "content": n["snippet"]} for n in notes],
+            ensure_ascii=False,
+            indent=1,
+        )
+        parts.append(f"<site_notes>\n{site}\n</site_notes>")
+    if fams:
+        parts.append(f"<expert>\n{expert.for_prompt(fams, compact=settings.small_model)}\n</expert>")
+    if note:
+        parts.append(f"<user_note>\n{note}\n</user_note>")
+    if image_reading:
+        parts.append(f"<image_reading>\n{json.dumps(image_reading, ensure_ascii=False)}\n</image_reading>")
+    parts.append("请按规则给出诊断说明。")
+    return "\n\n".join(parts)
+
+
+@public.get("/api/health")
+def health() -> dict:
+    return {
+        "ok": True,
+        "llm": llm.provider if llm.enabled else "none",
+        "model": llm.model if llm.enabled else "",
+        "series": len(kb.series),
+        "entries": len(kb.entries),
+        "admin": bool(settings.tokens or accounts.count()),
+        "cases": settings.cases_enabled,
+        "admin_hint": None if settings.tokens else settings.admin_hint(),
+        "profile": "small" if settings.small_model else "full",
+        "families": len(expert.families),
+        "plans": len(plans.plans),
+        "version": version.info()["version"],
+        "version_label": version.label(),
+    }
+
+
+@public.get("/api/site")
+def site() -> dict:
+    return _site()
+
+
+@public.get("/api/series")
+def series() -> JSONResponse:
+    return JSONResponse(kb.series_list(), headers={"Cache-Control": "no-store"})
+
+
+@public.get("/api/docs/{doc_id}/files/{name}")
+def doc_file(doc_id: str, name: str) -> FileResponse:
+    """Drawings and other attachments are shown to the people who run a query, so they are public."""
+    try:
+        path, media = store.file_path(doc_id, name)
+    except KeyError:
+        raise HTTPException(404, "文件不存在")
+    return FileResponse(
+        path,
+        media_type=media,
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=3600"},
+        content_disposition_type="inline",
+    )
+
+
+def _plan_prompt(need: str, plan: dict, notes: list[dict], series_id: str | None) -> str:
+    parts = [f"<requirement>\n{need}\n</requirement>"]
+    if series_id:
+        parts.append(f"用户选择的设备系列：{series_id}")
+    parts.append(f"<template>\n{plans.for_prompt(plan, compact=settings.small_model)}\n</template>")
+    if notes:
+        manual = json.dumps(
+            [{"title": n["title"], "type": n["kind_label"], "page": n["page"], "content": n["snippet"]} for n in notes],
+            ensure_ascii=False,
+            indent=1,
+        )
+        parts.append(f"<manual>\n{manual}\n</manual>")
+    parts.append("请按规则给出针对这个需求的改造方案。")
+    return "\n\n".join(parts)
+
+
+@public.get("/api/flows")
+def flows_list(q: str = "", category: str = "", group: str = "") -> list[dict]:
+    """Troubleshooting flows by symptom: with q the best matches first, without q all of them (optionally one menu group)."""
+    return flows.search(q.strip()[:200], category.strip()[:20], 300 if not q.strip() else 8, group.strip()[:20])
+
+
+@public.get("/api/flows/groups")
+def flows_groups() -> list[dict]:
+    """The menu: which groups there are and how many flows each holds."""
+    return flows.groups()
+
+
+@public.get("/api/flows/{flow_id}")
+def flows_get(flow_id: str) -> dict:
+    try:
+        return flows.get(flow_id)
+    except KeyError:
+        raise HTTPException(404, "没有这个排查流程")
+
+
+class FlowFeedback(BaseModel):
+    node: str = ""
+    helped: bool = True
+
+
+@public.post("/api/flows/{flow_id}/feedback")
+def flows_feedback(flow_id: str, body: FlowFeedback, request: Request) -> dict:
+    """Did the conclusion solve it? Only counted, never shown with a name; the admin sees which flows work."""
+    _check_rate(request)
+    try:
+        flows.get(flow_id)
+    except KeyError:
+        raise HTTPException(404, "没有这个排查流程")
+    events.add("flow", flow_id, body.node[:20], "", body.helped)
+    return {"ok": True}
+
+
+@public.post("/api/plan")
+async def retrofit_plan(request: Request, need: str = Form(""), series: str = Form("")) -> JSONResponse:
+    """Step-by-step method for a retrofit request: a template always; a model tailors it when one is configured."""
+    _check_rate(request)
+    need = need.strip()[:1500]
+    if len(need) < 2:
+        raise HTTPException(400, "请描述你要做的改造，例如：把一台排水泵改成恒液位 PID 控制")
+    series_id = kb.resolve_series(series) if series else None
+    ranked = plans.match(need)
+    if not plans.generic and not ranked:
+        raise HTTPException(503, "改造方案库没有加载")
+    chosen = [p for p, _ in ranked] or [plans.generic]
+    primary = chosen[0]
+    warnings: list[str] = []
+
+    # the request's own words by text match, the template's manual terms (PID, 睡眠, Modbus…) by parameter-name match
+    notes = await run_in_threadpool(
+        _site_search, [], [], need, series_id, 3 if settings.small_model else 5, primary.get("manual_terms", [])
+    )
+
+    answer, mode = "", "template"
+    if llm.enabled:
+        try:
+            answer = await llm.chat(
+                PLAN_SMALL_SYSTEM_PROMPT if settings.small_model else PLAN_SYSTEM_PROMPT,
+                _plan_prompt(need, primary, notes, series_id),
+                None, "image/jpeg", 1800 if settings.small_model else 3000,
+            )
+            mode = "template+llm" if answer else "template"
+        except LLMError as exc:
+            log.warning("plan generation failed: %s", exc)
+            warnings.append("大模型暂时不可用，已显示方案模板。")
+    if not ranked:
+        warnings.append("没有找到完全对应的专用模板，下面是通用改造流程；描述得更具体（设备、控制量、品牌型号）会更准。")
+
+    return JSONResponse(
+        {
+            "mode": mode,
+            "need": need,
+            "series": series_id,
+            "generic": not ranked,
+            "plans": [plans.for_user(p) for p in chosen],
+            "answer": answer,
+            "notes": notes,
+            "safety": SAFETY_NOTE,
+            "warnings": warnings,
+        }
+    )
+
+
+@public.post("/api/diagnose")
+async def diagnose(
+    request: Request,
+    code: str = Form(""),
+    series: str = Form(""),
+    note: str = Form(""),
+    equipment: str = Form(""),
+    image: UploadFile | None = File(None),
+) -> JSONResponse:
+    _check_rate(request)
+    code, note = code.strip()[:200], note.strip()[:1000]
+    series_id = kb.resolve_series(series) if series else None
+    device = None
+    if equipment.strip():
+        try:
+            device = equip.get(equipment.strip())
+        except KeyError:
+            device = None
+    if device and not series_id and device.get("series"):
+        series_id = kb.resolve_series(device["series"])
+    warnings: list[str] = []
+    image_reading: dict | None = None
+    img_bytes: bytes | None = None
+    img_mime = "image/jpeg"
+
+    if image is not None and image.filename:
+        raw = await image.read(int(settings.max_image_mb * 1024 * 1024) + 1)
+        if len(raw) > settings.max_image_mb * 1024 * 1024:
+            raise HTTPException(413, f"图片太大（上限 {settings.max_image_mb:g} MB）")
+        if raw:
+            img_bytes, img_mime = _prepare_image(raw)
+
+    if not code and not img_bytes and not note:
+        raise HTTPException(400, "请输入故障代码或上传照片")
+
+    codes, approx = kb.extract_codes(code)
+
+    # --- read the photo -------------------------------------------------
+    if img_bytes:
+        if not llm.can_see:
+            if ocr.status()["images"]:
+                try:
+                    text = await asyncio.to_thread(ocr.ocr_bytes, img_bytes)
+                except Exception as exc:
+                    log.warning("photo OCR failed: %s", exc)
+                    text = ""
+                found, near = kb.extract_codes(text)
+                got_any = bool(found or near)
+                codes += [c for c in found if c not in codes]
+                approx += [c for c in near if c not in approx and c not in codes]
+                image_reading = {"description": "（文字识别）" + " ".join(text.split())[:120], "codes": found or near} if text else None
+                if not got_any:
+                    warnings.append("没有从照片里认出库中有的故障代码，请对准面板再拍一张，或手动输入代码。")
+            else:
+                warnings.append("当前没有配置能看图的大模型，也没有安装文字识别，无法识别照片，请手动输入面板上的故障代码。")
+        else:
+            try:
+                text = await llm.chat("你是工业设备铭牌与面板读取助手。", IMAGE_PROMPT, img_bytes, img_mime, 400)
+                image_reading = parse_json_object(text) or None
+            except LLMError as exc:
+                log.warning("image reading failed: %s", exc)
+                warnings.append("照片识别失败，请手动输入故障代码。")
+            if image_reading:
+                found, near = kb.extract_codes(" ".join(str(c) for c in image_reading.get("codes", [])))
+                codes += [c for c in found if c not in codes]
+                approx += [c for c in near if c not in approx and c not in codes]
+                if not series_id:
+                    series_id = kb.resolve_series(str(image_reading.get("brand_series", "")))
+
+    use_codes = codes or approx
+    entries: list = []
+    for c in use_codes:
+        entries += kb.lookup(c, series_id)
+    if not entries and note:
+        entries = kb.search_text(note, series_id)
+    seen, unique = set(), []
+    for e in entries:
+        key = (e.series, e.code, e.id)
+        if key not in seen:
+            seen.add(key)
+            unique.append(e)
+    unique.sort(key=lambda e: (e.origin != "case", -e.hits if e.origin == "case" else 0))  # repair results from this plant come first
+    entry_dicts = [e.to_dict() for e in unique[: 4 if settings.small_model else 12]]
+
+    if series_id and entry_dicts and all(e["series"] != series_id for e in entry_dicts):
+        warnings.append(f"所选系列 {series_id} 中没有该代码，已显示其他系列的同名条目。")
+
+    # --- site knowledge (admin-entered notes, drawings, PDF manual pages) ---
+    query_text = " ".join(x for x in [code, note, (image_reading or {}).get("description", "")] if x)
+    site_notes = await run_in_threadpool(_site_search, use_codes, entry_dicts, query_text, series_id, 3 if settings.small_model else 5)
+    fams = expert.classify(use_codes, entry_dicts, " ".join(x for x in [note, (image_reading or {}).get("description", "")] if x), 1 if settings.small_model else 2)
+
+    # --- compose the answer --------------------------------------------
+    mode = "kb"
+    answer = ""
+    if llm.enabled and (entry_dicts or site_notes or use_codes or fams):
+        try:
+            prompt = _build_prompt(use_codes, entry_dicts, site_notes, note, image_reading, fams)
+            answer = await llm.chat(SMALL_SYSTEM_PROMPT if settings.small_model else SYSTEM_PROMPT, prompt)
+            mode = "kb+llm" if (entry_dicts or site_notes) else "llm-only"
+        except LLMError as exc:
+            log.warning("answer generation failed: %s", exc)
+            warnings.append("大模型暂时不可用，已显示库中原文条目。")
+    if not answer:
+        if entry_dicts or site_notes or fams:
+            answer = plain_answer(entry_dicts, bool(approx and not codes), site_notes, fams, llm.enabled)
+        else:
+            mode = "none"
+            answer = "库中没有找到对应条目。请核对面板上的代码（注意大小写和数字 1 与字母 l），并选择正确的设备系列。"
+
+    missed = usage.record(use_codes or ([code.strip()] if code.strip() else []), series_id or "", note if not use_codes else "", mode != "none")
+    if missed and missed == int(notifier.load()["events"]["misses_threshold"]):
+        notifier.fire("misses", "【故障查询】有一条查询反复没查到", f"“{(use_codes or [code or note])[0]}”（系列 {series_id or '未选'}）已被查了 {missed} 次但库里没有结果，请到管理页“故障条目 → 没查到的代码”补充。")
+    events.add("query", (use_codes or [code])[0] if (use_codes or code) else "", series_id or "", device["tag"] if device else "", mode != "none")
+    device_info = None
+    if device:
+        device_info = {"id": device["id"], "tag": device["tag"], "name": device["name"], "location": device["location"],
+                       "recent": [{"ts": r["ts"], "code": r["code"], "cause": r["cause"], "remedy": r["remedy"], "reporter": r["reporter"]}
+                                  for r in routes_equipment.recent_visible(equip, store, device["id"], 5)]}
+    flow_hits = flows.search(" ".join(x for x in [note, (image_reading or {}).get("description", "")] if x), "", 3) if (note.strip() or image_reading) else []
+    return JSONResponse(
+        {
+            "mode": mode,
+            "flows": flow_hits,
+            "codes": use_codes,
+            "approximate": bool(approx and not codes),
+            "series": series_id,
+            "image_reading": image_reading,
+            "answer": answer,
+            "safety": SAFETY_NOTE,
+            "entries": entry_dicts,
+            "notes": site_notes,
+            "expert": expert.for_user(fams),
+            "equipment": device_info,
+            "warnings": warnings,
+        }
+    )

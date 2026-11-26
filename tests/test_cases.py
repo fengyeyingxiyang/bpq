@@ -1,4 +1,4 @@
-from app import main
+from app import main, routes_cases
 from tests.test_extract_api import H, client  # noqa: F401
 
 
@@ -127,7 +127,7 @@ def test_misses_are_logged_and_can_be_dismissed(client):
 
 
 def test_pending_cases_are_capped(client, monkeypatch):
-    monkeypatch.setattr(main, "MAX_PENDING_CASES", 2)
+    monkeypatch.setattr(routes_cases, "MAX_PENDING_CASES", 2)
     monkeypatch.setattr(main.settings, "rate_limit_per_min", 0)
     codes = ["CAP1", "CAP2", "CAP3"]
     got = [client.post("/api/cases", json={"series": "CAPS", "code": c, "cause": "原因xx"}).status_code for c in codes]
