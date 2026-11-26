@@ -81,7 +81,11 @@
   @keyframes s { to { transform: rotate(360deg); } }
   footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 18px; }
   [hidden] { display: none !important; }
-  .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 8px; }
+  .subnav { margin-top: 8px; display: flex; align-items: center; gap: 10px; }
+  .subnav button { min-height: 40px; padding: 6px 12px; }
+  .nogap .subnav > * { margin-right: 10px; }
+  .subnav b { font-size: 16px; }
   .modes button { min-height: 44px; font-weight: 600; padding: 6px 4px; font-size: 15px; }
   .flowlist button, .flowopts button { display: block; width: 100%; text-align: left; margin-top: 8px; min-height: 44px; padding: 10px 12px; }
   .flowlist .tag { display: block; font-weight: 400; }
@@ -152,16 +156,18 @@
 <main>
   <header>
     <h1 id="siteTitle">设备故障查询</h1>
-    <a class="toolslink" href="/tools.html">🧮 现场计算器（选型、电缆、制动电阻、4-20mA、PID）</a>
+    <a class="toolslink" href="/tools.html">🧰 现场工具箱（选型计算、按现象排查、改造方案）</a>
     <div class="sub" id="siteSub">输入故障代码，或拍下面板照片，给出说明、原因和处理办法</div>
   </header>
 
   <div class="modes">
-    <button type="button" id="modeFault" class="on">故障查询</button>
-    <button type="button" id="modeFlow">按现象排查</button>
-    <button type="button" id="modePlan">改造方案</button>
+    <button type="button" id="modeFault" class="on">变频器故障查询</button>
+    <button type="button" id="modeFlow" hidden>按现象排查</button>
+    <button type="button" id="modePlan" hidden>改造方案</button>
     <button type="button" id="modeDraw">设备图纸</button>
   </div>
+
+  <div class="subnav" id="subnav" hidden><button type="button" id="navBack">← 返回</button><b id="navTitle"></b></div>
 
   <form id="form" class="card" autocomplete="off">
     <div class="row" id="eqRow" style="display:none">
@@ -522,12 +528,17 @@
   }
 
   // ---- retrofit plans
+  // 按现象排查 and 改造方案 are opened from the toolbox (tools.html -> /?m=flow&from=tools); the home page keeps only fault lookup and drawings
+  var fromTools = false, startMode = '';
+  try { var qs = new URLSearchParams(location.search); fromTools = qs.get('from') === 'tools'; startMode = qs.get('m') || ''; } catch (e) {}
   function setMode(m) {
     if (m === false) m = 'fault'; if (m === true) m = 'plan';
     $('modeFault').classList.toggle('on', m === 'fault'); $('modePlan').classList.toggle('on', m === 'plan'); $('modeFlow').classList.toggle('on', m === 'flow'); $('modeDraw').classList.toggle('on', m === 'draw');
+    var sub = m === 'flow' || m === 'plan'; document.querySelector('.modes').hidden = sub; $('subnav').hidden = !sub; $('navTitle').textContent = m === 'flow' ? '按现象排查' : m === 'plan' ? '改造方案' : ''; $('navBack').textContent = fromTools ? '← 现场工具箱' : '← 变频器故障查询';
     $('form').hidden = m !== 'fault'; $('planForm').hidden = m !== 'plan'; $('flowForm').hidden = m !== 'flow'; $('drawForm').hidden = m !== 'draw'; show('');
   }
   $('modeFault').onclick = function () { setMode(false); };
+  $('navBack').onclick = function () { if (fromTools) location.href = '/tools.html'; else setMode(false); };
   // ---- symptom flows (decision trees)
   var flow = null, fpath = [];
   var flowGroup = '';
@@ -829,6 +840,7 @@
 
   renderHist();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+  if (startMode === 'flow') $('modeFlow').onclick(); else if (startMode === 'plan') $('modePlan').onclick();
 })();
 </script>
 </body>

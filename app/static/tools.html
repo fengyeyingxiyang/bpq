@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#0b5cab">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon-192.png">
-<title>现场计算器</title>
+<title>现场工具箱</title>
 <style>
   :root { --bg:#f3f5f8; --card:#fff; --text:#1b2430; --muted:#627086; --line:#dde3ec; --brand:#0b5cab; --brand-ink:#fff; --warn-bg:#fff4e0; --warn-text:#8a5300; --code-bg:#eef3fa; }
   @media (prefers-color-scheme: dark) { :root { --bg:#0f141b; --card:#182029; --text:#e6ebf2; --muted:#93a0b3; --line:#28323f; --brand:#4a9bea; --brand-ink:#07121f; --warn-bg:#3a2c12; --warn-text:#f0c36b; --code-bg:#1f2a37; } }
@@ -35,10 +35,10 @@
 </head>
 <body>
 <main>
-  <h1>现场计算器</h1>
-  <div class="sub">结果是估算和起步参考，最终以设备铭牌、变频器手册和电气规范为准。可离线使用。 <a href="/">← 回到故障查询</a></div>
+  <h1>现场工具箱</h1>
+  <div class="sub">结果是估算和起步参考，最终以设备铭牌、变频器手册和电气规范为准。可离线使用。 <a href="/">← 回到变频器故障查询</a></div>
   <div class="tabs" id="tabs">
-    <button data-t="sel" class="on">选型/电缆</button><button data-t="brk">制动电阻</button><button data-t="sig">4-20mA</button><button data-t="pid">PID整定</button>
+    <button data-t="sel" class="on">选型计算</button><button data-t="brk">制动电阻</button><button data-t="sig">4-20mA</button><button data-t="pid">PID整定</button><button data-go="/?m=flow&amp;from=tools">按现象排查</button><button data-go="/?m=plan&amp;from=tools">改造方案</button>
   </div>
 
   <section id="t-sel" class="card">
@@ -90,6 +90,7 @@
   function f(x, d) { return (Math.round(x * Math.pow(10, d || 1)) / Math.pow(10, d || 1)).toString(); }
   var tabs = $('tabs');
   tabs.onclick = function (e) {
+    var go = e.target.getAttribute && e.target.getAttribute('data-go'); if (go) { location.href = go; return; }
     var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (!t) return;
     Array.prototype.forEach.call(tabs.children, function (b) { b.classList.toggle('on', b === e.target); });
     ['sel', 'brk', 'sig', 'pid'].forEach(function (k) { $('t-' + k).classList.toggle('hide', k !== t); });
