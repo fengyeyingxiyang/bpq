@@ -91,7 +91,7 @@ def write_archive(platform_name: str, destination: Path, manifest_raw: bytes, ch
             for rel, path in sorted(changed.items()):
                 t.add(path, arcname="payload/" + rel)
 
-def build(platform_name: str, base_archive: Path | None) -> Path:
+def build(platform_name: str, base_archive: Path | None, output_name: str | None = None) -> Path:
     current = runtime_files(BUNDLE, platform_name)
     try:
         info = json.loads((BUNDLE / "_internal" / "app" / "build_info.json").read_text(encoding="utf-8"))
@@ -107,6 +107,12 @@ def build(platform_name: str, base_archive: Path | None) -> Path:
                 base_info = bundle_info(base_bundle)
                 if base_info.get("commit"):
                     baseline_hashes = {k: sha256(v) for k, v in runtime_files(base_bundle, platform_name).items()}
+    expected_base_commit = os.environ.get("OTA_EXPECTED_BASE_COMMIT", "").strip()
+    if expected_base_commit and str(base_info.get("commit") or "") != expected_base_commit:
+        raise RuntimeError(
+            f"OTA baseline mismatch: expected {expected_base_commit}, "
+            f"found {base_info.get('commit') or 'unknown'}"
+        )
     current_hashes = {k: sha256(v) for k, v in current.items()}
     if baseline_hashes:
         changed = {k: v for k, v in current.items() if baseline_hashes.get(k) != current_hashes[k]}
@@ -130,7 +136,11 @@ def build(platform_name: str, base_archive: Path | None) -> Path:
     checksums = "".join(f"{v['sha256']}  payload/{k}\n" for k, v in file_info.items()).encode()
     delete_raw = "".join(k + "\n" for k in deleted).encode()
     raw = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
-    name = "fault-assistant-ota-windows-x64.zip" if platform_name == "windows-x64" else "fault-assistant-ota-linux-x64.tar.gz"
+    default_name = "fault-assistant-ota-windows-x64.zip" if platform_name == "windows-x64" else "fault-assistant-ota-linux-x64.tar.gz"
+    name = output_name or default_name
+    expected_suffix = ".zip" if platform_name == "windows-x64" else ".tar.gz"
+    if Path(name).name != name or not name.endswith(expected_suffix):
+        raise ValueError(f"unsafe or invalid OTA output filename: {name}")
     destination = DIST / "release" / name
     destination.parent.mkdir(parents=True, exist_ok=True)
     write_archive(platform_name, destination, raw, checksums, delete_raw, helper, changed)
@@ -142,9 +152,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", choices=("windows-x64", "linux-x64"))
     parser.add_argument("--base-archive", type=Path)
+    parser.add_argument("--output-name", help="Optional OTA archive filename (for parallel baseline-specific packages).")
     args = parser.parse_args()
     if args.base_archive is None:
         filename = f"fault-assistant-{args.platform}.zip" if args.platform == "windows-x64" else f"fault-assistant-{args.platform}.tar.gz"
         candidate = Path(os.environ.get("RUNNER_TEMP", ".")) / "ota-base" / filename
         args.base_archive = candidate if candidate.is_file() else None
-    build(args.platform, args.base_archive)
+    build(args.platform, args.base_archive, args.output_name)
