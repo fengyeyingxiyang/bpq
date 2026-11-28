@@ -109,15 +109,21 @@ jobs:
           path: dist/release/fault-assistant-${{ matrix.name }}.*
           retention-days: 90
           if-no-files-found: error
-      - name: Upload branch packages as Actions artifacts
+      - name: Upload full installer as Actions artifact
         if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
           name: fault-assistant-${{ matrix.name }}-build-${{ github.run_number }}
-          # Upload only the distributable archives, not the unpacked onedir folder.
-          path: |
-            dist/release/*.zip
-            dist/release/*.tar.gz
+          # Keep the full installer separate from the incremental OTA archive.
+          path: dist/release/fault-assistant-${{ matrix.name }}.*
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload incremental OTA as a separate Actions artifact
+        if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: fault-assistant-ota-${{ matrix.name }}-build-${{ github.run_number }}
+          path: dist/release/fault-assistant-ota-${{ matrix.name }}.*
           retention-days: 7
           if-no-files-found: error
 
