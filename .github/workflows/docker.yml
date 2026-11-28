@@ -8,6 +8,11 @@ on:
     branches: [codex/menu-ota-v101]
   workflow_dispatch:
 
+# Prevent two builds from racing to select/upload OTA baselines for the same ref.
+concurrency:
+  group: bpq-build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
