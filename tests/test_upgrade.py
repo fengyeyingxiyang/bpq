@@ -4,7 +4,9 @@ import tarfile
 import zipfile
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app import main
 from app.routes_upgrade import OTAValidationError, validate_ota_archive
 
 
@@ -57,9 +59,10 @@ def test_valid_linux_tar_package(tmp_path):
 
 
 def test_reject_wrong_platform(tmp_path):
-    path = tmp_path / "update.zip"
-    manifest, files = _manifest()
-    _write_zip(path, manifest, files)
+    path = tmp_path / "update.tar.gz"
+    manifest, files = _manifest("linux-x64")
+    manifest["platform"] = "windows-x64"
+    _write_tar(path, manifest, files)
     with pytest.raises(OTAValidationError, match="平台不匹配"):
         validate_ota_archive(path, "linux-x64", "V1.01")
 
@@ -108,8 +111,11 @@ def test_reject_checksum_metadata_mismatch(tmp_path):
         validate_ota_archive(path, "windows-x64", "V1.01")
 
 
-def test_upgrade_routes_are_admin_protected(client):
-    assert client.get("/api/admin/upgrade/status").status_code == 401
-    response = client.get("/api/admin/upgrade/status", headers={"Authorization": "Bearer test-token"})
-    assert response.status_code == 200
-    assert response.json()["supported"] is False
+def test_upgrade_routes_are_admin_protected():
+    main._hits.clear()
+    main._admin_fail.clear()
+    with TestClient(main.app) as client:
+        assert client.get("/api/admin/upgrade/status").status_code == 401
+        response = client.get("/api/admin/upgrade/status", headers={"Authorization": "Bearer test-token"})
+        assert response.status_code == 200
+        assert response.json()["supported"] is False
