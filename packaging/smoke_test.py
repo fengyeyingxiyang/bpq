@@ -2,13 +2,17 @@
 
 usage: python packaging/smoke_test.py <release-folder>
 """
+import hashlib
+import io
 import json
 import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.request
+import zipfile
 from pathlib import Path
 
 
@@ -57,9 +61,155 @@ def check_admin_extras(port: int) -> None:
     print("admin extras ok, version", h["version"])
 
 
+
+def check_local_ota_restart(folder: Path, port: int, env: dict, proc: subprocess.Popen, exe: Path) -> None:
+    """Exercise the real admin upload/apply path and verify the detached updater restarts the binary."""
+    platform_name = "windows-x64" if sys.platform == "win32" else "linux-x64"
+    helper_name = "ota_apply.ps1" if sys.platform == "win32" else "ota_apply.sh"
+    helper = folder / helper_name
+    build_info_path = folder / "_internal" / "app" / "build_info.json"
+    build_info = json.loads(build_info_path.read_text(encoding="utf-8"))
+    version = build_info.get("version") or "V1.01"
+    commit = build_info.get("commit") or ""
+    assert commit, "build metadata does not contain a commit for OTA base validation"
+    helper_bytes = helper.read_bytes()
+    manifest = {
+        "format": "bpq-ota-v2",
+        "app_id": "bpq",
+        "platform": platform_name,
+        "version": version,
+        "min_version": "V1.01",
+        "full_update": False,
+        "base_version": version,
+        "base_build": str(build_info.get("build") or ""),
+        "base_commit": commit,
+        "build": str(build_info.get("build") or ""),
+        "commit": commit,
+        "date": str(build_info.get("date") or ""),
+        "helper_sha256": hashlib.sha256(helper_bytes).hexdigest(),
+        "files": {},
+        "deletes": [],
+    }
+    package_suffix = ".zip" if sys.platform == "win32" else ".tar.gz"
+    with tempfile.TemporaryDirectory(prefix="bpq-ota-smoke-") as tmp:
+        package = Path(tmp) / ("ota-smoke" + package_suffix)
+        manifest_raw = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        if sys.platform == "win32":
+            with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+                archive.writestr("manifest.json", manifest_raw)
+                archive.writestr("files.sha256", b"")
+                archive.writestr("delete.list", b"")
+                archive.writestr(helper_name, helper_bytes)
+        else:
+            with tarfile.open(package, "w:gz") as archive:
+                for name, raw in (
+                    ("manifest.json", manifest_raw),
+                    ("files.sha256", b""),
+                    ("delete.list", b""),
+                ):
+                    item = tarfile.TarInfo(name)
+                    item.size = len(raw)
+                    archive.addfile(item, io.BytesIO(raw))
+                archive.add(helper, arcname=helper_name)
+
+        boundary = "----bpq-ota-smoke"
+        filename = "ota-smoke" + package_suffix
+        body = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+        ).encode("utf-8") + package.read_bytes() + f"\r\n--{boundary}--\r\n".encode("utf-8")
+        upload_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/admin/upgrade/upload",
+            data=body,
+            method="POST",
+            headers={
+                "Authorization": "Bearer smoke-token",
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+            },
+        )
+        with urllib.request.urlopen(upload_req, timeout=60) as response:
+            uploaded = json.load(response)
+        assert uploaded["ok"] and uploaded["manifest"]["base_commit"] == commit, uploaded
+
+        apply_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/admin/upgrade/apply",
+            data=json.dumps({"package_id": uploaded["package_id"]}).encode("utf-8"),
+            method="POST",
+            headers={
+                "Authorization": "Bearer smoke-token",
+                "Content-Type": "application/json",
+            },
+        )
+        with urllib.request.urlopen(apply_req, timeout=30) as response:
+            started = json.load(response)
+        assert started["ok"], started
+
+        log_path = folder / ".ota-update.log"
+        deadline = time.monotonic() + 150
+        restarted = False
+        last_health = None
+        while time.monotonic() < deadline:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3) as response:
+                    last_health = json.load(response)
+            except OSError:
+                pass
+            try:
+                log_text = log_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                log_text = ""
+            # The helper writes its success line only after a newly started process answers /api/health.
+            if f"OTA {version}" in log_text and last_health and last_health.get("ok") and last_health.get("version") == version:
+                restarted = True
+                break
+            time.sleep(1)
+        if not restarted:
+            detail = log_path.read_text(encoding="utf-8", errors="replace")[-5000:] if log_path.exists() else "(OTA log missing)"
+            console_log_path = folder / ".ota-helper-console.log"
+            if console_log_path.exists():
+                detail += "\n\nPowerShell helper console log:\n" + console_log_path.read_text(encoding="utf-8", errors="replace")[-5000:]
+            raise AssertionError(
+                f"OTA helper did not restart the packaged app and pass health check; "
+                f"old launcher exit={proc.poll()}, health={last_health!r}\n{detail}"
+            )
+        assert "Upgrade request accepted" in log_text, log_text[-1500:]
+        print("local OTA upload/apply + automatic restart ok:", platform_name, version)
+
+
+def kill_packaged_processes(exe: Path, proc: subprocess.Popen) -> None:
+    """Clean both the original launcher and the process spawned by the OTA helper."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+        subprocess.run(["taskkill", "/F", "/T", "/IM", exe.name], capture_output=True)
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        return
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    target = exe.resolve()
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            process_exe = (entry / "exe").resolve()
+            if process_exe == target:
+                os.kill(int(entry.name), 15)
+        except (OSError, ProcessLookupError):
+            continue
+
 def main() -> int:
     folder = Path(sys.argv[1]).resolve()
     exe = next(p for p in folder.glob("fault-assistant*") if p.is_file() and p.suffix in ("", ".exe"))
+    assert (folder / "_internal").is_dir(), "PyInstaller onedir _internal folder is missing"
+    pyc_files = list((folder / "_internal").rglob("*.pyc"))
+    assert len(pyc_files) >= 20, f"Python modules were not collected as individual .pyc files: {len(pyc_files)}"
     assert (folder / "ota_apply.ps1").is_file() and (folder / "ota_apply.sh").is_file(), "OTA helper scripts are missing from the standalone installer"
     port = 18080
     env = {**os.environ, "PORT": str(port), "LLM_PROVIDER": "none", "ADMIN_TOKEN": "smoke-token"}
@@ -88,17 +238,11 @@ def main() -> int:
             assert "<title>" in r.read().decode("utf-8")
         check_drawings(port)
         check_admin_extras(port)
+        check_local_ota_restart(folder, port, env, proc, exe)
         print("smoke test passed")
         return 0
     finally:
-        if sys.platform == "win32":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
-        else:
-            proc.terminate()
-        try:
-            proc.wait(10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        kill_packaged_processes(exe, proc)
         log.close()
         print(log_path.read_text(encoding="utf-8", errors="replace")[-1500:].encode("ascii", "replace").decode())
 

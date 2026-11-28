@@ -1,78 +1,150 @@
-"""Build a platform-specific OTA archive from the PyInstaller one-file binary."""
+"""Build file-level OTA packages from a PyInstaller onedir bundle."""
 from __future__ import annotations
-
+import argparse
 import hashlib
+import io
 import json
+import os
 import sys
 import tarfile
+import tempfile
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))  # scripts launched from packaging/ must still import the app package
+sys.path.insert(0, str(ROOT))
+BUNDLE = ROOT / "dist" / "fault-assistant"
 DIST = ROOT / "dist"
 
-
-def _sha256(path: Path) -> str:
+def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
 
+def runtime_files(root: Path, platform_name: str) -> dict[str, Path]:
+    exe = "fault-assistant.exe" if platform_name == "windows-x64" else "fault-assistant"
+    result = {}
+    for p in root.rglob("*"):
+        if p.is_file() and not p.is_symlink():
+            rel = p.relative_to(root).as_posix()
+            if rel == exe or rel.startswith("_internal/"):
+                result[rel] = p
+    if exe not in result or not any(x.startswith("_internal/") for x in result):
+        raise RuntimeError(f"not an onedir bundle: {root}")
+    return result
 
-def build(platform_name: str) -> Path:
-    if platform_name == "windows-x64":
-        binary = DIST / "fault-assistant.exe"
-        helper = ROOT / "ota_apply.ps1"
-        archive_path = DIST / "release" / "fault-assistant-ota-windows-x64.zip"
-    elif platform_name == "linux-x64":
-        binary = DIST / "fault-assistant"
-        helper = ROOT / "ota_apply.sh"
-        archive_path = DIST / "release" / "fault-assistant-ota-linux-x64.tar.gz"
+def safe_extract(archive: Path, target: Path) -> None:
+    if archive.suffix.lower() == ".zip":
+        with zipfile.ZipFile(archive) as z:
+            for item in z.infolist():
+                name = item.filename.replace("\\", "/")
+                p = PurePosixPath(name)
+                mode = (item.external_attr >> 16) & 0o170000
+                if p.is_absolute() or any(x in ("", ".", "..") for x in p.parts) or mode == 0o120000:
+                    raise ValueError(f"unsafe baseline archive path: {name}")
+            z.extractall(target)
     else:
-        raise ValueError(f"unsupported platform: {platform_name}")
-    if not binary.is_file() or not helper.is_file():
-        raise FileNotFoundError("PyInstaller binary or platform OTA helper is missing")
-    info_path = ROOT / "app" / "build_info.json"
-    info = json.loads(info_path.read_text(encoding="utf-8")) if info_path.is_file() else {}
+        with tarfile.open(archive, "r:gz") as t:
+            for item in t.getmembers():
+                p = PurePosixPath(item.name)
+                if not (item.isfile() or item.isdir()) or p.is_absolute() or any(x in ("", ".", "..") for x in p.parts):
+                    raise ValueError(f"unsafe baseline archive path: {item.name}")
+            t.extractall(target)
+
+def bundle_info(bundle: Path) -> dict:
+    try:
+        data = json.loads((bundle / "_internal" / "app" / "build_info.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def find_base(archive: Path, temp: Path, platform_name: str) -> Path | None:
+    try:
+        safe_extract(archive, temp)
+    except (OSError, ValueError, zipfile.BadZipFile, tarfile.TarError):
+        return None
+    exe = "fault-assistant.exe" if platform_name == "windows-x64" else "fault-assistant"
+    for candidate in temp.rglob(exe):
+        if candidate.is_file() and (candidate.parent / "_internal").is_dir():
+            return candidate.parent
+    return None
+
+def write_archive(platform_name: str, destination: Path, manifest_raw: bytes, checksums: bytes,
+                  deletes_raw: bytes, helper: Path, changed: dict[str, Path]) -> None:
+    helper_name = "ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh"
+    if platform_name == "windows-x64":
+        with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+            z.writestr("manifest.json", manifest_raw)
+            z.writestr("files.sha256", checksums)
+            z.writestr("delete.list", deletes_raw)
+            z.write(helper, helper_name)
+            for rel, path in sorted(changed.items()):
+                z.write(path, "payload/" + rel)
+    else:
+        with tarfile.open(destination, "w:gz") as t:
+            for name, raw in (("manifest.json", manifest_raw), ("files.sha256", checksums), ("delete.list", deletes_raw)):
+                info = tarfile.TarInfo(name); info.size = len(raw)
+                t.addfile(info, io.BytesIO(raw))
+            t.add(helper, arcname=helper_name)
+            for rel, path in sorted(changed.items()):
+                t.add(path, arcname="payload/" + rel)
+
+def build(platform_name: str, base_archive: Path | None) -> Path:
+    current = runtime_files(BUNDLE, platform_name)
+    try:
+        info = json.loads((BUNDLE / "_internal" / "app" / "build_info.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        info = {}
     from app.version import BASE_VERSION
-
-    files = {
-        binary.name: {"size": binary.stat().st_size, "sha256": _sha256(binary)},
-        helper.name: {"size": helper.stat().st_size, "sha256": _sha256(helper)},
-    }
-    manifest = {
-        "format": "bpq-ota-v1",
-        "app_id": "bpq",
-        "platform": platform_name,
-        "version": info.get("version") or BASE_VERSION,
-        "min_version": BASE_VERSION,
-        "build": str(info.get("build") or ""),
-        "commit": str(info.get("commit") or ""),
-        "date": str(info.get("date") or ""),
-        "files": files,
-    }
-    archive_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    if platform_name == "windows-x64":
-        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-            archive.writestr("manifest.json", manifest_bytes)
-            archive.write(binary, binary.name)
-            archive.write(helper, helper.name)
+    base_info = {}
+    baseline_hashes = {}
+    if base_archive and base_archive.is_file():
+        with tempfile.TemporaryDirectory(prefix="bpq-ota-base-") as tmp:
+            base_bundle = find_base(base_archive, Path(tmp), platform_name)
+            if base_bundle:
+                base_info = bundle_info(base_bundle)
+                if base_info.get("commit"):
+                    baseline_hashes = {k: sha256(v) for k, v in runtime_files(base_bundle, platform_name).items()}
+    current_hashes = {k: sha256(v) for k, v in current.items()}
+    if baseline_hashes:
+        changed = {k: v for k, v in current.items() if baseline_hashes.get(k) != current_hashes[k]}
+        deleted = sorted(set(baseline_hashes) - set(current))
+        full_update = False
     else:
-        import io
-        with tarfile.open(archive_path, "w:gz") as archive:
-            info_tar = tarfile.TarInfo("manifest.json")
-            info_tar.size = len(manifest_bytes)
-            archive.addfile(info_tar, io.BytesIO(manifest_bytes))
-            archive.add(binary, arcname=binary.name)
-            archive.add(helper, arcname=helper.name)
-    print(f"built OTA {archive_path} ({archive_path.stat().st_size // 1024} KB)")
-    return archive_path
-
+        changed, deleted, full_update = dict(current), [], True
+    helper = ROOT / ("ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh")
+    file_info = {k: {"size": v.stat().st_size, "sha256": sha256(v)} for k, v in sorted(changed.items())}
+    version = str(info.get("version") or BASE_VERSION)
+    manifest = {
+        "format": "bpq-ota-v2", "app_id": "bpq", "platform": platform_name,
+        "version": version, "min_version": BASE_VERSION, "full_update": full_update,
+        "base_version": str(base_info.get("version") or ""),
+        "base_build": str(base_info.get("build") or ""),
+        "base_commit": str(base_info.get("commit") or ""),
+        "build": str(info.get("build") or ""), "commit": str(info.get("commit") or ""),
+        "date": str(info.get("date") or ""), "helper_sha256": sha256(helper),
+        "files": file_info, "deletes": deleted,
+    }
+    checksums = "".join(f"{v['sha256']}  payload/{k}\n" for k, v in file_info.items()).encode()
+    delete_raw = "".join(k + "\n" for k in deleted).encode()
+    raw = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
+    name = "fault-assistant-ota-windows-x64.zip" if platform_name == "windows-x64" else "fault-assistant-ota-linux-x64.tar.gz"
+    destination = DIST / "release" / name
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    write_archive(platform_name, destination, raw, checksums, delete_raw, helper, changed)
+    print(f"built {destination} ({destination.stat().st_size // 1024} KB)")
+    print(f"baseline={manifest['base_commit'] or 'none/full bootstrap'}; changed={len(file_info)}; deleted={len(deleted)}")
+    return destination
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: python packaging/make_ota.py windows-x64|linux-x64")
-    build(sys.argv[1])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("platform", choices=("windows-x64", "linux-x64"))
+    parser.add_argument("--base-archive", type=Path)
+    args = parser.parse_args()
+    if args.base_archive is None:
+        filename = f"fault-assistant-{args.platform}.zip" if args.platform == "windows-x64" else f"fault-assistant-{args.platform}.tar.gz"
+        candidate = Path(os.environ.get("RUNNER_TEMP", ".")) / "ota-base" / filename
+        args.base_archive = candidate if candidate.is_file() else None
+    build(args.platform, args.base_archive)
