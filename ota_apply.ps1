@@ -34,12 +34,35 @@ function Start-BpqApplication([string]$Executable, [string]$WorkingDirectory, [s
     $startInfo.WorkingDirectory = $fullWorkingDirectory
     $startInfo.UseShellExecute = $false
     $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.EnvironmentVariables["PYTHONUNBUFFERED"] = "1"
+    $startInfo.EnvironmentVariables["PYTHONFAULTHANDLER"] = "1"
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $startInfo
+    $logPath = $Log
+    $stdoutHandler = {
+        param($sender, $eventArgs)
+        if ($null -ne $eventArgs.Data) {
+            $line = '[{0}] [Application stdout] {1}{2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $eventArgs.Data, [Environment]::NewLine
+            [IO.File]::AppendAllText($logPath, $line, [Text.Encoding]::UTF8)
+        }
+    }.GetNewClosure()
+    $stderrHandler = {
+        param($sender, $eventArgs)
+        if ($null -ne $eventArgs.Data) {
+            $line = '[{0}] [Application stderr] {1}{2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $eventArgs.Data, [Environment]::NewLine
+            [IO.File]::AppendAllText($logPath, $line, [Text.Encoding]::UTF8)
+        }
+    }.GetNewClosure()
+    $process.add_OutputDataReceived($stdoutHandler)
+    $process.add_ErrorDataReceived($stderrHandler)
     try {
         $started = $process.Start()
         if (-not $started) { throw "[$Purpose] Process.Start() returned false." }
-        Write-Log "[$Purpose] Process started. PID=$($process.Id)"
+        $process.BeginOutputReadLine()
+        $process.BeginErrorReadLine()
+        Write-Log "[$Purpose] Process started with stdout/stderr capture. PID=$($process.Id)"
         return $process
     } catch {
         $exception = $_.Exception
@@ -173,14 +196,41 @@ try {
     $NewProcess.Refresh()
     Write-Log "New application PID=$($NewProcess.Id)"
     $healthy = $false
+    $healthySince = $null
     $deadline = (Get-Date).AddSeconds(120)
     while ((Get-Date) -lt $deadline) {
-        if ($NewProcess.HasExited) { break }
+        $NewProcess.Refresh()
+        if ($NewProcess.HasExited) {
+            Write-Log "New application exited before health confirmation. ExitCode=$($NewProcess.ExitCode)"
+            break
+        }
         try {
-            $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 3
-            if ($health.ok -eq $true -and $health.version -eq $Version) { $healthy = $true; break }
-        } catch {}
-        Start-Sleep -Seconds 2
+            $listeners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+            $ownsPort = @($listeners | Where-Object { [int]$_.OwningProcess -eq [int]$NewProcess.Id }).Count -gt 0
+            if ($ownsPort) {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 3
+                $identityMatches = ($health.ok -eq $true -and
+                    $health.version -eq $Version -and
+                    [string]$health.commit -eq [string]$manifest.commit)
+                if ($identityMatches) {
+                    if ($null -eq $healthySince) {
+                        $healthySince = Get-Date
+                        Write-Log "New application owns port $Port and reports expected build identity; checking stability."
+                    } elseif (((Get-Date) - $healthySince).TotalSeconds -ge 10) {
+                        $healthy = $true
+                        break
+                    }
+                } else {
+                    $healthySince = $null
+                    Write-Log "Health endpoint returned unexpected identity. Expected version=$Version commit=$($manifest.commit); actual version=$($health.version) commit=$($health.commit)"
+                }
+            } else {
+                $healthySince = $null
+            }
+        } catch {
+            $healthySince = $null
+        }
+        Start-Sleep -Seconds 1
     }
     if (-not $healthy) { throw 'New application failed startup or health check. Rolling back.' }
     Write-Log "OTA $Version completed successfully. Backup=$BackupRoot"
