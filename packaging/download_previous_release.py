@@ -13,14 +13,18 @@ def json_get(url: str, token: str):
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
         return json.load(r)
 
-def select_previous_release(releases: list[dict], current: str, filename: str) -> dict | None:
-    """Select the newest published release with a full installer for this platform."""
+def select_previous_release(
+    releases: list[dict], current: str, filename: str, baseline_tag: str = ""
+) -> dict | None:
+    """Select an explicitly pinned baseline, or the newest published full release."""
     eligible = [
         release for release in releases
         if not release.get("draft")
         and release.get("tag_name") != current
         and any(asset.get("name") == filename for asset in release.get("assets", []))
     ]
+    if baseline_tag:
+        return next((release for release in eligible if release.get("tag_name") == baseline_tag), None)
     eligible.sort(
         key=lambda release: release.get("published_at") or release.get("created_at") or "",
         reverse=True,
@@ -37,12 +41,15 @@ def main() -> int:
     platform_name = sys.argv[1]
     filename = f"fault-assistant-{platform_name}.zip" if platform_name == "windows-x64" else f"fault-assistant-{platform_name}.tar.gz"
     releases = json_get(f"https://api.github.com/repos/{repo}/releases?per_page=100", token)
-    previous = select_previous_release(releases, current, filename)
+    baseline_tag = os.environ.get("OTA_BASELINE_TAG", "").strip()
+    previous = select_previous_release(releases, current, filename, baseline_tag)
     if not previous:
+        if baseline_tag:
+            raise SystemExit(f"Requested OTA baseline {baseline_tag!r} has no {filename} asset.")
         print("No previous release asset found; creating a full bootstrap OTA.")
         return 0
     asset = next(a for a in previous["assets"] if a.get("name") == filename)
-    dest_dir = Path(os.environ.get("RUNNER_TEMP", ".")) / "ota-base"
+    dest_dir = Path(os.environ.get("OTA_BASE_DIR", str(Path(os.environ.get("RUNNER_TEMP", ".")) / "ota-base")))
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / filename
     req = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "bpq-ota-builder"})
