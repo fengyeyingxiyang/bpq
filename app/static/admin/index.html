@@ -1326,7 +1326,7 @@
     });
   };
 
-  var SHORT = '审核现场案例', edit_entries: '维护条目', manuals: '资料与提取', equipment: '设备台账', knowledge: '方案与经验库', settings: '系统设置', backup: '备份与撤销', audit: '操作记录' };
+  var SHORT = { approve_cases: '审核现场案例', edit_entries: '维护条目', manuals: '资料与提取', equipment: '设备台账', knowledge: '方案与经验库', settings: '系统设置', backup: '备份与撤销', audit: '操作记录' };
   function can() {
     var ps = (meta && meta.perms) || [];
     if (ps.indexOf('*') >= 0) return true;
