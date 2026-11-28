@@ -299,14 +299,15 @@ def admin_upgrade_apply(body: ApplyIn, background_tasks: BackgroundTasks, reques
     platform_name, install_dir = _require_standalone()
     if not UPDATE_LOCK.acquire(blocking=False):
         raise HTTPException(409, "升级任务已经启动，请勿重复提交")
-    stage = _package_dir(body.package_id)
-    suffix = ".zip" if platform_name == "windows-x64" else ".tar.gz"
-    archive = stage / ("package" + suffix)
-    helper = stage / ("ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh")
     try:
+        stage = _package_dir(body.package_id)
+        suffix = ".zip" if platform_name == "windows-x64" else ".tar.gz"
+        archive = stage / ("package" + suffix)
+        helper = stage / ("ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh")
         if not archive.is_file() or not helper.is_file():
             raise HTTPException(404, "找不到已校验的升级包，请重新上传")
         manifest = validate_ota_archive(archive, platform_name, version.info()["version"])
+        _extract_helper(archive, platform_name, helper)
         port = int(os.environ.get("PORT", "8080"))
         if not 1 <= port <= 65535:
             port = 8080
