@@ -1295,7 +1295,9 @@
       var m = j.manifest || {};
       $('otaDetail').textContent = '校验通过：' + m.platform + '，目标版本 ' + m.version +
         (m.build ? '，构建 ' + m.build : '') +
-        (m.commit ? '，提交 ' + m.commit : '') + '。升级包文件完整性校验通过。';
+        (m.commit ? '，提交 ' + m.commit : '') +
+        (m.full_update ? '；完整迁移包' : '；增量包，' + Object.keys(m.files || {}).length + ' 个变更文件、' + (m.deletes || []).length + ' 个删除文件') +
+        (m.base_commit ? '；基准提交 ' + m.base_commit.slice(0, 12) : '') + '。文件校验通过。';
       $('otaApply').disabled = false;
       msg('otaMsg', m.full_update ? '完整迁移包已就绪。确认后将安装全部程序文件。' : '增量包已就绪。确认后只替换清单中的变更文件。', 'ok');
     }).catch(function (e) { otaPackageId = ''; msg('otaMsg', e.message, 'err'); })
