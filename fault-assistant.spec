@@ -17,6 +17,7 @@ a = Analysis(
     + collect_data_files("ezdxf"),
     hiddenimports=hidden,
     excludes=["tkinter", "pytest", "matplotlib"],
+    noarchive=True,  # collect each Python module as its own .pyc file for smaller OTA deltas
 )
 pyz = PYZ(a.pure)
 exe = EXE(
