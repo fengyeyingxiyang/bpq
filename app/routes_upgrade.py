@@ -437,7 +437,7 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
 def _require_standalone() -> tuple[str, Path]:
     platform_name = runtime_platform()
     if not FROZEN or not platform_name:
-        raise HTTPException(409, "本地 OTA 仅支持 Windows / Linux x64 独立版；源码运行和 Docker 部署不支持")
+        raise HTTPException(409, "本地 OTA 仅支持 Windows / Linux x64 独立版；源码运行不支持")
     install_dir = Path(sys.executable).resolve().parent
     if install_dir != APP_DIR.resolve():
         raise HTTPException(409, "无法确定独立程序安装目录，已取消升级")

@@ -87,12 +87,8 @@
     <h2>管理功能没有启用：程序没有读到 ADMIN_TOKEN</h2>
     <div id="offDetail" class="sub"></div>
     <div class="sub" style="margin-top:8px">
-      <b>Docker 部署：</b><br>
-      1. 在 <b>docker-compose.yml 所在的文件夹</b>里编辑 <b>.env</b>，加一行 <b>ADMIN_TOKEN=你的令牌</b>（等号两边不要空格，不要加引号，令牌用字母数字）。<br>
-      2. <b>docker compose restart 不会重新读取 .env</b>，必须执行：<b>docker compose up -d --force-recreate</b><br>
-      3. 检查容器里有没有：<b>docker exec fault-assistant printenv ADMIN_TOKEN</b>（应显示你的令牌）。<br>
-      <b>Linux / Windows 程序：</b>.env 必须放在程序文件<b>旁边</b>，文件名就是 <b>.env</b>（Windows 注意不要变成 .env.txt），改完重启程序。
-    </div>
+      <b>启用方法：</b><br>
+      在程序文件<b>旁边</b>创建或编辑 <b>.env</b>，加入 <b>ADMIN_TOKEN=你的令牌</b>（等号两边不要空格）。Windows 请确认文件名是 <b>.env</b>，不要变成 <b>.env.txt</b>。保存后重启程序。    </div>
   </div>
   <div class="card" id="login">
     <label for="token">管理令牌（服务器 .env 里的 ADMIN_TOKEN）</label>
@@ -133,7 +129,7 @@
       </div>
       <div class="card">
         <h2>手册文件夹（自己下载的 PDF 直接拷进去）</h2>
-        <div class="sub">把 PDF 复制到服务器的 <b id="inboxDir">local/inbox</b> 文件夹（Docker 部署是安装目录下的 <b>manuals</b> 文件夹），再点“扫描文件夹”。
+        <div class="sub">把 PDF 复制到服务器的 <b id="inboxDir">local/inbox</b> 文件夹，再点“扫描文件夹”。
           文件名建议 <b>系列_手册类型_语言.pdf</b>，如 <b>ATV320_编程手册_中文.pdf</b>、<b>ATV340_安装手册_中文.pdf</b>；程序靠文件名里的系列（ATV320 等）识别，与官网原文件名一致也能自动识别。已导入过的文件不会重复导入。</div>
         <div id="inboxFiles" class="tag" style="margin-top:6px"></div>
         <div class="actions"><button id="btnScan">扫描文件夹</button></div>
@@ -342,7 +338,7 @@
     <section id="tab-tools" class="hide">
       <div class="card">
         <h2>软件升级</h2>
-        <div class="sub">Windows / Linux x64 目录版支持文件级增量升级：只传输发生变化的程序文件。V1.01 旧单文件版需要先用一次新版完整安装包迁移；Docker 部署仍按原有镜像方式升级。</div>
+        <div class="sub">Windows / Linux x64 目录版支持文件级增量升级：只传输发生变化的程序文件。旧单文件版需要先用一次新版完整安装包迁移。</div>
         <div id="otaCurrent" class="sub" style="margin:8px 0">正在读取当前版本…</div>
         <label for="otaFile">选择 OTA 升级包（Windows：.zip；Linux：.tar.gz）</label>
         <input id="otaFile" type="file" accept=".zip,.tar.gz">
@@ -1575,7 +1571,7 @@
     var ve = document.getElementById('ver'); if (ve && h.version_label) { ve.textContent = '版本 ' + h.version_label + (h.build ? ' · 编译 build-' + h.build : '') + (h.commit ? ' · 提交 ' + h.commit : '') + (h.date ? ' · ' + h.date : ''); }
     if (h.admin) return;
     var d = h.admin_hint || {};
-    var lines = ['程序类型：' + (d.in_docker ? 'Docker 容器' : d.frozen ? '独立程序' : '源码运行'),
+    var lines = ['程序类型：' + (d.frozen ? '独立程序' : '源码运行'),
       '环境变量 ADMIN_TOKEN：' + (d.variable_present ? '存在，但是空的' : '不存在')];
     (d.env_files || []).forEach(function (f) { lines.push('.env 位置 ' + f.path + '：' + (f.exists ? (f.has_token ? '找到，里面有 ADMIN_TOKEN' : '找到，但里面没有有效的 ADMIN_TOKEN 行') : '不存在')); });
     var warn = d.example_has_token ? '<div class="msg err"><b>找到原因：</b>你把令牌写在了 <b>.env.example</b> 里，但程序只读名为 <b>.env</b> 的文件。请把 .env.example 复制一份，改名为 <b>.env</b>（或用记事本“另存为”，文件名填 .env，保存类型选“所有文件”），然后关闭程序窗口重新启动。</div>' : '';

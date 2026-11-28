@@ -1,14 +1,19 @@
-# PyInstaller onedir build: dependencies live in _internal and can be updated separately.
+# PyInstaller onedir build: only load the server components used by this application.
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 import os
 
-hidden = (
-    collect_submodules("uvicorn")
-    + collect_submodules("anyio")
-    + ["python_multipart", "multipart"]
-    + collect_submodules("ezdxf")
-    + ["segno"]
-)
+# HTTP/1.1 over asyncio; no WebSocket endpoints or reload functionality.
+hidden = [
+    "uvicorn.logging",
+    "uvicorn.loops.asyncio",
+    "uvicorn.protocols.http.h11_impl",
+    "uvicorn.lifespan.on",
+    "anyio._backends._asyncio",
+    "python_multipart",
+    "multipart",
+    "segno",
+] + collect_submodules("ezdxf")
+
 a = Analysis(
     ["run.py"],
     pathex=["."],
@@ -17,7 +22,7 @@ a = Analysis(
     + collect_data_files("ezdxf"),
     hiddenimports=hidden,
     excludes=["tkinter", "pytest", "matplotlib"],
-    noarchive=True,  # collect each Python module as its own .pyc file for smaller OTA deltas
+    noarchive=True,
 )
 pyz = PYZ(a.pure)
 exe = EXE(

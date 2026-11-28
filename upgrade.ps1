@@ -5,18 +5,6 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $InstallDir -PathType Container)) { throw 'InstallDir must be an existing installation folder.' }
 $InstallDir = (Resolve-Path -LiteralPath $InstallDir).Path
-if ((Test-Path (Join-Path $InstallDir 'docker-compose.yml')) -or (Test-Path (Join-Path $InstallDir 'compose.yml'))) {
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Docker CLI was not found.' }
-    Push-Location $InstallDir
-    try {
-        docker compose pull
-        if ($LASTEXITCODE -ne 0) { throw 'Failed to pull the image.' }
-        docker compose up -d
-        if ($LASTEXITCODE -ne 0) { throw 'Failed to recreate the container. Existing settings and volumes are unchanged.' }
-        Write-Host 'Update complete. Existing compose settings and volumes were preserved.'
-    } finally { Pop-Location }
-    exit 0
-}
 $TempRoot = Join-Path ([IO.Path]::GetTempPath()) ('bpq-update-' + [guid]::NewGuid().ToString('N'))
 $TargetExe = Join-Path $InstallDir 'fault-assistant.exe'
 $TargetInternal = Join-Path $InstallDir '_internal'

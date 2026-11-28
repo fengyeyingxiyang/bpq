@@ -7,6 +7,7 @@ on:
 
 jobs:
   pytest:
+    if: ${{ github.actor != 'github-actions[bot]' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +27,7 @@ jobs:
           done
       - run: python -m pytest -q
   ota-helper-syntax:
+    if: ${{ github.actor != 'github-actions[bot]' }}
     strategy:
       fail-fast: false
       matrix:

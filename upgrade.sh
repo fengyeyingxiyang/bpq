@@ -2,13 +2,6 @@
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${2:-$ROOT}"
-if [[ -f "$INSTALL_DIR/docker-compose.yml" || -f "$INSTALL_DIR/compose.yml" ]]; then
-  command -v docker >/dev/null || { echo "未找到 Docker CLI。" >&2; exit 1; }
-  cd "$INSTALL_DIR"
-  docker compose pull && docker compose up -d
-  echo "升级完成。compose 配置和数据卷均已保留。"
-  exit 0
-fi
 ARCHIVE="${1:-}"
 if [[ -z "$ARCHIVE" ]]; then
   command -v gh >/dev/null || { echo "请下载 fault-assistant-linux-x64.tar.gz，然后运行 bash upgrade.sh <tar.gz-path> [install-dir]。" >&2; exit 1; }

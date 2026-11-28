@@ -1,0 +1,144 @@
+name: build-and-publish
+
+on:
+  push:
+    branches: [codex/menu-ota-v101, feature/local-ota-updates, feature/onedir-delta-ota]
+    tags: ["v*"]
+  pull_request:
+    branches: [codex/menu-ota-v101]
+  workflow_dispatch:
+
+concurrency:
+  group: bpq-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: ${{ github.actor != 'github-actions[bot]' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  release:
+    needs: test
+    if: ${{ github.actor != 'github-actions[bot]' && github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || github.ref_name == 'codex/menu-ota-v101') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Remove obsolete releases; retain build-123
+        if: ${{ github.ref_name == 'codex/menu-ota-v101' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python packaging/cleanup_releases.py
+      - name: Create stable release for a v* tag
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+
+  binary:
+    needs: [test, release]
+    if: ${{ github.actor != 'github-actions[bot]' && !cancelled() && needs.test.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+            container: python:3.12-bullseye
+          - name: windows-x64
+            os: windows-latest
+            container: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    container: ${{ matrix.container }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: "3.12"
+      - run: python packaging/write_build_info.py
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Build onedir executable
+        run: pyinstaller --noconfirm fault-assistant.spec
+        env:
+          PYTHONHASHSEED: "0"
+          SOURCE_DATE_EPOCH: "1704067200"
+      - run: python packaging/make_release.py ${{ matrix.name }}
+      - name: Download previous full installer for OTA baseline
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+        run: python packaging/download_previous_release.py ${{ matrix.name }}
+      - run: python packaging/make_ota.py ${{ matrix.name }}
+      - name: Smoke test packaged binary
+        run: python packaging/smoke_test.py dist/release/fault-assistant-${{ matrix.name }}
+      - name: Include baseline installer in Linux artifact for sandbox OTA validation
+        if: ${{ matrix.name == 'linux-x64' && github.event_name != 'pull_request' && github.ref_name == 'codex/menu-ota-v101' }}
+        run: |
+          mkdir -p dist/release/test-baseline
+          cp "${RUNNER_TEMP}/ota-base/fault-assistant-linux-x64.tar.gz" dist/release/test-baseline/
+      - name: Upload stable release assets (v* tags only)
+        if: ${{ github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/release/*.zip
+            dist/release/*.tar.gz
+          overwrite_files: false
+      - name: Upload branch packages as Actions artifacts
+        if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: fault-assistant-${{ matrix.name }}-build-${{ github.run_number }}
+          path: dist/release/*
+          retention-days: 7
+          if-no-files-found: error
+
+  finalize-version:
+    needs: binary
+    if: ${{ github.actor != 'github-actions[bot]' && needs.binary.result == 'success' && github.event_name != 'pull_request' && github.ref_name == 'codex/menu-ota-v101' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Advance version only after both platform builds pass
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from app.version import next_patch_version
+          state = Path("app/last_successful_version.txt")
+          previous = state.read_text(encoding="utf-8").strip()
+          updated = next_patch_version(previous)
+          state.write_text(updated + "\n", encoding="utf-8")
+          print(f"Successful product version: {previous} -> {updated}")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/last_successful_version.txt
+          git commit -m "chore: record successful product version"
+          git push

@@ -4,9 +4,8 @@
 不需要登录，访问 `http://服务器IP:8080` 即可。
 ## 升级与版本号
 
-- Docker Compose：在 `docker-compose.yml` 所在目录运行 `bash upgrade.sh`（Windows PowerShell 可运行 `upgrade.ps1`）。脚本拉取 `latest` 镜像并重建容器；`.env`、`data/` 和 `local-data` 数据卷会保留。私有 GHCR 镜像首次需运行一次 `docker login ghcr.io`（令牌要有 `read:packages` 权限），登录凭据会留在 Docker 客户端供后续升级使用。
 - Windows / Linux 独立程序：在安装目录运行 `upgrade.ps1` 或 `bash upgrade.sh`。安装 GitHub CLI 并执行一次 `gh auth login` 后，脚本可下载最新正式版；也可先从 Releases 下载更新包并把路径作为参数传入。第一次升级时旧安装目录还没有脚本：可从新包中运行 `upgrade.ps1 -InstallDir <现有安装目录>`，或 `bash upgrade.sh <tar.gz路径> <现有安装目录>`。更新只替换可执行程序，保留 `.env`、`data/`、`local/` 和 `manuals/`，旧程序保存在 `.update-backup/`。
-- 版本显示为 `V1.01`。小功能升级增加末尾数字（如 `V1.02`）；重大版本升级增加最前面的数字（如 `V2.01`）。对应 GitHub Release tag 分别用 `v1.1.0`、`v1.2.0`、`v2.1.0`。发布前同步修改 `app/version.py` 中的 `BASE_VERSION`。
+- 普通查询页只显示产品版本（例如 `V1.02`）；编译编号、提交号和编译日期只在知识库管理页显示。开发版构建中 Linux、Windows 两个平台均成功后，产品小版本号才自动递增；失败构建不消耗版本号。大版本号由用户通知后调整。
 - 私有仓库的 Release 下载需要 GitHub 账号权限；升级脚本不会把访问令牌写入程序配置。
 
 ## 工作方式
@@ -98,7 +97,7 @@
 - 之后出现故障时，除了故障码条目，还会把手册里相关的页（按代码、参数名、现象匹配）一并交给大模型，回答里注明手册名和页码。
 - 为安全起见，只允许从施耐德官方域名（download.se.com 等）的 https 链接下载，重定向也只能在这些域名内。
 - 需要服务器能访问外网；一本大约 1～3 分钟，同一时间只导入一本；单个文件上限由 `MAX_IMPORT_MB` 控制（默认 200）。
-- 手册 PDF 保存在 `local/`（Docker 命名卷），不在 GitHub 仓库里。服务器连不上外网时，可以在别的电脑下载 PDF，再用“新增资料”上传。
+- 手册 PDF 保存在程序目录的 `local/`，不在 GitHub 仓库里。服务器连不上外网时，可以在别的电脑下载 PDF，再用“新增资料”上传。
 - 只检索文字：扫描版 PDF 没有文字，图片里的表格和接线图也读不出来。导入后请用一个已知代码或参数名试查，确认能搜到正确的页；若页面文字是乱码，说明该 PDF 的字体无法提取。
 
 #### 自己下载的 PDF 直接拷进去（推荐）
@@ -107,8 +106,7 @@
 
 | 部署方式 | 手册文件夹 |
 |---|---|
-| Docker | 安装目录下的 `manuals/`（已挂载到容器的 `local/inbox`，只读） |
-| Linux / Windows 二进制 | 程序旁边的 `local/inbox/` |
+| Linux / Windows 独立版 | 程序旁边的 `local/inbox/` |
 
 **文件怎么命名：** 大模型本身不看文件名，是程序读文件名，用来认出“这是哪个系列的手册”，认出系列后只会在查询该系列时引用它，不会串到别的系列。
 
@@ -134,31 +132,13 @@
 提醒：检索只认文字。扫描版 PDF 没有文字，图片里的表格和接线图也读不出来；若页面文字是乱码（个别 PDF 字体提取不出来），导入时会提示“疑似乱码”。
 导入后务必用 2～3 个你熟悉的故障码在“试搜索”里试一下，确认页码对。
 
-- 数据保存在 `local/` 目录：Docker 用的是命名卷 `local-data`，二进制版在程序旁边的 `local` 文件夹。
+- 数据保存在程序旁边的 `local/` 目录。
 - **请定期在管理页“备份/工具”里下载备份 zip**，服务器重装前必须备份。
 - 查询页本身不需要密码，但“本厂资料”里的图片和 PDF 知道链接的人都能看到，不要上传不想让厂内其他人看到的内容。
 
-## 部署（Docker）
+## 部署：直接运行的独立版（Linux / Windows x64）
 
-```bash
-git clone https://github.com/fengyeyingxiyang/ai.git && cd ai
-cp .env.example .env        # 编辑 .env，选择大模型
-docker compose up -d
-```
-
-浏览器访问 `http://服务器IP:8080`。
-
-镜像由 GitHub Actions 自动编译：推送到 `main` 后，Actions 会运行测试并把镜像发布到
-`ghcr.io/fengyeyingxiyang/ai:latest`（同时支持 amd64 和 arm64）。
-
-- 首次发布后，在 GitHub 的 **Packages → ai → Package settings** 里把可见性改为 Public，服务器才能免登录拉取；
-  或者在服务器上先执行 `docker login ghcr.io`。
-- 想在服务器本机直接编译：在 `docker-compose.yml` 里把 `image:` 一行注释掉，启用 `build: .`。
-- 更新：`docker compose pull && docker compose up -d`。
-
-## 不用 Docker：直接运行的单文件版（Linux / Windows）
-
-每次推送到 `main`，Actions 会同时编译出两个包，在仓库的 **Actions → 最新一次运行 → Artifacts** 下载：
+开发分支每次成功构建后，Actions 会生成两个独立版程序，在仓库 **Actions → 最新一次运行 → Artifacts** 下载（保留 7 天）：
 
 - `fault-assistant-linux-x64`（`.tar.gz`，Debian 11 及以上、Ubuntu 20.04 及以上可用）
 - `fault-assistant-windows-x64`（`.zip`，含 `fault-assistant.exe`）
@@ -173,7 +153,7 @@ git tag v1.0.0 && git push origin v1.0.0
 Linux 执行 `./fault-assistant` → 按窗口里显示的地址用手机访问。`data/` 文件夹可直接编辑，重启生效。
 Windows 首次运行请在防火墙提示里选“允许”，程序没有代码签名，可能出现“未知发布者”提示。
 
-目前只有 x86-64 版本；树莓派等 ARM 设备请用上面的 Docker 方式。
+目前只提供 x86-64 独立版；ARM 设备暂不提供预编译包。
 
 ## 选择大模型（编辑 `.env`）
 
@@ -184,7 +164,7 @@ Windows 首次运行请在防火墙提示里选“允许”，程序没有代码
 | 通义千问 | `LLM_PROVIDER=openai`，`OPENAI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1`，`LLM_MODEL=qwen-vl-max` |
 | 本地 Ollama | `LLM_PROVIDER=ollama`，`LLM_MODEL=qwen2.5vl:7b`，`OLLAMA_BASE_URL` 指向 Ollama |
 
-改完 `.env` 后执行 `docker compose up -d` 生效。API Key 只放在服务器的 `.env` 里，不要提交到 GitHub。
+修改程序目录中的 `.env` 后，重启 `fault-assistant` 程序即可生效。API Key 只放在服务器的 `.env` 里，不要提交到 GitHub。
 纯文字模型请设置 `LLM_VISION=false`，这时照片功能会提示手动输入代码。
 
 ## 新增手册 / 新系列
@@ -204,7 +184,7 @@ LFF1/LFF2|AI1/AI2 4-20 mA loss|...|...|auto
 - 同样内容的多个代码用 `/` 连接，会自动拆成多条。
 - 复位方式：`power` 需断电重启 · `auto` 可复位/自动重启 · `rsf` 需复位输入 · `hrfc` 需扩展复位 · `self` 原因消除后自动清除，留空表示无。
 - 条目里不要出现 `|` 字符。
-- 保存后执行 `docker compose restart`。
+- 保存后重启 `fault-assistant` 程序即可生效。
 
 ## 安全说明
 
@@ -273,7 +253,7 @@ uvicorn app.main:app --reload --port 8080
 ## 扫描版手册（OCR）和核对提取结果
 
 - 上传扫描版 PDF（没有文字层）时，如果服务器装了 OCR，会自动在后台识别文字（约每页 1–3 秒），完成后自动查找故障码表。已有的扫描件可以在“资料”里点“识别扫描页（OCR）”。
-- OCR 引擎：优先用系统的 `tesseract`（需要 `chi_sim` 中文数据；Docker 镜像默认已装，不需要时构建加 `--build-arg WITH_OCR=0`）；没有就用 `pip install rapidocr-onnxruntime`。PDF 页转图片用 `pypdfium2`（已在 requirements.txt）。环境变量 `AUTO_OCR=0` 关闭自动识别，`OCR_MAX_PAGES` 限制每份资料最多识别的页数（默认 800）。
+- OCR 引擎：优先使用系统安装的 `tesseract`（需要 `tesseract-ocr` 和 `chi_sim` 中文数据）；没有就用 `pip install rapidocr-onnxruntime`。PDF 页转图片用 `pypdfium2`（已在 requirements.txt）。环境变量 `AUTO_OCR=0` 关闭自动识别，`OCR_MAX_PAGES` 限制每份资料最多识别的页数（默认 800）。
 - OCR 会有错字。来自 OCR 页的条目在“待审核”里会带 ⚠ 提示，可信度最高只到“中”。每条都有“看原页”：左边是程序读到的文字（故障码高亮），可以再点“显示页面图片”对照原页，或打开 PDF 对应页。
 - “待审核”里勾选“只看需要核对的”，可以先处理可信度低、名称过长、没读到原因或处理办法、像乱码的条目。
 

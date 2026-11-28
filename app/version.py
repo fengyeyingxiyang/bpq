@@ -1,5 +1,4 @@
-"""Version of the running program. The release workflow writes app/build_info.json before building; a plain
-source checkout has none and reports "dev"."""
+"""Version metadata for runtime display and OTA compatibility checks."""
 from __future__ import annotations
 
 import json
@@ -8,24 +7,16 @@ from functools import lru_cache
 
 from .config import BUNDLE_DIR
 
+# Minimum product version accepted by this onedir OTA update path.
 BASE_VERSION = "V1.01"
-# build-119 is the last build kept on V1.01. Each subsequent CI build increments
-# the public patch counter once; a rerun keeps the same run number and version.
-VERSION_BUILD_ANCHOR = 122
 
 
-def version_for_build(build: str | int | None, base_version: str = BASE_VERSION,
-                      anchor: int = VERSION_BUILD_ANCHOR) -> str:
-    """Return the public version for a CI build while keeping the major part fixed."""
-    match = re.fullmatch(r"[vV]?(\d+)\.(\d+)", str(base_version).strip())
+def next_patch_version(current: str) -> str:
+    """Increment the patch number based on the last fully successful build."""
+    match = re.fullmatch(r"[vV]?(\d+)\.(\d{1,3})", str(current or "").strip())
     if not match:
-        return BASE_VERSION
-    try:
-        build_number = int(str(build).strip())
-    except (TypeError, ValueError):
-        return f"V{int(match.group(1))}.{int(match.group(2)):02d}"
-    increment = max(0, build_number - int(anchor))
-    return f"V{int(match.group(1))}.{int(match.group(2)) + increment:02d}"
+        raise ValueError(f"invalid product version: {current!r}")
+    return f"V{int(match.group(1))}.{int(match.group(2)) + 1:02d}"
 
 
 PATH = BUNDLE_DIR / "app" / "build_info.json"
@@ -33,7 +24,7 @@ PATH = BUNDLE_DIR / "app" / "build_info.json"
 
 @lru_cache(maxsize=1)
 def info() -> dict:
-    """Return the user-facing Vmajor.minor version and internal build metadata."""
+    """Return the user-facing version and internal build metadata."""
     try:
         raw = json.loads(PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -50,5 +41,5 @@ def info() -> dict:
 
 
 def label() -> str:
-    """User-facing page label: V1.01. Build/commit/date remain internal for OTA validation."""
+    """User-facing page label contains the product version only."""
     return info()["version"]

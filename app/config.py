@@ -1,4 +1,4 @@
-"""Runtime configuration, read from environment variables (.env via docker compose)."""
+"""Runtime configuration for source and standalone deployments."""
 from __future__ import annotations
 
 import os
@@ -13,7 +13,7 @@ BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.paren
 
 
 def load_dotenv() -> None:
-    """Minimal .env loader for the standalone binary (Docker passes env vars itself)."""
+    """Minimal .env loader for the standalone binary."""
     # ".env.txt" / "env.txt": what Windows gives you when file extensions are hidden
     names = (".env", ".env.txt", "env.txt")
     for path in [APP_DIR / n for n in names] + [Path.cwd() / ".env"]:
@@ -82,7 +82,7 @@ class Settings:
         self.local_dir = _default_local_dir()  # writable: admin-entered knowledge
         raw_token = os.getenv("ADMIN_TOKEN", "").strip()
         if len(raw_token) >= 2 and raw_token[0] == raw_token[-1] and raw_token[0] in "\"'":
-            raw_token = raw_token[1:-1].strip()  # docker env_file keeps quotes literally; drop them
+            raw_token = raw_token[1:-1].strip()  # tolerate quoted values in .env files
         self.admin_token = raw_token  # empty = admin features disabled
         # who may log in: ADMIN_TOKEN (name "管理员"), ADMIN_TOKENS="张三:令牌1,李四:令牌2" (named admins, so the
         # audit log shows who did what) and VIEW_TOKEN / VIEW_TOKENS (read-only: look, but change nothing)
@@ -130,7 +130,7 @@ class Settings:
         self.anthropic_base = os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
         self.openai_key = os.getenv("OPENAI_API_KEY", "")
         self.openai_base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-        self.ollama_base = os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434").rstrip("/")
+        self.ollama_base = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 
     @property
     def tokens(self) -> list[tuple[str, str, str]]:
@@ -165,7 +165,6 @@ class Settings:
         return {
             "example_has_token": example_token and not any(f["exists"] for f in files),
             "frozen": FROZEN,
-            "in_docker": Path("/.dockerenv").exists(),
             "variable_present": "ADMIN_TOKEN" in os.environ,
             "env_files": files,
         }
