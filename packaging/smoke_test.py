@@ -166,6 +166,9 @@ def check_local_ota_restart(folder: Path, port: int, env: dict, proc: subprocess
             time.sleep(1)
         if not restarted:
             detail = log_path.read_text(encoding="utf-8", errors="replace")[-5000:] if log_path.exists() else "(OTA log missing)"
+            console_log_path = folder / ".ota-helper-console.log"
+            if console_log_path.exists():
+                detail += "\n\nPowerShell helper console log:\n" + console_log_path.read_text(encoding="utf-8", errors="replace")[-5000:]
             raise AssertionError(
                 f"OTA helper did not restart the packaged app and pass health check; "
                 f"old launcher exit={proc.poll()}, health={last_health!r}\n{detail}"
