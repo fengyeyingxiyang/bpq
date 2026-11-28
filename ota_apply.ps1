@@ -101,6 +101,7 @@ try {
         }
     }
     $Swapped = $true
+    $Swapped = $true
     foreach ($rel in $ChangedPaths) {
         $source = Join-Path $Work ("payload\" + $rel.Replace('/', '\'))
         $target = Join-Path $InstallDir ($rel.Replace('/', '\'))
