@@ -142,7 +142,7 @@ jobs:
           state = Path("app/last_successful_version.txt")
           previous = state.read_text(encoding="utf-8").strip()
           updated = next_patch_version(previous)
-          state.write_text(updated + "\\n", encoding="utf-8")
+          state.write_text(updated + "\n", encoding="utf-8")
           print(f"Successful product version: {previous} -> {updated}")
           PY
           git config user.name "github-actions[bot]"
