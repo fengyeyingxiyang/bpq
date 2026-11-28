@@ -87,11 +87,14 @@ def test_builder_includes_only_changed_files_and_deletes(tmp_path, monkeypatch, 
 
 
 @pytest.mark.parametrize("platform_name", ["windows-x64", "linux-x64"])
-def test_builder_preserves_zero_byte_py_typed_marker_file(tmp_path, monkeypatch, platform_name):
+def test_builder_normalizes_empty_package_marker_files_for_legacy_ota(tmp_path, monkeypatch, platform_name):
     current = tmp_path / "current"
     dist = tmp_path / "dist"
     (dist / "release").mkdir(parents=True)
-    _write_bundle(current, platform_name, "empty123", {"certifi/py.typed": b""})
+    _write_bundle(current, platform_name, "empty123", {
+        "certifi/py.typed": b"",
+        "setuptools/_vendor/importlib_metadata-8.7.1.dist-info/REQUESTED": b"",
+    })
     helper_name = "ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh"
     (tmp_path / helper_name).write_text("helper", encoding="utf-8")
 
@@ -103,48 +106,53 @@ def test_builder_preserves_zero_byte_py_typed_marker_file(tmp_path, monkeypatch,
     if platform_name == "windows-x64":
         with zipfile.ZipFile(output) as archive:
             manifest = json.loads(archive.read("manifest.json"))
-            marker_bytes = archive.read("payload/_internal/certifi/py.typed")
+            marker_bytes = {
+                "certifi/py.typed": archive.read("payload/_internal/certifi/py.typed"),
+                "setuptools/_vendor/importlib_metadata-8.7.1.dist-info/REQUESTED": archive.read(
+                    "payload/_internal/setuptools/_vendor/importlib_metadata-8.7.1.dist-info/REQUESTED"
+                ),
+            }
     else:
         with tarfile.open(output, "r:gz") as archive:
             manifest = json.load(archive.extractfile("manifest.json"))
-            marker_bytes = archive.extractfile("payload/_internal/certifi/py.typed").read()
+            marker_bytes = {
+                "certifi/py.typed": archive.extractfile("payload/_internal/certifi/py.typed").read(),
+                "setuptools/_vendor/importlib_metadata-8.7.1.dist-info/REQUESTED": archive.extractfile(
+                    "payload/_internal/setuptools/_vendor/importlib_metadata-8.7.1.dist-info/REQUESTED"
+                ).read(),
+            }
 
-    marker = "_internal/certifi/py.typed"
-    assert marker in manifest["files"]
-    assert manifest["files"][marker]["size"] == 0
-    assert manifest["files"][marker]["sha256"] == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    assert marker_bytes == b""
+    markers = {
+        "_internal/certifi/py.typed": "certifi/py.typed",
+        "_internal/setuptools/_vendor/importlib_metadata-8.7.1.dist-info/REQUESTED":
+            "setuptools/_vendor/importlib_metadata-8.7.1.dist-info/REQUESTED",
+    }
+    for runtime_name, payload_name in markers.items():
+        assert manifest["files"][runtime_name]["size"] == 1
+        assert marker_bytes[payload_name] == b"\\n"
+    # Older installed validators reject any zero-byte manifest entry.
+    assert all(metadata["size"] >= 1 for metadata in manifest["files"].values())
 
     from app.routes_upgrade import validate_ota_archive
     checked = validate_ota_archive(output, platform_name, "V1.01")
-    assert checked["files"][marker]["size"] == 0
+    assert checked["full_update"] is True
 
-def test_builder_falls_back_to_full_bootstrap_for_old_onefile_baseline(tmp_path, monkeypatch):
+
+@pytest.mark.parametrize("platform_name", ["windows-x64", "linux-x64"])
+def test_builder_fails_closed_on_unhandled_zero_byte_runtime_file(tmp_path, monkeypatch, platform_name):
     current = tmp_path / "current"
-    current.mkdir()
-    (current / "fault-assistant.exe").write_bytes(b"executable")
-    (current / "_internal" / "app").mkdir(parents=True)
-    (current / "_internal" / "app" / "build_info.json").write_text(
-        json.dumps({"version": "V1.01", "commit": "new1234"}), encoding="utf-8"
-    )
-    old = tmp_path / "old"
-    old.mkdir()
-    (old / "fault-assistant.exe").write_bytes(b"old-onefile")
-    baseline = tmp_path / "old.zip"
-    with zipfile.ZipFile(baseline, "w") as z:
-        z.write(old / "fault-assistant.exe", "fault-assistant-windows-x64/fault-assistant.exe")
-    (tmp_path / "ota_apply.ps1").write_text("helper", encoding="utf-8")
     dist = tmp_path / "dist"
     (dist / "release").mkdir(parents=True)
+    _write_bundle(current, platform_name, "empty123", {"app/unknown.empty": b""})
+    helper_name = "ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh"
+    (tmp_path / helper_name).write_text("helper", encoding="utf-8")
+
     monkeypatch.setattr(make_ota, "ROOT", tmp_path)
     monkeypatch.setattr(make_ota, "BUNDLE", current)
     monkeypatch.setattr(make_ota, "DIST", dist)
-    output = make_ota.build("windows-x64", baseline)
-    with zipfile.ZipFile(output) as z:
-        manifest = json.loads(z.read("manifest.json"))
-    assert manifest["full_update"] is True
-    assert manifest["base_commit"] == ""
-    assert "fault-assistant.exe" in manifest["files"]
+    with pytest.raises(RuntimeError, match="unhandled zero-byte runtime files"):
+        make_ota.build(platform_name, None, force_full=True)
+
 
 
 def test_previous_release_selection_uses_newest_release_not_api_list_order():

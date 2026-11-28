@@ -23,6 +23,30 @@ def sha256(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
+
+LEGACY_EMPTY_MARKERS = {"py.typed", "REQUESTED"}
+
+
+def normalize_empty_marker_files(root: Path) -> list[str]:
+    """Give legacy OTA validators a nonzero payload for empty package marker files.
+
+    Older BPQ versions reject every zero-byte manifest entry. These two files are
+    presence markers whose contents are not consumed at runtime or by metadata
+    readers, so a single newline preserves their marker semantics while allowing
+    those already-installed versions to accept the update.
+    """
+    normalized = []
+    for path in root.rglob("*"):
+        if not path.is_file() or path.is_symlink() or path.name not in LEGACY_EMPTY_MARKERS:
+            continue
+        relative = path.relative_to(root).as_posix()
+        if path.name == "REQUESTED" and ".dist-info/REQUESTED" not in relative:
+            continue
+        if path.stat().st_size == 0:
+            path.write_bytes(b"\\n")
+            normalized.append(relative)
+    return normalized
+
 def runtime_files(root: Path, platform_name: str) -> dict[str, Path]:
     exe = "fault-assistant.exe" if platform_name == "windows-x64" else "fault-assistant"
     result = {}
@@ -107,7 +131,16 @@ def build(platform_name: str, base_archive: Path | None, output_name: str | None
     if force_full:
         # A complete fallback package must never inherit a runner-cached OTA baseline.
         base_archive = None
+    normalized_markers = normalize_empty_marker_files(BUNDLE)
+    for name in normalized_markers:
+        print(f"normalized empty package marker for legacy OTA compatibility: {name}")
     current = runtime_files(BUNDLE, platform_name)
+    remaining_empty = sorted(name for name, path in current.items() if path.stat().st_size == 0)
+    if remaining_empty:
+        raise RuntimeError(
+            "OTA compatibility check found unhandled zero-byte runtime files: "
+            + ", ".join(remaining_empty)
+        )
     try:
         info = json.loads((BUNDLE / "_internal" / "app" / "build_info.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
