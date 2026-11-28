@@ -100,6 +100,7 @@ try {
             Copy-Item -LiteralPath $source -Destination $backup
         }
     }
+    $Swapped = $true
     foreach ($rel in $ChangedPaths) {
         $source = Join-Path $Work ("payload\" + $rel.Replace('/', '\'))
         $target = Join-Path $InstallDir ($rel.Replace('/', '\'))
@@ -111,7 +112,6 @@ try {
         $target = Join-Path $InstallDir ($rel.Replace('/', '\'))
         if (Test-Path -LiteralPath $target -PathType Leaf) { Remove-Item -LiteralPath $target -Force }
     }
-    $Swapped = $true
     Write-Log "程序文件已应用。Changed=$($ChangedPaths.Count) Deleted=$($DeletePaths.Count)。尝试启动新版本。"
     $NewProcess = Start-Process -FilePath $Target -WorkingDirectory $InstallDir -PassThru
     Write-Log "新程序 PID=$($NewProcess.Id)"
