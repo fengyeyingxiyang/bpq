@@ -304,11 +304,14 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
                 arg if arg.startswith("-") else ps_quote(arg) for arg in script_arguments
             )
             encoded_command = base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
+            powershell_exe = shutil.which("pwsh.exe") or shutil.which("powershell.exe") or "powershell.exe"
             command = [
-                "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
+                powershell_exe, "-NoLogo", "-NoProfile", "-NonInteractive",
                 "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded_command,
             ]
-            flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            # Avoid DETACHED_PROCESS: it can make Windows PowerShell exit before the script starts
+            # under some hosted/job-object environments. Redirected output keeps the helper hidden.
+            flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
             console_log_path = install_dir / ".ota-helper-console.log"
             with console_log_path.open("ab") as console_log:
                 console_log.flush()
