@@ -152,7 +152,7 @@ health_ok() {
   exec {fd}>&-
   printf '%s' "$body" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true' || return 1
   local actual_version
-  actual_version="$(printf '%s\\n' "$body" | sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\\1/p' | head -n1)"
+  actual_version="$(printf '%s\n' "$body" | sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n1)"
   [[ "$actual_version" == "$VERSION" ]]
 }
 deadline=$((SECONDS + 120))
