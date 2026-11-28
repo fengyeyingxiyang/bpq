@@ -119,6 +119,7 @@ for rel in "${TOUCHED[@]}"; do
   src="$INSTALL_DIR/$rel"
   if [[ -f "$src" ]]; then mkdir -p "$BACKUP_ROOT/$(dirname "$rel")"; cp -a -- "$src" "$BACKUP_ROOT/$rel"; fi
 done
+SWAPPED=1
 for rel in "${CHANGED[@]}"; do
   src="$WORK/payload/$rel"
   dst="$INSTALL_DIR/$rel"
@@ -127,7 +128,6 @@ for rel in "${CHANGED[@]}"; do
   cp -a -- "$src" "$dst.new"
   mv -f -- "$dst.new" "$dst"
 done
-SWAPPED=1
 for rel in "${DELETED[@]}"; do rm -f -- "$INSTALL_DIR/$rel"; done
 log "Applied changed=${#CHANGED[@]} deleted=${#DELETED[@]}. Starting updated program."
 nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
