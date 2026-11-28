@@ -27,7 +27,10 @@ def runtime_files(root: Path, platform_name: str) -> dict[str, Path]:
     exe = "fault-assistant.exe" if platform_name == "windows-x64" else "fault-assistant"
     result = {}
     for p in root.rglob("*"):
-        if p.is_file() and not p.is_symlink():
+        # PyInstaller may emit Linux shared libraries as symlinks. The release
+        # installer copies their target bytes into regular files, so OTA must
+        # hash and ship those bytes instead of treating them as deleted files.
+        if p.is_file():
             rel = p.relative_to(root).as_posix()
             if rel == exe or rel.startswith("_internal/"):
                 result[rel] = p

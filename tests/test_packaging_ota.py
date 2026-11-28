@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import json
 import tarfile
 import zipfile
@@ -259,3 +260,36 @@ def test_artifact_same_host_redirect_can_keep_authorization():
     )
     assert redirected is not None
     assert redirected.headers.get("Authorization") == "Bearer token"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux bundle symlinks are not used on Windows.")
+def test_linux_symlinked_library_is_shipped_as_regular_ota_payload(tmp_path, monkeypatch):
+    current = tmp_path / "current"
+    base = tmp_path / "base"
+    dist = tmp_path / "dist"
+    (dist / "release").mkdir(parents=True)
+    _write_bundle(base, "linux-x64", "base-lib", {"libfixture.so": b"old-library"})
+    _write_bundle(current, "linux-x64", "new-lib", {})
+    target = tmp_path / "libfixture-new.so"
+    target.write_bytes(b"new-library")
+    link = current / "_internal" / "libfixture.so"
+    link.symlink_to(target)
+
+    baseline = tmp_path / "baseline.tar.gz"
+    _archive_bundle(base, baseline, "linux-x64")
+    (tmp_path / "ota_apply.sh").write_text("helper", encoding="utf-8")
+
+    monkeypatch.setattr(make_ota, "ROOT", tmp_path)
+    monkeypatch.setattr(make_ota, "BUNDLE", current)
+    monkeypatch.setattr(make_ota, "DIST", dist)
+    output = make_ota.build("linux-x64", baseline)
+
+    with tarfile.open(output, "r:gz") as archive:
+        manifest = json.load(archive.extractfile("manifest.json"))
+        member = archive.getmember("payload/_internal/libfixture.so")
+        assert member.isfile(), "OTA payload must contain library bytes, not a symlink"
+        assert archive.extractfile(member).read() == b"new-library"
+
+    assert manifest["full_update"] is False
+    assert "_internal/libfixture.so" in manifest["files"]
+    assert "_internal/libfixture.so" not in manifest["deletes"]
