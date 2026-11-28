@@ -61,6 +61,9 @@ def main() -> int:
     folder = Path(sys.argv[1]).resolve()
     exe = next(p for p in folder.glob("fault-assistant*") if p.is_file() and p.suffix in ("", ".exe"))
     assert (folder / "_internal").is_dir(), "PyInstaller onedir _internal folder is missing"
+    pyc_files = list((folder / "_internal").rglob("*.pyc"))
+    assert len(pyc_files) >= 20, f"Python modules were not collected as individual .pyc files: {len(pyc_files)}"
+    assert not list((folder / "_internal").rglob("PYZ-00.pyz")), "PYZ archive defeats fine-grained Python module updates"
     assert (folder / "ota_apply.ps1").is_file() and (folder / "ota_apply.sh").is_file(), "OTA helper scripts are missing from the standalone installer"
     port = 18080
     env = {**os.environ, "PORT": str(port), "LLM_PROVIDER": "none", "ADMIN_TOKEN": "smoke-token"}
