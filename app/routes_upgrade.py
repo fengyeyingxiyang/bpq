@@ -316,7 +316,7 @@ def _powershell_preflight(helper: Path, powershell_exe: str, log_path: Path) -> 
         _append_ota_log(log_path, f"PowerShell syntax preflight could not run: {type(exc).__name__}: {exc}")
         return False
     if result.returncode != 0 or "BPQ_OTA_PARSE_OK" not in (result.stdout or ""):
-        details = ((result.stdout or "") + "\\n" + (result.stderr or "")).strip()[-6000:]
+        details = ((result.stdout or "") + "\n" + (result.stderr or "")).strip()[-6000:]
         _append_ota_log(
             log_path,
             f"PowerShell syntax preflight FAILED; exit_code={result.returncode}; "
