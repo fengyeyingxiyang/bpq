@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from types import SimpleNamespace
 
-from . import ocr, risk, routes_drawings, routes_equipment, version  # noqa: F401
+from . import ocr, risk, routes_drawings, routes_equipment, routes_upgrade, version  # noqa: F401
 from .config import BUNDLE_DIR
 from .llm import LLMError  # noqa: F401
 from .prompts import SMALL_SYSTEM_PROMPT, plain_answer  # noqa: F401
