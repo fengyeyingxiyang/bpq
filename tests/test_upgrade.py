@@ -290,7 +290,10 @@ def test_windows_updater_does_not_shadow_executable_target_variable():
 
     root = Path(__file__).resolve().parents[1]
     helper = (root / "ota_apply.ps1").read_text(encoding="ascii")
-    # PowerShell variable names are case-insensitive: $target and $Target collide.
-    assert not re.search(r"(?im)^\s*\$target\s*=", helper)
+    # PowerShell variable names are case-insensitive. The executable path may
+    # be assigned twice (before and after resolving InstallDir), but the file
+    # swap loop must use a different variable name.
+    target_assignments = re.findall(r"(?im)^\s*(\$[A-Za-z_][A-Za-z0-9_]*)\s*=", helper)
+    assert sum(name.casefold() == "$target" for name in target_assignments) == 2
     assert "$destinationPath = Get-SafePath $InstallDir $rel" in helper
     assert "$Target = Join-Path $InstallDir 'fault-assistant.exe'" in helper
