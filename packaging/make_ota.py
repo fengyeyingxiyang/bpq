@@ -92,7 +92,16 @@ def write_archive(platform_name: str, destination: Path, manifest_raw: bytes, ch
                 t.addfile(info, io.BytesIO(raw))
             t.add(helper, arcname=helper_name)
             for rel, path in sorted(changed.items()):
-                t.add(path, arcname="payload/" + rel)
+                # TarFile.add() preserves symlinks by default. An OTA payload must
+                # contain the resolved library bytes, matching make_release.py's
+                # copytree() output and avoiding links to build-host paths.
+                st = path.stat()
+                item = tarfile.TarInfo("payload/" + rel)
+                item.size = st.st_size
+                item.mode = st.st_mode & 0o7777
+                item.mtime = int(st.st_mtime)
+                with path.open("rb") as stream:
+                    t.addfile(item, stream)
 
 def build(platform_name: str, base_archive: Path | None, output_name: str | None = None) -> Path:
     current = runtime_files(BUNDLE, platform_name)
