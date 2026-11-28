@@ -246,6 +246,18 @@ def test_windows_updater_preflight_failure_keeps_old_process_running(tmp_path, m
     assert "old application was NOT stopped" in logged
 
 
+
+def test_windows_updater_preflight_happens_before_process_shutdown():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "app" / "routes_upgrade.py").read_text(encoding="utf-8")
+    preflight = source.index("if not _powershell_preflight")
+    process_start = source.index("subprocess.Popen(", preflight)
+    process_shutdown = source.index("os.kill(pid, signal.SIGTERM)", preflight)
+    assert preflight < process_start < process_shutdown
+
+
 def test_windows_updater_avoids_reserved_powershell_pid_parameter():
     from pathlib import Path
 
