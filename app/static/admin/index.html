@@ -352,7 +352,7 @@
         </div>
         <div id="otaDetail" class="sub"></div>
         <div id="otaMsg"></div>
-        <div class="sub" style="margin-top:8px">升级前会保留当前程序备份；安装时服务会自动重启。升级只替换主程序，不会覆盖 .env、data、local、manuals、数据库或本厂录入内容。若新程序启动检查失败，会自动恢复旧程序。</div>
+        <div class="sub" style="margin-top:8px">升级前会保留当前程序备份；安装时独立程序会自动停止、替换并重启。升级只替换主程序，不会覆盖 .env、data、local、manuals、数据库或本厂录入内容。若新程序启动检查失败，会自动恢复旧程序。<b>注意：</b>目前 OTA 自升级仅适用于直接启动的独立程序；由 systemd、NSSM、Windows 任务计划程序等服务管理器托管时，不要从这里升级，请由服务管理器停止服务、运行安装目录里的 upgrade.sh / upgrade.ps1，再由服务管理器启动。</div>
       </div>
       <div class="card">
         <h2>大模型设置（可选）</h2>
