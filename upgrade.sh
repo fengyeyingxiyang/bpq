@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-ROOT="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_DIR="\${2:-$ROOT}"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+INSTALL_DIR="${2:-$ROOT}"
 if [[ -f "$INSTALL_DIR/docker-compose.yml" || -f "$INSTALL_DIR/compose.yml" ]]; then
   command -v docker >/dev/null || { echo "未找到 Docker CLI。" >&2; exit 1; }
   cd "$INSTALL_DIR"
@@ -9,18 +9,18 @@ if [[ -f "$INSTALL_DIR/docker-compose.yml" || -f "$INSTALL_DIR/compose.yml" ]]; 
   echo "升级完成。compose 配置和数据卷均已保留。"
   exit 0
 fi
-ARCHIVE="\${1:-}"
+ARCHIVE="${1:-}"
 if [[ -z "$ARCHIVE" ]]; then
   command -v gh >/dev/null || { echo "请下载 fault-assistant-linux-x64.tar.gz，然后运行 bash upgrade.sh <tar.gz-path> [install-dir]。" >&2; exit 1; }
   TAG="$(gh release view --repo fengyeyingxiyang/bpq --json tagName --jq .tagName)"
-  gh release download "$TAG" --repo fengyeyingxiyang/bpq --pattern 'fault-assistant-linux-x64.tar.gz' --dir "\${TMPDIR:-/tmp}"
-  ARCHIVE="\${TMPDIR:-/tmp}/fault-assistant-linux-x64.tar.gz"
+  gh release download "$TAG" --repo fengyeyingxiyang/bpq --pattern 'fault-assistant-linux-x64.tar.gz' --dir "${TMPDIR:-/tmp}"
+  ARCHIVE="${TMPDIR:-/tmp}/fault-assistant-linux-x64.tar.gz"
 fi
 [[ -f "$ARCHIVE" ]] || { echo "找不到更新包：$ARCHIVE" >&2; exit 1; }
 TARGET="$INSTALL_DIR/fault-assistant"
 TARGET_INTERNAL="$INSTALL_DIR/_internal"
 [[ -f "$TARGET" ]] || { echo "当前安装目录没有 fault-assistant。" >&2; exit 1; }
-TMP="$(mktemp -d "\${TMPDIR:-/tmp}/bpq-migrate.XXXXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/bpq-migrate.XXXXXXXX")"
 trap 'rm -rf -- "$TMP"' EXIT
 tar -xzf "$ARCHIVE" -C "$TMP"
 NEW_BIN="$(find "$TMP" -type f -name fault-assistant -print -quit)"
@@ -54,6 +54,11 @@ rm -rf "$TARGET_INTERNAL.new"
 cp -a "$NEW_INTERNAL" "$TARGET_INTERNAL.new"
 rm -rf "$TARGET_INTERNAL"
 mv "$TARGET_INTERNAL.new" "$TARGET_INTERNAL"
+NEW_ROOT="$(dirname "$NEW_BIN")"
+for helper in upgrade.ps1 upgrade.sh ota_apply.ps1 ota_apply.sh; do
+  src="$NEW_ROOT/$helper"; dst="$INSTALL_DIR/$helper"
+  if [[ -f "$src" ]] && [[ "$(readlink -f "$src")" != "$(readlink -m "$dst")" ]]; then cp -f -- "$src" "$dst"; fi
+done
 nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
 echo "迁移完成，已启动新版程序 PID=$!。 .env、data、local、manuals 均已保留。"
 echo "旧程序备份：$BACKUP"
