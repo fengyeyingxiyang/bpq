@@ -159,14 +159,14 @@ try {
     $Swapped = $true
     foreach ($rel in $ChangedPaths) {
         $source = Get-SafePath $Work ("payload/$rel")
-        $target = Get-SafePath $InstallDir $rel
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-        Copy-Item -LiteralPath $source -Destination "$target.new" -Force
-        Move-Item -LiteralPath "$target.new" -Destination $target -Force
+        $destinationPath = Get-SafePath $InstallDir $rel
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destinationPath) | Out-Null
+        Copy-Item -LiteralPath $source -Destination "$destinationPath.new" -Force
+        Move-Item -LiteralPath "$destinationPath.new" -Destination $destinationPath -Force
     }
     foreach ($rel in $DeletePaths) {
-        $target = Get-SafePath $InstallDir $rel
-        if (Test-Path -LiteralPath $target -PathType Leaf) { Remove-Item -LiteralPath $target -Force }
+        $destinationPath = Get-SafePath $InstallDir $rel
+        if (Test-Path -LiteralPath $destinationPath -PathType Leaf) { Remove-Item -LiteralPath $destinationPath -Force }
     }
     Write-Log "Files applied. Changed=$($ChangedPaths.Count) Deleted=$($DeletePaths.Count). Starting updated application."
     $NewProcess = Start-BpqApplication -Executable $Target -WorkingDirectory $InstallDir -Purpose 'Updated application'
@@ -193,13 +193,13 @@ try {
         try {
             if ($NewProcess -and -not $NewProcess.HasExited) { Stop-Process -Id $NewProcess.Id -Force -ErrorAction SilentlyContinue }
             foreach ($rel in @($ChangedPaths) + @($DeletePaths)) {
-                $target = Get-SafePath $InstallDir $rel
+                $destinationPath = Get-SafePath $InstallDir $rel
                 $backup = Get-SafePath $BackupRoot $rel
                 if (Test-Path -LiteralPath $backup -PathType Leaf) {
-                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-                    Copy-Item -LiteralPath $backup -Destination $target -Force
-                } elseif (Test-Path -LiteralPath $target -PathType Leaf) {
-                    Remove-Item -LiteralPath $target -Force
+                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destinationPath) | Out-Null
+                    Copy-Item -LiteralPath $backup -Destination $destinationPath -Force
+                } elseif (Test-Path -LiteralPath $destinationPath -PathType Leaf) {
+                    Remove-Item -LiteralPath $destinationPath -Force
                 }
             }
             $rollbackProcess = Start-BpqApplication -Executable $Target -WorkingDirectory $InstallDir -Purpose 'Rollback application'
