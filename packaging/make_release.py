@@ -21,7 +21,7 @@ README = """设备故障查询— 目录版
 - 目录版后续 OTA 为文件级增量更新，只传输变化文件及删除清单。只替换程序文件，不覆盖 .env、外置 data、local、manuals 和本厂资料。
 - 增量包要求指定的基准提交；版本不匹配时会拒绝升级。请按顺序升级，或使用完整安装包。
 - 由 systemd、NSSM、Windows 任务计划程序托管时，请由服务管理器停止和启动程序，不要使用网页 OTA。
-- OTA 失败会回滚程序文件并尝试重新启动旧版本；过程写入安装目录 .ota-update.log。
+- OTA 失败会回滚程序文件并尝试重新启动旧版本；过程写入安装目录 .ota-update.log。Windows PowerShell 启动器错误另记在 .ota-helper-console.log。
 
 其他
 - data 是初始故障码库；local 保存本厂手册、案例、配置和知识库。
