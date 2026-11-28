@@ -15,7 +15,7 @@ function Write-Log([string]$Text) {
 }
 function Get-SafePath([string]$Root, [string]$RelativePath) {
     $parts = $RelativePath.Split('/')
-    $child = [string]::Join([IO.Path]::DirectorySeparatorChar, $parts)
+    $child = [string]::Join([string][IO.Path]::DirectorySeparatorChar, $parts)
     return Join-Path $Root $child
 }
 Write-Log "PowerShell updater entered. PID=$PID OldProcessId=$OldProcessId"
