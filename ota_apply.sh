@@ -37,6 +37,14 @@ keep_recent_backups() {
     rm -rf -- "$base/$name" || log "Backup retention warning: could not remove $name"
   done < <(find "$base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort -r | tail -n +4)
 }
+remove_legacy_release_files() {
+  local name
+  for name in "版本.txt" "使用说明.txt" "upgrade.ps1" "ota_apply.ps1"; do
+    if [[ -f "$INSTALL_DIR/$name" ]]; then
+      rm -f -- "$INSTALL_DIR/$name" && log "Removed obsolete release file: $name"
+    fi
+  done
+}
 safe_rel() {
   local rel="$1" part
   [[ -n "$rel" && "$rel" != /* && "$rel" != *\\* && "$rel" != *:* ]] || return 1
@@ -185,3 +193,4 @@ done
 log "OTA $VERSION succeeded. Backup: $BACKUP_ROOT"
 keep_recent_backups
 log "Backup retention completed; the newest 3 successful update backups are kept."
+remove_legacy_release_files

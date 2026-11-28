@@ -34,6 +34,17 @@ function Keep-Recent-UpdateBackups {
         }
     } catch { Log "Backup retention warning: $($_.Exception.Message)" }
 }
+function Remove-LegacyReleaseFiles {
+    foreach ($name in @('版本.txt', '使用说明.txt', 'upgrade.sh', 'ota_apply.sh')) {
+        $path = Join-Path $InstallDir $name
+        try {
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+                Remove-Item -LiteralPath $path -Force
+                Log "Removed obsolete release file: $name"
+            }
+        } catch { Log ("Legacy release cleanup warning for " + $name + ": " + $_.Exception.Message) }
+    }
+}
 New-Item -ItemType Directory -Path $TempRoot | Out-Null
 try {
     if (-not $PackagePath) {
@@ -85,6 +96,7 @@ try {
     Log "Full package update started new process PID=$($started.Id). Backup=$BackupRoot"
     Keep-Recent-UpdateBackups
     Log "Backup retention completed; the newest 3 successful update backups are kept."
+    Remove-LegacyReleaseFiles
     Write-Host "迁移完成。已启动新版程序（PID=$($started.Id)）。.env、data、local、manuals 保持不变。"
     Write-Host "旧程序备份：$BackupRoot"
 } catch {

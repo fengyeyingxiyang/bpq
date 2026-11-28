@@ -243,6 +243,12 @@ def main() -> int:
     env = {**os.environ, "PORT": str(port), "LLM_PROVIDER": "none", "ADMIN_TOKEN": "smoke-token"}
     # Log to a file, not a pipe: on Windows the real server is a child of the PyInstaller launcher
     # and can keep a pipe open after the launcher is killed, which would hang this script.
+    # Simulate an older installation carrying release docs and scripts for the other OS.
+    (folder / "版本.txt").write_text("旧版本信息", encoding="utf-8")
+    (folder / "使用说明.txt").write_text("旧版说明", encoding="utf-8")
+    obsolete_helpers = ("upgrade.sh", "ota_apply.sh") if sys.platform == "win32" else ("upgrade.ps1", "ota_apply.ps1")
+    for name in obsolete_helpers:
+        (folder / name).write_text("# obsolete helper", encoding="utf-8")
     log_path = Path(tempfile.gettempdir()) / "fault-assistant-smoke.log"
     log = open(log_path, "wb")
     proc = subprocess.Popen([str(exe)], cwd=folder, env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -276,6 +282,10 @@ def main() -> int:
         assert len(remaining_backups) == 3, f"Expected exactly 3 retained update backups, got {remaining_backups}"
         assert old_backup_names[0] not in remaining_backups, f"The oldest update backup was not pruned: {remaining_backups}"
         print("update backup retention ok:", remaining_backups)
+        obsolete_names = {"版本.txt", "使用说明.txt", *obsolete_helpers}
+        leftovers = sorted(name for name in obsolete_names if (folder / name).exists())
+        assert not leftovers, f"Legacy release files were not removed after successful OTA: {leftovers}"
+        print("legacy release file cleanup ok")
         check_graceful_shutdown(port)
         print("smoke test passed")
         return 0

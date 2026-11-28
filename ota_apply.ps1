@@ -37,6 +37,19 @@ function Keep-Recent-UpdateBackups {
         Write-Log "Backup retention warning: $($_.Exception.Message)"
     }
 }
+function Remove-LegacyReleaseFiles {
+    foreach ($name in @('版本.txt', '使用说明.txt', 'upgrade.sh', 'ota_apply.sh')) {
+        $path = Join-Path $InstallDir $name
+        try {
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+                Remove-Item -LiteralPath $path -Force
+                Write-Log "Removed obsolete release file: $name"
+            }
+        } catch {
+            Write-Log ("Legacy release cleanup warning for " + $name + ": " + $_.Exception.Message)
+        }
+    }
+}
 function Get-SafePath([string]$Root, [string]$RelativePath) {
     $parts = $RelativePath.Split('/')
     $child = [string]::Join([string][IO.Path]::DirectorySeparatorChar, $parts)
@@ -306,6 +319,7 @@ try {
     Write-Log "OTA $Version completed successfully. Backup=$BackupRoot"
     Keep-Recent-UpdateBackups
     Write-Log "Backup retention completed; the newest 3 successful update backups are kept."
+    Remove-LegacyReleaseFiles
 } catch {
     $failure = $_.Exception
     $failureHresult = '0x' + $failure.HResult.ToString('X8')

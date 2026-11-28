@@ -47,6 +47,14 @@ keep_recent_backups() {
     rm -rf -- "$base/$name" || log "Backup retention warning: could not remove $name"
   done < <(find "$base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort -r | tail -n +4)
 }
+remove_legacy_release_files() {
+  local name
+  for name in "版本.txt" "使用说明.txt" "upgrade.ps1" "ota_apply.ps1"; do
+    if [[ -f "$INSTALL_DIR/$name" ]]; then
+      rm -f -- "$INSTALL_DIR/$name" && log "Removed obsolete release file: $name"
+    fi
+  done
+}
 log "Full package migration started. Package=$ARCHIVE"
 target_real="$(readlink -f "$TARGET")"
 PIDS=()
@@ -78,5 +86,6 @@ NEW_PID=$!
 log "Full package migration started new process PID=$NEW_PID. Backup=$BACKUP"
 keep_recent_backups
 log "Backup retention completed; the newest 3 successful update backups are kept."
+remove_legacy_release_files
 echo "迁移完成，已启动新版程序 PID=$NEW_PID。 .env、data、local、manuals 均已保留。"
 echo "旧程序备份：$BACKUP"
