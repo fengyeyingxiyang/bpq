@@ -43,7 +43,7 @@ def normalize_empty_marker_files(root: Path) -> list[str]:
         if path.name == "REQUESTED" and ".dist-info/REQUESTED" not in relative:
             continue
         if path.stat().st_size == 0:
-            path.write_bytes(b"\\n")
+            path.write_bytes(b"\n")
             normalized.append(relative)
     return normalized
 
