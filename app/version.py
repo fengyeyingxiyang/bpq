@@ -11,7 +11,7 @@ from .config import BUNDLE_DIR
 BASE_VERSION = "V1.01"
 # build-119 is the last build kept on V1.01. Each subsequent CI build increments
 # the public patch counter once; a rerun keeps the same run number and version.
-VERSION_BUILD_ANCHOR = 119
+VERSION_BUILD_ANCHOR = 120
 
 
 def version_for_build(build: str | int | None, base_version: str = BASE_VERSION,
