@@ -25,3 +25,26 @@ jobs:
             node --check /tmp/page.js
           done
       - run: python -m pytest -q
+  ota-helper-syntax:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Linux OTA helper syntax
+        if: runner.os == 'Linux'
+        run: bash -n ota_apply.sh
+      - name: Check Windows OTA helper syntax
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'ota_apply.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Host $_.ToString() }
+            exit 1
+          }
+          Write-Host 'PowerShell OTA helper syntax OK.'
