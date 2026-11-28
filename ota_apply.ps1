@@ -18,6 +18,37 @@ function Get-SafePath([string]$Root, [string]$RelativePath) {
     $child = [string]::Join([string][IO.Path]::DirectorySeparatorChar, $parts)
     return Join-Path $Root $child
 }
+function Start-BpqApplication([string]$Executable, [string]$WorkingDirectory, [string]$Purpose) {
+    $fullExecutable = [IO.Path]::GetFullPath($Executable)
+    $fullWorkingDirectory = [IO.Path]::GetFullPath($WorkingDirectory)
+    if (-not (Test-Path -LiteralPath $fullExecutable -PathType Leaf)) {
+        throw "[$Purpose] Executable not found: $fullExecutable"
+    }
+    if (-not (Test-Path -LiteralPath $fullWorkingDirectory -PathType Container)) {
+        throw "[$Purpose] Working directory not found: $fullWorkingDirectory"
+    }
+    $fileInfo = Get-Item -LiteralPath $fullExecutable
+    Write-Log "[$Purpose] Launch requested. Executable=$fullExecutable; WorkingDirectory=$fullWorkingDirectory; Size=$($fileInfo.Length)"
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $fullExecutable
+    $startInfo.WorkingDirectory = $fullWorkingDirectory
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+    try {
+        $started = $process.Start()
+        if (-not $started) { throw "[$Purpose] Process.Start() returned false." }
+        Write-Log "[$Purpose] Process started. PID=$($process.Id)"
+        return $process
+    } catch {
+        $exception = $_.Exception
+        $hresult = '0x{0:X8}' -f ($exception.HResult -band 0xffffffffL)
+        Write-Log "[$Purpose] Process start exception. Type=$($exception.GetType().FullName); HResult=$hresult; Message=$($exception.Message)"
+        Write-Log "[$Purpose] Exception details: $($exception.ToString())"
+        throw
+    }
+}
 Write-Log "PowerShell updater entered. PID=$PID OldProcessId=$OldProcessId"
 Write-Output 'BPQ_OTA_HELPER_READY'
 $Work = Join-Path ([IO.Path]::GetTempPath()) ('bpq-ota-' + [guid]::NewGuid().ToString('N'))
@@ -138,7 +169,8 @@ try {
         if (Test-Path -LiteralPath $target -PathType Leaf) { Remove-Item -LiteralPath $target -Force }
     }
     Write-Log "Files applied. Changed=$($ChangedPaths.Count) Deleted=$($DeletePaths.Count). Starting updated application."
-    $NewProcess = Start-Process -FilePath $Target -WorkingDirectory $InstallDir -PassThru
+    $NewProcess = Start-BpqApplication -Executable $Target -WorkingDirectory $InstallDir -Purpose 'Updated application'
+    $NewProcess.Refresh()
     Write-Log "New application PID=$($NewProcess.Id)"
     $healthy = $false
     $deadline = (Get-Date).AddSeconds(120)
@@ -153,7 +185,10 @@ try {
     if (-not $healthy) { throw 'New application failed startup or health check. Rolling back.' }
     Write-Log "OTA $Version completed successfully. Backup=$BackupRoot"
 } catch {
-    Write-Log "OTA failed: $($_.Exception.Message)"
+    $failure = $_.Exception
+    $failureHresult = '0x{0:X8}' -f ($failure.HResult -band 0xffffffffL)
+    Write-Log "OTA failed: Type=$($failure.GetType().FullName); HResult=$failureHresult; Message=$($failure.Message)"
+    Write-Log "OTA failure details: $($failure.ToString())"
     if ($Swapped) {
         try {
             if ($NewProcess -and -not $NewProcess.HasExited) { Stop-Process -Id $NewProcess.Id -Force -ErrorAction SilentlyContinue }
@@ -167,13 +202,13 @@ try {
                     Remove-Item -LiteralPath $target -Force
                 }
             }
-            Start-Process -FilePath $Target -WorkingDirectory $InstallDir | Out-Null
-            Write-Log 'Previous application files restored and application restarted.'
+            $rollbackProcess = Start-BpqApplication -Executable $Target -WorkingDirectory $InstallDir -Purpose 'Rollback application'
+            Write-Log "Previous application files restored and application restarted. PID=$($rollbackProcess.Id)"
         } catch { Write-Log "Rollback failed: $($_.Exception.Message)" }
     } elseif (Test-Path -LiteralPath $Target -PathType Leaf) {
         try {
-            Start-Process -FilePath $Target -WorkingDirectory $InstallDir | Out-Null
-            Write-Log 'Update failed before file replacement; previous application restarted.'
+            $rollbackProcess = Start-BpqApplication -Executable $Target -WorkingDirectory $InstallDir -Purpose 'Pre-swap recovery application'
+            Write-Log "Update failed before file replacement; previous application restarted. PID=$($rollbackProcess.Id)"
         } catch { Write-Log "Previous application restart failed: $($_.Exception.Message)" }
     }
     exit 1
