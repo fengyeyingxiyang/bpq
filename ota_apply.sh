@@ -142,7 +142,7 @@ log "Applied changed=${#CHANGED[@]} deleted=${#DELETED[@]}. Starting updated pro
 nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
 NEW_PID=$!
 health_ok() {
-  local status line body="" fd
+  local status line="" body="" fd
   exec {fd}<>"/dev/tcp/127.0.0.1/$PORT" || return 1
   printf 'GET /api/health HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n' >&"$fd"
   IFS= read -r -t 3 status <&"$fd" || { exec {fd}>&-; return 1; }
