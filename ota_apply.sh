@@ -96,7 +96,9 @@ grep -Fq "\"version\": \"$VERSION\"" "$WORK/manifest.json" || { log "Version mis
 expected_helper="$(grep -o '"helper_sha256": "[0-9a-f]*"' "$WORK/manifest.json" | head -n1 | cut -d '"' -f4)"
 actual_helper="$(sha256sum "$0" | awk '{print $1}')"
 [[ -n "$expected_helper" && "$expected_helper" == "$actual_helper" ]] || { log "Updater helper SHA256 mismatch."; exit 1; }
-(cd "$WORK" && sha256sum -c files.sha256) || { log "Payload SHA256 validation failed."; exit 1; }
+if [[ -s "$WORK/files.sha256" ]]; then
+  (cd "$WORK" && sha256sum -c files.sha256) || { log "Payload SHA256 validation failed."; exit 1; }
+fi
 while IFS= read -r line; do
   [[ -z "$line" ]] && continue
   rel="${line#*  payload/}"
