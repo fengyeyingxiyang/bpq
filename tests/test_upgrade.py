@@ -181,3 +181,14 @@ def test_ota_log_is_written_and_flushed(tmp_path):
     content = log.read_text(encoding="utf-8")
     assert "Upgrade request accepted; version=V1.02" in content
     assert content.startswith("[")
+
+
+def test_windows_updater_avoids_reserved_powershell_pid_parameter():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    helper = (root / "ota_apply.ps1").read_text(encoding="utf-8")
+    launcher = (root / "app" / "routes_upgrade.py").read_text(encoding="utf-8")
+    assert "$OldProcessId" in helper
+    assert "[int]$ParentPid" not in helper
+    assert '"-OldProcessId", str(pid)' in launcher
