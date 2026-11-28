@@ -299,11 +299,12 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
                 "-ParentPid", str(pid), "-Port", str(port), "-Version", manifest["version"],
             ]
             flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-            with log_path.open("ab") as log:
-                log.flush()
+            console_log_path = install_dir / ".ota-helper-console.log"
+            with console_log_path.open("ab") as console_log:
+                console_log.flush()
                 process = subprocess.Popen(
                     command, cwd=str(install_dir), stdin=subprocess.DEVNULL,
-                    stdout=log, stderr=log, creationflags=flags, close_fds=True,
+                    stdout=console_log, stderr=console_log, creationflags=flags, close_fds=True,
                 )
         else:
             command = [
@@ -317,13 +318,46 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
                     stdout=log, stderr=log, start_new_session=True, close_fds=True,
                 )
         _append_ota_log(log_path, f"Updater process launched; helper_pid={process.pid}; command={command!r}")
-        time.sleep(1.0)
-        exit_code = process.poll()
-        if exit_code is not None:
-            _append_ota_log(log_path, f"Updater exited before parent shutdown; exit_code={exit_code}. Server left running.")
-            UPDATE_LOCK.release()
-            return
-        _append_ota_log(log_path, f"Stopping server process {pid}; updater {process.pid} will continue.")
+        if platform_name == "windows-x64":
+            # Do not terminate the server until PowerShell proves it has entered the helper script.
+            ready_marker = "PowerShell updater entered."
+            ready_deadline = time.monotonic() + 15.0
+            helper_ready = False
+            while time.monotonic() < ready_deadline:
+                exit_code = process.poll()
+                if exit_code is not None:
+                    _append_ota_log(
+                        log_path,
+                        f"PowerShell exited before helper handshake; exit_code={exit_code}. "
+                        f"See {console_log_path.name}; server left running.",
+                    )
+                    UPDATE_LOCK.release()
+                    return
+                try:
+                    current_log = log_path.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    current_log = ""
+                if ready_marker in current_log:
+                    helper_ready = True
+                    break
+                time.sleep(0.2)
+            if not helper_ready:
+                process.terminate()
+                _append_ota_log(
+                    log_path,
+                    f"PowerShell helper did not send its startup handshake within 15 seconds. "
+                    f"See {console_log_path.name}; server left running.",
+                )
+                UPDATE_LOCK.release()
+                return
+        else:
+            time.sleep(1.0)
+            exit_code = process.poll()
+            if exit_code is not None:
+                _append_ota_log(log_path, f"Updater exited before parent shutdown; exit_code={exit_code}. Server left running.")
+                UPDATE_LOCK.release()
+                return
+        _append_ota_log(log_path, f"Updater handshake confirmed; stopping server process {pid}; updater {process.pid} will continue.")
         os.kill(pid, signal.SIGTERM)
     except Exception as exc:
         _append_ota_log(log_path, f"Updater launch failed: {type(exc).__name__}: {exc}")
