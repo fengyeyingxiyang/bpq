@@ -2,6 +2,7 @@
 import os
 import socket
 import sys
+from pathlib import Path
 
 
 def _safe_streams() -> None:
@@ -23,6 +24,11 @@ def _lan_ip() -> str:
 def main() -> None:
     import uvicorn
 
+    from app.runtime_logging import configure_runtime_logging
+
+    app_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path.cwd()
+    configure_runtime_logging(app_dir)
+
     from app.main import app, llm
 
     host = os.getenv("HOST", "0.0.0.0")
@@ -31,7 +37,7 @@ def main() -> None:
     print(f"  手机/电脑浏览器访问： http://{_lan_ip()}:{port}")
     print(f"  大模型： {llm.provider if llm.enabled else '未配置（只显示手册条目）'}")
     print("  关闭此窗口即停止服务\n")
-    config = uvicorn.Config(app, host=host, port=port, log_level="info",
+    config = uvicorn.Config(app, host=host, port=port, log_level="info", log_config=None,
                             loop="asyncio", http="h11", ws="none", lifespan="on")
     server = uvicorn.Server(config)
     app.state.uvicorn_server = server

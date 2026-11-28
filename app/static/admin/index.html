@@ -336,6 +336,18 @@
       </div>
     </section>
     <section id="tab-tools" class="hide">
+      <div class="card" id="appInfoCard">
+        <h2>版本信息与使用说明</h2>
+        <div id="appVersionInfo" class="sub">正在读取程序版本信息…</div>
+        <div class="sub" style="margin-top:8px">
+          <b>启动：</b>Windows 双击 fault-assistant.exe；Linux 执行 ./fault-assistant。<br>
+          <b>配置：</b>修改程序目录下的 .env，保存 API Key、ADMIN_TOKEN、端口等设置后重启程序。<br>
+          <b>数据：</b>data 是程序自带基础资料；local 是本厂知识库、上传手册、案例、设备台账和图纸，请定期备份。<br>
+          <b>升级：</b>优先使用增量 OTA；基准不匹配时使用同一目标版本的完整 OTA。升级只替换程序文件，失败会尝试回滚。<br>
+          <b>日志：</b>.bpq-runtime.log 单文件上限 5 MB，保留 2 份；.ota-update.log 单文件上限 1 MB，保留 2 份。Windows 的 .ota-helper-console.log 每次升级重新生成。<br>
+          <b>升级备份：</b>.update-backup 自动保留最近 3 次成功升级的备份；失败时保留本次回滚文件。
+        </div>
+      </div>
       <div class="card">
         <h2>软件升级</h2>
         <div class="sub">每次发布同时提供两种 OTA：优先使用体积较小的增量包；如果提示“增量包基准不一致”，请改用同一目标版本/构建号、文件名含 <b>ota-full</b> 的完整 OTA 包，无需逐版升级。完整包包含全部程序文件，体积较大。<b>从 GitHub 下载 Actions Artifact 后，可直接选择下载的 ZIP，程序会自动提取内部 OTA 文件；不要选择 fault-assistant-平台名-build-编号 这种完整安装包。</b></div>
@@ -502,7 +514,7 @@
       fill($('eReset'), [['', '（不填）']].concat(Object.keys(j.reset_labels).map(function (k) { return [k, j.reset_labels[k]]; })));
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
       applyPerms(); showStats(j.stats); showUndo(j);
-      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadAccounts(); loadDrawings(); loadBackups(); if (can('*')) loadUpgradeStatus();
+      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadAccounts(); loadDrawings(); loadBackups(); loadProgramInfo(); if (can('*')) loadUpgradeStatus();
       if (can('settings')) { loadNotify(); loadLlm(); }
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
@@ -1269,6 +1281,18 @@
       msg('nMsg', parts.join('；'), bad ? 'err' : 'ok');
     }).catch(function (e) { msg('nMsg', e.message, 'err'); });
   };
+
+  function loadProgramInfo() {
+    fetch('/api/health').then(function (r) {
+      if (!r.ok) throw new Error('读取程序信息失败 HTTP ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      $('appVersionInfo').textContent = '产品版本：' + (j.version_label || j.version || '未知') +
+        '；编译版本：' + (j.build ? 'build-' + j.build : '未知') +
+        '；提交：' + (j.commit || '未知') +
+        '；编译日期：' + (j.date || '未知');
+    }).catch(function (e) { $('appVersionInfo').textContent = e.message; });
+  }
 
   // ---- standalone OTA upgrade: local package only, administrator token only
   var otaPackageId = '';

@@ -525,6 +525,7 @@ def admin_upgrade_status() -> dict:
         "version_label": version.label(),
         "commit": version.info().get("commit", ""),
         "build": version.info().get("build", ""),
+        "date": version.info().get("date", ""),
     }
 
 

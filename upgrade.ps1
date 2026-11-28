@@ -10,7 +10,30 @@ $TargetExe = Join-Path $InstallDir 'fault-assistant.exe'
 $TargetInternal = Join-Path $InstallDir '_internal'
 $BackupRoot = Join-Path $InstallDir ('.update-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 $Log = Join-Path $InstallDir '.ota-update.log'
-function Log([string]$Text) { Add-Content -LiteralPath $Log -Encoding UTF8 -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) }
+function Rotate-UpdateLog {
+    try {
+        if (-not (Test-Path -LiteralPath $Log -PathType Leaf)) { return }
+        if ((Get-Item -LiteralPath $Log).Length -lt 1MB) { return }
+        $older = "$Log.2"; $newer = "$Log.1"
+        if (Test-Path -LiteralPath $older) { Remove-Item -LiteralPath $older -Force }
+        if (Test-Path -LiteralPath $newer) { Move-Item -LiteralPath $newer -Destination $older -Force }
+        Move-Item -LiteralPath $Log -Destination $newer -Force
+    } catch {}
+}
+function Log([string]$Text) {
+    Rotate-UpdateLog
+    Add-Content -LiteralPath $Log -Encoding UTF8 -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text)
+}
+function Keep-Recent-UpdateBackups {
+    $base = Join-Path $InstallDir '.update-backup'
+    try {
+        if (-not (Test-Path -LiteralPath $base -PathType Container)) { return }
+        $dirs = @(Get-ChildItem -LiteralPath $base -Directory | Sort-Object Name -Descending)
+        foreach ($dir in ($dirs | Select-Object -Skip 3)) {
+            Remove-Item -LiteralPath $dir.FullName -Recurse -Force
+        }
+    } catch { Log "Backup retention warning: $($_.Exception.Message)" }
+}
 New-Item -ItemType Directory -Path $TempRoot | Out-Null
 try {
     if (-not $PackagePath) {
@@ -60,6 +83,8 @@ try {
     }
     $started = Start-Process -FilePath $TargetExe -WorkingDirectory $InstallDir -PassThru
     Log "Full package update started new process PID=$($started.Id). Backup=$BackupRoot"
+    Keep-Recent-UpdateBackups
+    Log "Backup retention completed; the newest 3 successful update backups are kept."
     Write-Host "迁移完成。已启动新版程序（PID=$($started.Id)）。.env、data、local、manuals 保持不变。"
     Write-Host "旧程序备份：$BackupRoot"
 } catch {

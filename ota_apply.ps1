@@ -7,11 +7,35 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Log = Join-Path $InstallDir '.ota-update.log'
+function Rotate-UpdateLog {
+    try {
+        if (-not (Test-Path -LiteralPath $Log -PathType Leaf)) { return }
+        if ((Get-Item -LiteralPath $Log).Length -lt 1MB) { return }
+        $older = "$Log.2"
+        $newer = "$Log.1"
+        if (Test-Path -LiteralPath $older) { Remove-Item -LiteralPath $older -Force }
+        if (Test-Path -LiteralPath $newer) { Move-Item -LiteralPath $newer -Destination $older -Force }
+        Move-Item -LiteralPath $Log -Destination $newer -Force
+    } catch {}
+}
 function Write-Log([string]$Text) {
     try {
+        Rotate-UpdateLog
         $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text
         Add-Content -LiteralPath $Log -Encoding UTF8 -Value $line
     } catch {}
+}
+function Keep-Recent-UpdateBackups {
+    $base = Join-Path $InstallDir '.update-backup'
+    try {
+        if (-not (Test-Path -LiteralPath $base -PathType Container)) { return }
+        $dirs = @(Get-ChildItem -LiteralPath $base -Directory | Sort-Object Name -Descending)
+        foreach ($dir in ($dirs | Select-Object -Skip 3)) {
+            Remove-Item -LiteralPath $dir.FullName -Recurse -Force
+        }
+    } catch {
+        Write-Log "Backup retention warning: $($_.Exception.Message)"
+    }
 }
 function Get-SafePath([string]$Root, [string]$RelativePath) {
     $parts = $RelativePath.Split('/')
@@ -72,6 +96,17 @@ public static class BpqOtaOutputLogger
         Write("Application stderr", e.Data);
     }
 
+    private static void RotateIfNeeded()
+    {
+        const long maxBytes = 1024L * 1024L;
+        if (!File.Exists(LogPath) || new FileInfo(LogPath).Length < maxBytes) return;
+        string older = LogPath + ".2";
+        string newer = LogPath + ".1";
+        if (File.Exists(older)) File.Delete(older);
+        if (File.Exists(newer)) File.Move(newer, older);
+        File.Move(LogPath, newer);
+    }
+
     private static void Write(string stream, string data)
     {
         if (data == null) return;
@@ -79,6 +114,7 @@ public static class BpqOtaOutputLogger
         {
             lock (Sync)
             {
+                RotateIfNeeded();
                 string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
                     "] [" + stream + "] " + data + Environment.NewLine;
                 File.AppendAllText(LogPath, line, new UTF8Encoding(false));
@@ -268,6 +304,8 @@ try {
     }
     if (-not $healthy) { throw 'New application failed startup or health check. Rolling back.' }
     Write-Log "OTA $Version completed successfully. Backup=$BackupRoot"
+    Keep-Recent-UpdateBackups
+    Write-Log "Backup retention completed; the newest 3 successful update backups are kept."
 } catch {
     $failure = $_.Exception
     $failureHresult = '0x' + $failure.HResult.ToString('X8')

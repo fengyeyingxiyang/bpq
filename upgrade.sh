@@ -26,7 +26,28 @@ mkdir -p "$BACKUP"
 cp -a "$TARGET" "$BACKUP/fault-assistant"
 [[ ! -d "$TARGET_INTERNAL" ]] || cp -a "$TARGET_INTERNAL" "$BACKUP/_internal"
 LOG="$INSTALL_DIR/.ota-update.log"
-printf '[%s] Full package migration started. Package=%s\n' "$(date '+%F %T')" "$ARCHIVE" >> "$LOG"
+rotate_log() {
+  local path="$1" size=0
+  [[ -f "$path" ]] || return 0
+  size="$(wc -c < "$path" 2>/dev/null || echo 0)"
+  (( size >= 1048576 )) || return 0
+  rm -f -- "$path.2"
+  [[ ! -f "$path.1" ]] || mv -f -- "$path.1" "$path.2"
+  mv -f -- "$path" "$path.1"
+}
+log() {
+  rotate_log "$LOG"
+  printf '[%s] %s\n' "$(date '+%F %T')" "$*" >> "$LOG"
+}
+keep_recent_backups() {
+  local base="$INSTALL_DIR/.update-backup" name
+  [[ -d "$base" ]] || return 0
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    rm -rf -- "$base/$name" || log "Backup retention warning: could not remove $name"
+  done < <(find "$base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort -r | tail -n +4)
+}
+log "Full package migration started. Package=$ARCHIVE"
 target_real="$(readlink -f "$TARGET")"
 PIDS=()
 while read -r pid; do
@@ -53,5 +74,9 @@ for helper in upgrade.ps1 upgrade.sh ota_apply.ps1 ota_apply.sh; do
   if [[ -f "$src" ]] && [[ "$(readlink -f "$src")" != "$(readlink -m "$dst")" ]]; then cp -f -- "$src" "$dst"; fi
 done
 nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
-echo "迁移完成，已启动新版程序 PID=$!。 .env、data、local、manuals 均已保留。"
+NEW_PID=$!
+log "Full package migration started new process PID=$NEW_PID. Backup=$BACKUP"
+keep_recent_backups
+log "Backup retention completed; the newest 3 successful update backups are kept."
+echo "迁移完成，已启动新版程序 PID=$NEW_PID。 .env、data、local、manuals 均已保留。"
 echo "旧程序备份：$BACKUP"

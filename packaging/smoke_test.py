@@ -53,7 +53,8 @@ def check_admin_extras(port: int) -> None:
     ota = call("GET", "/api/admin/upgrade/status")
     expected_platform = "windows-x64" if sys.platform == "win32" else "linux-x64"
     assert ota["supported"] and ota["platform"] == expected_platform, ota
-    print("local OTA endpoint ok:", ota["platform"], ota["version"])
+    assert ota.get("build") and ota.get("commit") and ota.get("date"), ota
+    print("local OTA endpoint ok:", ota["platform"], ota["version"], ota["build"], ota["commit"])
     res = call("POST", "/api/admin/backups/run", b"{}")
     assert res["items"] and res["items"][0]["name"].endswith(".zip"), res
     ex = call("GET", "/api/admin/expert/text")
@@ -233,7 +234,11 @@ def main() -> int:
     assert (folder / "_internal").is_dir(), "PyInstaller onedir _internal folder is missing"
     pyc_files = list((folder / "_internal").rglob("*.pyc"))
     assert len(pyc_files) >= 20, f"Python modules were not collected as individual .pyc files: {len(pyc_files)}"
-    assert (folder / "ota_apply.ps1").is_file() and (folder / "ota_apply.sh").is_file(), "OTA helper scripts are missing from the standalone installer"
+    expected_helpers = {"upgrade.ps1", "ota_apply.ps1"} if sys.platform == "win32" else {"upgrade.sh", "ota_apply.sh"}
+    unexpected_helpers = {"upgrade.sh", "ota_apply.sh"} if sys.platform == "win32" else {"upgrade.ps1", "ota_apply.ps1"}
+    assert all((folder / name).is_file() for name in expected_helpers), "Current-platform helper scripts are missing"
+    assert not any((folder / name).exists() for name in unexpected_helpers), "Installer contains scripts for another platform"
+    assert not (folder / "使用说明.txt").exists() and not (folder / "版本.txt").exists(), "Root TXT docs should be shown in the admin page, not shipped separately"
     port = 18080
     env = {**os.environ, "PORT": str(port), "LLM_PROVIDER": "none", "ADMIN_TOKEN": "smoke-token"}
     # Log to a file, not a pipe: on Windows the real server is a child of the PyInstaller launcher
@@ -261,7 +266,16 @@ def main() -> int:
             assert "<title>" in r.read().decode("utf-8")
         check_drawings(port)
         check_admin_extras(port)
+        backup_root = folder / ".update-backup"
+        backup_root.mkdir(exist_ok=True)
+        old_backup_names = ["20000101-000000", "20010101-000000", "20020101-000000", "20030101-000000"]
+        for name in old_backup_names:
+            (backup_root / name).mkdir(exist_ok=True)
         check_local_ota_restart(folder, port, env, proc, exe)
+        remaining_backups = sorted(p.name for p in backup_root.iterdir() if p.is_dir())
+        assert len(remaining_backups) == 3, f"Expected exactly 3 retained update backups, got {remaining_backups}"
+        assert old_backup_names[0] not in remaining_backups, f"The oldest update backup was not pruned: {remaining_backups}"
+        print("update backup retention ok:", remaining_backups)
         check_graceful_shutdown(port)
         print("smoke test passed")
         return 0

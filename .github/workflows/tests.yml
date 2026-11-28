@@ -37,16 +37,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check Linux OTA helper syntax
         if: runner.os == 'Linux'
-        run: bash -n ota_apply.sh
+        run: |
+          bash -n ota_apply.sh
+          bash -n upgrade.sh
       - name: Check Windows OTA helper syntax
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $tokens = $null
           $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'ota_apply.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | ForEach-Object { Write-Host $_.ToString() }
-            exit 1
+          foreach ($file in @('ota_apply.ps1', 'upgrade.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Host $_.ToString() }
+              exit 1
+            }
+            Write-Host "$file syntax OK."
           }
-          Write-Host 'PowerShell OTA helper syntax OK.'

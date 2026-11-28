@@ -15,9 +15,27 @@ CHANGED=()
 DELETED=()
 TOUCHED=()
 
+rotate_log() {
+  local path="$1" size=0
+  [[ -f "$path" ]] || return 0
+  size="$(wc -c < "$path" 2>/dev/null || echo 0)"
+  (( size >= 1048576 )) || return 0
+  rm -f -- "$path.2"
+  [[ ! -f "$path.1" ]] || mv -f -- "$path.1" "$path.2"
+  mv -f -- "$path" "$path.1"
+}
 log() {
   mkdir -p "$INSTALL_DIR" 2>/dev/null || true
+  rotate_log "$LOG"
   printf '[%s] %s\n' "$(date '+%F %T')" "$*" >> "$LOG" 2>/dev/null || true
+}
+keep_recent_backups() {
+  local base="$INSTALL_DIR/.update-backup" name
+  [[ -d "$base" ]] || return 0
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    rm -rf -- "$base/$name" || log "Backup retention warning: could not remove $name"
+  done < <(find "$base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort -r | tail -n +4)
 }
 safe_rel() {
   local rel="$1" part
@@ -165,3 +183,5 @@ while (( SECONDS < deadline )); do
 done
 (( healthy == 1 )) || { log "New program startup/health check failed."; exit 1; }
 log "OTA $VERSION succeeded. Backup: $BACKUP_ROOT"
+keep_recent_backups
+log "Backup retention completed; the newest 3 successful update backups are kept."
