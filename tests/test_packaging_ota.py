@@ -194,6 +194,17 @@ def test_previous_run_artifact_prefers_dedicated_baseline_and_skips_expired():
     ) is None
 
 
+def test_previous_run_artifact_uses_full_installer_when_dedicated_baseline_is_absent():
+    downloader = _load_previous_release_downloader()
+    artifacts = [
+        {"id": 11, "name": "fault-assistant-linux-x64-build-13", "expired": False},
+        {"id": 12, "name": "fault-assistant-ota-linux-x64-build-13", "expired": False},
+        {"id": 13, "name": "fault-assistant-ota-full-linux-x64-build-13", "expired": False},
+    ]
+    selected = downloader.select_run_artifact(artifacts, "linux-x64", 13)
+    assert selected["id"] == 11
+
+
 def test_download_artifact_member_extracts_only_root_full_installer(tmp_path, monkeypatch):
     import io
 

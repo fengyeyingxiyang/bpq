@@ -86,7 +86,7 @@ def select_previous_build_run(
 
 
 def select_run_artifact(artifacts: list[dict], platform_name: str, run_number: int) -> dict | None:
-    """Prefer the lean dedicated baseline artifact, with support for the first build's general artifact."""
+    """Use the historical dedicated baseline if present; otherwise use the retained full installer artifact."""
     wanted = f"bpq-ota-baseline-{platform_name}-build-{run_number}"
     legacy = f"fault-assistant-{platform_name}-build-{run_number}"
     usable = [item for item in artifacts if not item.get("expired")]

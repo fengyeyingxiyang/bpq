@@ -107,15 +107,17 @@ jobs:
             dist/release/*.zip
             dist/release/*.tar.gz
           overwrite_files: false
-      - name: Upload this full installer as the next OTA baseline
+      - name: Upload full installer (also retained as the next OTA baseline)
         if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
-          name: bpq-ota-baseline-${{ matrix.name }}-build-${{ github.run_number }}
+          name: fault-assistant-${{ matrix.name }}-build-${{ github.run_number }}
+          # The exact same full installer is the next build's OTA comparison baseline.
+          # Retain it long enough that the next successful build can reuse it.
           path: dist/release/fault-assistant-${{ matrix.name }}.*
           retention-days: 90
           if-no-files-found: error
-      - name: Upload full installer as Actions artifact
+      - name: Upload incremental OTA as a separate Actions artifact
         if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
