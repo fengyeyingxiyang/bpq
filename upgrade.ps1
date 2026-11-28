@@ -61,6 +61,15 @@ try {
     Copy-Item -LiteralPath $NewInternal -Destination $StagedInternal -Recurse
     if (Test-Path -LiteralPath $TargetInternal) { Remove-Item -LiteralPath $TargetInternal -Recurse -Force }
     Move-Item -LiteralPath $StagedInternal -Destination $TargetInternal
+    $NewRoot = $NewExe.Directory.FullName
+    foreach ($helperName in @('upgrade.ps1', 'upgrade.sh', 'ota_apply.ps1', 'ota_apply.sh')) {
+        $sourceHelper = Join-Path $NewRoot $helperName
+        $targetHelper = Join-Path $InstallDir $helperName
+        if ((Test-Path -LiteralPath $sourceHelper -PathType Leaf) -and
+            ([IO.Path]::GetFullPath($sourceHelper) -ne [IO.Path]::GetFullPath($targetHelper))) {
+            Copy-Item -LiteralPath $sourceHelper -Destination $targetHelper -Force
+        }
+    }
     $started = Start-Process -FilePath $TargetExe -WorkingDirectory $InstallDir -PassThru
     Log "Full package update started new process PID=$($started.Id). Backup=$BackupRoot"
     Write-Host "迁移完成。已启动新版程序（PID=$($started.Id)）。.env、data、local、manuals 保持不变。"
