@@ -76,7 +76,11 @@ jobs:
           python-version: "3.12"
       - run: python packaging/write_build_info.py
       - run: pip install -r requirements.txt pyinstaller
-      - run: pyinstaller --noconfirm fault-assistant.spec
+      - name: Build deterministic onedir executable
+        run: pyinstaller --noconfirm fault-assistant.spec
+        env:
+          PYTHONHASHSEED: "0"
+          SOURCE_DATE_EPOCH: "1704067200"
       - run: python packaging/make_release.py ${{ matrix.name }}
       - name: Download previous full installer for OTA diff baseline
         env:
