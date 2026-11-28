@@ -85,6 +85,40 @@ def test_builder_includes_only_changed_files_and_deletes(tmp_path, monkeypatch, 
     assert "_internal/app/removed.py" in manifest["deletes"]
 
 
+
+@pytest.mark.parametrize("platform_name", ["windows-x64", "linux-x64"])
+def test_builder_preserves_zero_byte_py_typed_marker_file(tmp_path, monkeypatch, platform_name):
+    current = tmp_path / "current"
+    dist = tmp_path / "dist"
+    (dist / "release").mkdir(parents=True)
+    _write_bundle(current, platform_name, "empty123", {"certifi/py.typed": b""})
+    helper_name = "ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh"
+    (tmp_path / helper_name).write_text("helper", encoding="utf-8")
+
+    monkeypatch.setattr(make_ota, "ROOT", tmp_path)
+    monkeypatch.setattr(make_ota, "BUNDLE", current)
+    monkeypatch.setattr(make_ota, "DIST", dist)
+    output = make_ota.build(platform_name, None, force_full=True)
+
+    if platform_name == "windows-x64":
+        with zipfile.ZipFile(output) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            marker_bytes = archive.read("payload/_internal/certifi/py.typed")
+    else:
+        with tarfile.open(output, "r:gz") as archive:
+            manifest = json.load(archive.extractfile("manifest.json"))
+            marker_bytes = archive.extractfile("payload/_internal/certifi/py.typed").read()
+
+    marker = "_internal/certifi/py.typed"
+    assert marker in manifest["files"]
+    assert manifest["files"][marker]["size"] == 0
+    assert manifest["files"][marker]["sha256"] == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert marker_bytes == b""
+
+    from app.routes_upgrade import validate_ota_archive
+    checked = validate_ota_archive(output, platform_name, "V1.01")
+    assert checked["files"][marker]["size"] == 0
+
 def test_builder_falls_back_to_full_bootstrap_for_old_onefile_baseline(tmp_path, monkeypatch):
     current = tmp_path / "current"
     current.mkdir()

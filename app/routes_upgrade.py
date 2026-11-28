@@ -181,7 +181,7 @@ def validate_ota_archive(path: Path, platform_name: str, current_version: str, c
             if not isinstance(metadata, dict):
                 raise OTAValidationError(f"{name} 的校验信息无效")
             declared_size, declared_hash = metadata.get("size"), metadata.get("sha256")
-            if isinstance(declared_size, bool) or not isinstance(declared_size, int) or declared_size < 1:
+            if isinstance(declared_size, bool) or not isinstance(declared_size, int) or declared_size < 0:
                 raise OTAValidationError(f"{name} 的文件大小无效")
             if not re.fullmatch(r"[0-9a-f]{64}", str(declared_hash or "")):
                 raise OTAValidationError(f"{name} 的 SHA256 格式无效")

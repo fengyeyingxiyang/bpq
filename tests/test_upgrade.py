@@ -88,6 +88,26 @@ def test_valid_windows_full_package_checks_all_hashes(tmp_path):
     assert checked["full_update"] is True
 
 
+
+@pytest.mark.parametrize("platform_name", ["windows-x64", "linux-x64"])
+def test_zero_byte_runtime_marker_file_is_valid(tmp_path, platform_name):
+    """PyInstaller bundles may contain zero-byte PEP 561 marker files such as certifi/py.typed."""
+    path = tmp_path / ("update.zip" if platform_name == "windows-x64" else "update.tar.gz")
+    manifest, files, helper, helper_data = _manifest(platform_name)
+    marker = "_internal/certifi/py.typed"
+    empty_hash = hashlib.sha256(b"").hexdigest()
+    manifest["files"][marker] = {"size": 0, "sha256": empty_hash}
+    files[marker] = b""
+
+    if platform_name == "windows-x64":
+        _write_zip(path, manifest, files, helper, helper_data)
+    else:
+        _write_tar(path, manifest, files, helper, helper_data)
+
+    checked = validate_ota_archive(path, platform_name, "V1.01")
+    assert checked["files"][marker]["size"] == 0
+    assert checked["files"][marker]["sha256"] == empty_hash
+
 def test_valid_linux_delta_requires_exact_base_commit(tmp_path):
     path = tmp_path / "update.tar.gz"
     manifest, files, helper, helper_data = _manifest(
