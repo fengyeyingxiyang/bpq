@@ -30,14 +30,14 @@ README = """设备故障查询— 单文件版
 
 说明
 - data 文件夹是故障码库，可直接用文本编辑器增删条目，重启程序后生效。格式见在线仓库 README。
-- 升级：Windows 在本目录运行 upgrade.ps1；Linux 用 bash upgrade.sh；Docker 在 docker-compose.yml 所在目录运行 bash upgrade.sh（Windows PowerShell 可运行 .\\upgrade.ps1）。
+- 升级：Windows / Linux 独立版可登录管理页“设置 → 软件升级”，选择对应平台的 OTA 升级包，先校验再确认安装；也可继续使用本目录的 upgrade.ps1 / upgrade.sh 手动升级。Docker 仍按原方式更新。
   独立程序更新只替换程序文件，.env、data、local 和 manuals 保留；Docker 更新只拉新镜像，.env、data 和 local-data 数据卷保留。
 - 如果仓库是私有的，自动下载需要 GitHub CLI 并先执行一次 gh auth login；也可以先在浏览器下载 Releases 更新包，再把包路径交给升级脚本。
 - 版本号显示为 V1.01：小功能升级只增加末尾数字（V1.02），重大版本升级增加最前面的数字（V2.01）。发布 tag 使用对应的 v1.1.0、v1.2.0、v2.1.0。
 - Windows 首次运行会弹出防火墙提示，请选择“允许访问”（专用网络），否则手机连不上。
 - Windows 可能提示“未知发布者”（程序没有代码签名），选择“更多信息 → 仍要运行”。
 - 查询页没有密码，请只在厂内局域网使用；管理页需要 ADMIN_TOKEN。
-- 长期运行请用 systemd（Linux）或“任务计划程序 / NSSM”（Windows）托管。
+- 长期运行可用 systemd（Linux）或“任务计划程序 / NSSM”（Windows）托管。注意：后台 OTA 自升级目前仅适用于直接启动的独立程序，不会控制这些服务管理器；服务托管部署请先由服务管理器停止服务，再运行 upgrade.sh / upgrade.ps1 手动替换，最后由服务管理器启动。
 """
 
 
@@ -55,6 +55,8 @@ def main() -> None:
     shutil.copy2(ROOT / ".env.example", folder / ".env")  # ready to edit; the program reads .env only
     shutil.copy2(ROOT / "upgrade.ps1", folder / "upgrade.ps1")
     shutil.copy2(ROOT / "upgrade.sh", folder / "upgrade.sh")
+    shutil.copy2(ROOT / "ota_apply.ps1", folder / "ota_apply.ps1")
+    shutil.copy2(ROOT / "ota_apply.sh", folder / "ota_apply.sh")
     (folder / "使用说明.txt").write_text(README, encoding="utf-8")
     info = ROOT / "app" / "build_info.json"
     if info.is_file():

@@ -46,6 +46,10 @@ def check_admin_extras(port: int) -> None:
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
         h = json.load(r)
     assert h.get("version") and h.get("version_label"), h
+    ota = call("GET", "/api/admin/upgrade/status")
+    expected_platform = "windows-x64" if sys.platform == "win32" else "linux-x64"
+    assert ota["supported"] and ota["platform"] == expected_platform, ota
+    print("local OTA endpoint ok:", ota["platform"], ota["version"])
     res = call("POST", "/api/admin/backups/run", b"{}")
     assert res["items"] and res["items"][0]["name"].endswith(".zip"), res
     ex = call("GET", "/api/admin/expert/text")
@@ -56,6 +60,7 @@ def check_admin_extras(port: int) -> None:
 def main() -> int:
     folder = Path(sys.argv[1]).resolve()
     exe = next(p for p in folder.glob("fault-assistant*") if p.is_file() and p.suffix in ("", ".exe"))
+    assert (folder / "ota_apply.ps1").is_file() and (folder / "ota_apply.sh").is_file(), "OTA helper scripts are missing from the standalone installer"
     port = 18080
     env = {**os.environ, "PORT": str(port), "LLM_PROVIDER": "none", "ADMIN_TOKEN": "smoke-token"}
     # Log to a file, not a pipe: on Windows the real server is a child of the PyInstaller launcher
