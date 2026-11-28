@@ -197,6 +197,55 @@ def test_ota_log_is_written_and_flushed(tmp_path):
     assert content.startswith("[")
 
 
+
+def test_windows_updater_helper_is_ascii_and_has_explicit_handshake():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    helper = (root / "ota_apply.ps1").read_bytes()
+    assert all(byte < 128 for byte in helper)
+    source = helper.decode("ascii")
+    assert "BPQ_OTA_HELPER_READY" in source
+    assert "Get-SafePath" in source
+
+
+def test_windows_updater_preflight_runs_before_process_launch(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from app.routes_upgrade import _powershell_preflight
+
+    helper = tmp_path / "ota_apply.ps1"
+    helper.write_text("Write-Output 'safe'", encoding="ascii")
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        return SimpleNamespace(returncode=0, stdout="BPQ_OTA_PARSE_OK", stderr="")
+
+    monkeypatch.setattr("app.routes_upgrade.subprocess.run", fake_run)
+    log = tmp_path / ".ota-update.log"
+    assert _powershell_preflight(helper, "powershell.exe", log) is True
+    assert calls
+    assert "-EncodedCommand" in calls[0][0]
+    assert "PowerShell syntax preflight passed." in log.read_text(encoding="utf-8")
+
+
+def test_windows_updater_preflight_failure_keeps_old_process_running(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from app.routes_upgrade import _powershell_preflight
+
+    helper = tmp_path / "ota_apply.ps1"
+    helper.write_text("this is not valid powershell", encoding="ascii")
+    monkeypatch.setattr(
+        "app.routes_upgrade.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr="ParserError"),
+    )
+    log = tmp_path / ".ota-update.log"
+    assert _powershell_preflight(helper, "powershell.exe", log) is False
+    logged = log.read_text(encoding="utf-8")
+    assert "preflight FAILED" in logged
+    assert "old application was NOT stopped" in logged
+
+
 def test_windows_updater_avoids_reserved_powershell_pid_parameter():
     from pathlib import Path
 
