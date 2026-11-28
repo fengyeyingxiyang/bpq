@@ -342,7 +342,7 @@
     <section id="tab-tools" class="hide">
       <div class="card">
         <h2>软件升级</h2>
-        <div class="sub">Windows / Linux 独立版支持在这里上传本地 OTA 包。请使用与当前系统平台一致的 OTA 包；Docker 部署仍按原有镜像升级方式操作。</div>
+        <div class="sub">Windows / Linux x64 目录版支持文件级增量升级：只传输发生变化的程序文件。V1.01 旧单文件版需要先用一次新版完整安装包迁移；Docker 部署仍按原有镜像方式升级。</div>
         <div id="otaCurrent" class="sub" style="margin:8px 0">正在读取当前版本…</div>
         <label for="otaFile">选择 OTA 升级包（Windows：.zip；Linux：.tar.gz）</label>
         <input id="otaFile" type="file" accept=".zip,.tar.gz">
@@ -352,7 +352,7 @@
         </div>
         <div id="otaDetail" class="sub"></div>
         <div id="otaMsg"></div>
-        <div class="sub" style="margin-top:8px">升级前会保留当前程序备份；安装时独立程序会自动停止、替换并重启。升级只替换主程序，不会覆盖 .env、data、local、manuals、数据库或本厂录入内容。若新程序启动检查失败，会自动恢复旧程序。<b>注意：</b>目前 OTA 自升级仅适用于直接启动的独立程序；由 systemd、NSSM、Windows 任务计划程序等服务管理器托管时，不要从这里升级，请由服务管理器停止服务、运行安装目录里的 upgrade.sh / upgrade.ps1，再由服务管理器启动。</div>
+        <div class="sub" style="margin-top:8px">增量升级只替换发生变化的程序文件，并清理新版不再使用的程序文件；升级前会备份所有受影响文件。<b>.env、外置 data、local、manuals 和本厂资料不会被覆盖。</b>如果启动检查失败，会自动回滚并尝试重新启动旧版本。目录版增量包要求匹配基准提交号，不能跨版本跳装。<b>注意：</b>旧单文件版必须先用一次完整安装包迁移；systemd、NSSM、Windows 任务计划程序托管的服务仍需由服务管理器负责停止和启动。</div>
       </div>
       <div class="card">
         <h2>大模型设置（可选）</h2>
@@ -1297,14 +1297,14 @@
         (m.build ? '，构建 ' + m.build : '') +
         (m.commit ? '，提交 ' + m.commit : '') + '。升级包文件完整性校验通过。';
       $('otaApply').disabled = false;
-      msg('otaMsg', '升级包已就绪。确认后服务将自动停止、替换程序并重启。', 'ok');
+      msg('otaMsg', m.full_update ? '完整迁移包已就绪。确认后将安装全部程序文件。' : '增量包已就绪。确认后只替换清单中的变更文件。', 'ok');
     }).catch(function (e) { otaPackageId = ''; msg('otaMsg', e.message, 'err'); })
       .finally(function () { $('otaUpload').disabled = false; });
   };
   $('otaApply').onclick = function () {
     if (!otaPackageId) return;
     if (!confirm('即将升级到 ' + ($('otaDetail').textContent || '新版本') +
-      '\n\n升级期间服务会短暂中断；程序文件会备份，用户数据和配置不会被覆盖。确认继续？')) return;
+      '\n\n升级期间服务会短暂中断；只更新程序文件，用户数据和配置不会被覆盖。发生启动故障会自动回滚。确认继续？')) return;
     $('otaApply').disabled = true;
     apiJson('POST', '/upgrade/apply', { package_id: otaPackageId }).then(function (j) {
       msg('otaMsg', j.message || '升级任务已启动，服务即将重启。', 'ok');
