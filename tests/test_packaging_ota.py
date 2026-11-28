@@ -110,3 +110,23 @@ def test_builder_falls_back_to_full_bootstrap_for_old_onefile_baseline(tmp_path,
     assert manifest["full_update"] is True
     assert manifest["base_commit"] == ""
     assert "fault-assistant.exe" in manifest["files"]
+
+
+def test_previous_release_selection_uses_newest_release_not_api_list_order():
+    downloader_path = Path(__file__).resolve().parents[1] / "packaging" / "download_previous_release.py"
+    spec = importlib.util.spec_from_file_location("bpq_download_previous_release", downloader_path)
+    downloader = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(downloader)
+
+    filename = "fault-assistant-windows-x64.zip"
+    releases = [
+        {"tag_name": "build-3", "created_at": "2026-11-28T01:00:00Z", "assets": [{"name": filename}]},
+        {"tag_name": "build-16", "created_at": "2026-11-28T07:00:00Z", "assets": [{"name": filename}]},
+        {"tag_name": "build-92", "created_at": "2026-11-28T09:00:00Z", "assets": [{"name": filename}]},
+        {"tag_name": "build-93", "created_at": "2026-11-28T10:00:00Z", "assets": [{"name": filename}]},
+        {"tag_name": "draft-newer", "draft": True, "created_at": "2026-11-28T11:00:00Z", "assets": [{"name": filename}]},
+    ]
+
+    previous = downloader.select_previous_release(releases, "build-93", filename)
+    assert previous["tag_name"] == "build-92"
