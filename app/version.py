@@ -14,7 +14,7 @@ PATH = BUNDLE_DIR / "app" / "build_info.json"
 
 @lru_cache(maxsize=1)
 def info() -> dict:
-    """Return the user-facing Vmajor.minor version and build metadata."""
+    """Return the user-facing Vmajor.minor version and internal build metadata."""
     try:
         raw = json.loads(PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -31,8 +31,5 @@ def info() -> dict:
 
 
 def label() -> str:
-    """Short text for page footers: V1.01 (abc1234, 2026-11-25)."""
-    i = info()
-    extra = ", ".join(x for x in (i["commit"], i["date"]) if x)
-    return f"{i['version']}" + (f"（{extra}）" if extra else "")
-
+    """User-facing page label: V1.01. Build/commit/date remain internal for OTA validation."""
+    return info()["version"]
