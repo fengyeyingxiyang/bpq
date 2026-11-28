@@ -155,7 +155,7 @@ def validate_ota_archive(path: Path, platform_name: str, current_version: str, c
                 raise OTAValidationError("增量包没有基准提交号")
             if not current_commit or current_commit != base_commit:
                 raise OTAValidationError(
-                    f"当前程序提交号与增量包基准不一致（当前 {current_commit or '未知'}，需要 {base_commit}）；请按顺序升级或使用完整安装包"
+                    f"当前程序提交号与增量包基准不一致（当前 {current_commit or '未知'}，需要 {base_commit}）；请改用目标版本相同、文件名含 ota-full 的完整 OTA 包，无需逐版升级"
                 )
         files = manifest.get("files")
         if not isinstance(files, dict):

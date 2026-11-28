@@ -328,3 +328,17 @@ def test_windows_updater_captures_startup_output_and_checks_process_identity():
     assert "[string]$health.commit -eq [string]$manifest.commit" in helper
     assert "healthySince" in helper
     assert '"commit": version.info()["commit"]' in health
+
+
+def test_full_ota_can_skip_intermediate_patch_versions(tmp_path):
+    path = tmp_path / "full-v1.13.zip"
+    manifest, files, helper, helper_data = _manifest(
+        "windows-x64", version="V1.13", min_version="V1.01",
+        full_update=True, base_commit="",
+    )
+    _write_zip(path, manifest, files, helper, helper_data)
+    checked = validate_ota_archive(
+        path, "windows-x64", current_version="V1.11", current_commit="commit-of-v1.11"
+    )
+    assert checked["version"] == "V1.13"
+    assert checked["full_update"] is True

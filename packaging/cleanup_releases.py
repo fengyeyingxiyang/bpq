@@ -11,7 +11,7 @@ KEEP_TAG = "build-123"
 OBSOLETE_ASSET = "fault-assistant-ota-windows-x64-build106.zip"
 DEFAULT_ARTIFACT_MAX_MB = 400
 DEFAULT_ARTIFACT_TARGET_MB = 300
-BPQ_ARTIFACT = re.compile(r"^(bpq-ota-baseline|fault-assistant-ota|fault-assistant)-(linux-x64|windows-x64)-build-(\d+)$")
+BPQ_ARTIFACT = re.compile(r"^(bpq-ota-baseline|fault-assistant-ota-full|fault-assistant-ota|fault-assistant)-(linux-x64|windows-x64)-build-(\d+)$")
 
 
 def cleanup_plan(releases: list[dict], keep_tag: str = KEEP_TAG) -> tuple[dict, list[dict], list[dict]]:

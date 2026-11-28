@@ -103,7 +103,10 @@ def write_archive(platform_name: str, destination: Path, manifest_raw: bytes, ch
                 with path.open("rb") as stream:
                     t.addfile(item, stream)
 
-def build(platform_name: str, base_archive: Path | None, output_name: str | None = None) -> Path:
+def build(platform_name: str, base_archive: Path | None, output_name: str | None = None, force_full: bool = False) -> Path:
+    if force_full:
+        # A complete fallback package must never inherit a runner-cached OTA baseline.
+        base_archive = None
     current = runtime_files(BUNDLE, platform_name)
     try:
         info = json.loads((BUNDLE / "_internal" / "app" / "build_info.json").read_text(encoding="utf-8"))
@@ -120,7 +123,7 @@ def build(platform_name: str, base_archive: Path | None, output_name: str | None
                 if base_info.get("commit"):
                     baseline_hashes = {k: sha256(v) for k, v in runtime_files(base_bundle, platform_name).items()}
     expected_base_commit = os.environ.get("OTA_EXPECTED_BASE_COMMIT", "").strip()
-    if expected_base_commit and str(base_info.get("commit") or "") != expected_base_commit:
+    if expected_base_commit and not force_full and str(base_info.get("commit") or "") != expected_base_commit:
         raise RuntimeError(
             f"OTA baseline mismatch: expected {expected_base_commit}, "
             f"found {base_info.get('commit') or 'unknown'}"
@@ -165,9 +168,10 @@ if __name__ == "__main__":
     parser.add_argument("platform", choices=("windows-x64", "linux-x64"))
     parser.add_argument("--base-archive", type=Path)
     parser.add_argument("--output-name", help="Optional OTA archive filename (for parallel baseline-specific packages).")
+    parser.add_argument("--full", action="store_true", help="Build a standalone full OTA and ignore any incremental baseline.")
     args = parser.parse_args()
-    if args.base_archive is None:
+    if args.base_archive is None and not args.full:
         filename = f"fault-assistant-{args.platform}.zip" if args.platform == "windows-x64" else f"fault-assistant-{args.platform}.tar.gz"
         candidate = Path(os.environ.get("RUNNER_TEMP", ".")) / "ota-base" / filename
         args.base_archive = candidate if candidate.is_file() else None
-    build(args.platform, args.base_archive, args.output_name)
+    build(args.platform, args.base_archive, args.output_name, force_full=args.full)

@@ -293,3 +293,47 @@ def test_linux_symlinked_library_is_shipped_as_regular_ota_payload(tmp_path, mon
     assert manifest["full_update"] is False
     assert "_internal/libfixture.so" in manifest["files"]
     assert "_internal/libfixture.so" not in manifest["deletes"]
+
+
+@pytest.mark.parametrize("platform_name", ["windows-x64", "linux-x64"])
+def test_builder_can_force_standalone_full_ota_even_with_a_valid_baseline(tmp_path, monkeypatch, platform_name):
+    current = tmp_path / "current"
+    base = tmp_path / "base"
+    dist = tmp_path / "dist"
+    (dist / "release").mkdir(parents=True)
+    _write_bundle(base, platform_name, "base123", {
+        "app/unchanged.py": b"same",
+        "app/changed.py": b"old",
+    })
+    _write_bundle(current, platform_name, "new1234", {
+        "app/unchanged.py": b"same",
+        "app/changed.py": b"new",
+        "app/added.py": b"added",
+    })
+    baseline = tmp_path / ("baseline.zip" if platform_name == "windows-x64" else "baseline.tar.gz")
+    _archive_bundle(base, baseline, platform_name)
+    helper_name = "ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh"
+    (tmp_path / helper_name).write_text("helper", encoding="utf-8")
+
+    monkeypatch.setattr(make_ota, "ROOT", tmp_path)
+    monkeypatch.setattr(make_ota, "BUNDLE", current)
+    monkeypatch.setattr(make_ota, "DIST", dist)
+    monkeypatch.setenv("OTA_EXPECTED_BASE_COMMIT", "intentionally-not-the-baseline")
+    output_name = "full-fallback.zip" if platform_name == "windows-x64" else "full-fallback.tar.gz"
+    output = make_ota.build(platform_name, baseline, output_name, force_full=True)
+
+    if platform_name == "windows-x64":
+        with zipfile.ZipFile(output) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            payload_names = {n[len("payload/"):] for n in archive.namelist() if n.startswith("payload/")}
+    else:
+        with tarfile.open(output, "r:gz") as archive:
+            manifest = json.load(archive.extractfile("manifest.json"))
+            payload_names = {n[len("payload/"):] for n in archive.getnames() if n.startswith("payload/")}
+
+    expected_runtime = set(make_ota.runtime_files(current, platform_name))
+    assert manifest["full_update"] is True
+    assert manifest["base_commit"] == ""
+    assert manifest["base_build"] == ""
+    assert set(manifest["files"]) == payload_names == expected_runtime
+    assert manifest["deletes"] == []

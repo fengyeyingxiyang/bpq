@@ -38,14 +38,15 @@ def test_artifact_cleanup_keeps_newest_of_each_family_branch_and_platform():
     artifacts, i = [], 0
     families = (("bpq-ota-baseline", "linux-x64"), ("bpq-ota-baseline", "windows-x64"),
                 ("fault-assistant", "linux-x64"), ("fault-assistant", "windows-x64"),
-                ("fault-assistant-ota", "linux-x64"), ("fault-assistant-ota", "windows-x64"))
+                ("fault-assistant-ota", "linux-x64"), ("fault-assistant-ota", "windows-x64"),
+                ("fault-assistant-ota-full", "linux-x64"), ("fault-assistant-ota-full", "windows-x64"))
     for build, created in ((9, "2026-11-28T10:00:00Z"), (10, "2026-11-28T12:00:00Z")):
         for family, platform in families:
             i += 1
             artifacts.append(_artifact(i, f"{family}-{platform}-build-{build}", 40, created))
     selected, total = cleanup.artifact_cleanup_plan(artifacts, max_bytes=400, target_bytes=240)
-    assert total == 480
-    assert {a["id"] for a in selected} == {1, 2, 3, 4, 5, 6}
+    assert total == 640
+    assert {a["id"] for a in selected} == set(range(1, 9))
 
 
 def test_artifact_cleanup_preserves_latest_baseline_for_each_branch():

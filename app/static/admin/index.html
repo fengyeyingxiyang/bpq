@@ -338,7 +338,7 @@
     <section id="tab-tools" class="hide">
       <div class="card">
         <h2>软件升级</h2>
-        <div class="sub">Windows / Linux x64 目录版支持文件级增量升级：只传输发生变化的程序文件。旧单文件版需要先用一次新版完整安装包迁移。</div>
+        <div class="sub">每次发布同时提供两种 OTA：优先使用体积较小的增量包；如果提示“增量包基准不一致”，请改用同一目标版本/构建号、文件名含 <b>ota-full</b> 的完整 OTA 包，无需逐版升级。完整包包含全部程序文件，体积较大。</div>
         <div id="otaCurrent" class="sub" style="margin:8px 0">正在读取当前版本…</div>
         <label for="otaFile">选择 OTA 升级包（Windows：.zip；Linux：.tar.gz）</label>
         <input id="otaFile" type="file" accept=".zip,.tar.gz">
@@ -348,7 +348,7 @@
         </div>
         <div id="otaDetail" class="sub"></div>
         <div id="otaMsg"></div>
-        <div class="sub" style="margin-top:8px">增量升级只替换发生变化的程序文件，并清理新版不再使用的程序文件；升级前会备份所有受影响文件。<b>.env、外置 data、local、manuals 和本厂资料不会被覆盖。</b>如果启动检查失败，会自动回滚并尝试重新启动旧版本。目录版增量包要求匹配基准提交号，不能跨版本跳装。<b>注意：</b>旧单文件版必须先用一次完整安装包迁移；systemd、NSSM、Windows 任务计划程序托管的服务仍需由服务管理器负责停止和启动。</div>
+        <div class="sub" style="margin-top:8px">增量升级只替换发生变化的程序文件，并清理新版不再使用的程序文件；升级前会备份所有受影响文件。<b>.env、外置 data、local、manuals 和本厂资料不会被覆盖。</b>如果启动检查失败，会自动回滚并尝试重新启动旧版本。增量包必须匹配其基准提交号；不匹配时使用目标版本相同、文件名含 <b>ota-full</b> 的完整 OTA 包即可，不需要逐版安装。<b>注意：</b>旧单文件版必须先用一次完整安装包迁移；systemd、NSSM、Windows 任务计划程序托管的服务仍需由服务管理器负责停止和启动。</div>
       </div>
       <div class="card">
         <h2>程序运行控制</h2>
@@ -1298,10 +1298,10 @@
       $('otaDetail').textContent = '校验通过：' + m.platform + '，目标版本 ' + m.version +
         (m.build ? '，构建 ' + m.build : '') +
         (m.commit ? '，提交 ' + m.commit : '') +
-        (m.full_update ? '；完整迁移包' : '；增量包，' + Object.keys(m.files || {}).length + ' 个变更文件、' + (m.deletes || []).length + ' 个删除文件') +
+        (m.full_update ? '；完整 OTA 包（包含全部程序文件）' : '；增量包，' + Object.keys(m.files || {}).length + ' 个变更文件、' + (m.deletes || []).length + ' 个删除文件') +
         (m.base_commit ? '；基准提交 ' + m.base_commit.slice(0, 12) : '') + '。文件校验通过。';
       $('otaApply').disabled = false;
-      msg('otaMsg', m.full_update ? '完整迁移包已就绪。确认后将安装全部程序文件。' : '增量包已就绪。确认后只替换清单中的变更文件。', 'ok');
+      msg('otaMsg', m.full_update ? '完整 OTA 包已就绪。确认后将安装全部程序文件，可跨过中间小版本直接升级。' : '增量包已就绪。确认后只替换清单中的变更文件。', 'ok');
     }).catch(function (e) { otaPackageId = ''; msg('otaMsg', e.message, 'err'); })
       .finally(function () { $('otaUpload').disabled = false; });
   };
