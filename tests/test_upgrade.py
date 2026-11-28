@@ -267,3 +267,17 @@ def test_windows_updater_avoids_reserved_powershell_pid_parameter():
     assert "$OldProcessId" in helper
     assert "[int]$ParentPid" not in helper
     assert '"-OldProcessId", str(pid)' in launcher
+
+
+
+def test_windows_updater_uses_explicit_process_start_and_logs_diagnostics():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    helper = (root / "ota_apply.ps1").read_text(encoding="ascii")
+    assert "System.Diagnostics.ProcessStartInfo" in helper
+    assert "UseShellExecute = $false" in helper
+    assert "WorkingDirectory = $fullWorkingDirectory" in helper
+    assert "Process start exception" in helper
+    assert "Exception details:" in helper
+    assert "Start-Process" not in helper
