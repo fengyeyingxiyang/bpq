@@ -31,7 +31,14 @@ def main() -> None:
     print(f"  手机/电脑浏览器访问： http://{_lan_ip()}:{port}")
     print(f"  大模型： {llm.provider if llm.enabled else '未配置（只显示手册条目）'}")
     print("  关闭此窗口即停止服务\n")
-    uvicorn.run(app, host=host, port=port, log_level="info", loop="asyncio", http="h11", ws="none", lifespan="on")
+    config = uvicorn.Config(app, host=host, port=port, log_level="info",
+                            loop="asyncio", http="h11", ws="none", lifespan="on")
+    server = uvicorn.Server(config)
+    app.state.uvicorn_server = server
+    try:
+        server.run()
+    finally:
+        app.state.uvicorn_server = None
 
 
 if __name__ == "__main__":

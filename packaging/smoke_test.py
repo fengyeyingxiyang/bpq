@@ -177,6 +177,29 @@ def check_local_ota_restart(folder: Path, port: int, env: dict, proc: subprocess
         print("local OTA upload/apply + automatic restart ok:", platform_name, version)
 
 
+def check_graceful_shutdown(port: int) -> None:
+    """Verify a hidden/detached post-OTA process can be stopped through the admin API."""
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/admin/shutdown",
+        data=b"{}",
+        method="POST",
+        headers={"Authorization": "Bearer smoke-token", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=20) as response:
+        result = json.load(response)
+    assert result.get("ok"), result
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=2):
+                pass
+        except OSError:
+            print("graceful shutdown endpoint ok")
+            return
+        time.sleep(0.5)
+    raise AssertionError("Graceful shutdown request was accepted but the server still responds to health checks")
+
+
 def kill_packaged_processes(exe: Path, proc: subprocess.Popen) -> None:
     """Clean both the original launcher and the process spawned by the OTA helper."""
     if sys.platform == "win32":
@@ -239,6 +262,7 @@ def main() -> int:
         check_drawings(port)
         check_admin_extras(port)
         check_local_ota_restart(folder, port, env, proc, exe)
+        check_graceful_shutdown(port)
         print("smoke test passed")
         return 0
     finally:

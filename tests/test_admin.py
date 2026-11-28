@@ -28,6 +28,22 @@ def png() -> bytes:
     return buf.getvalue()
 
 
+def test_graceful_shutdown_requires_managed_server(client):
+    r = client.post("/api/admin/shutdown", headers=H)
+    assert r.status_code == 409
+    assert "没有可控的服务实例" in r.json()["detail"]
+
+
+def test_admin_can_gracefully_shutdown_server(client, monkeypatch):
+    from types import SimpleNamespace
+    server = SimpleNamespace(should_exit=False)
+    monkeypatch.setattr(main.app.state, "uvicorn_server", server, raising=False)
+    r = client.post("/api/admin/shutdown", headers=H)
+    assert r.status_code == 202, r.text
+    assert r.json()["ok"] is True
+    assert server.should_exit is True
+
+
 def test_requires_token(client):
     assert client.get("/api/admin/entries").status_code == 401
     assert client.get("/api/admin/entries", headers={"Authorization": "Bearer nope"}).status_code == 401

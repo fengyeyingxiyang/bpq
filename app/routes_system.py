@@ -6,7 +6,7 @@ import re
 import time
 from pathlib import Path
 
-from fastapi import HTTPException, Request
+from fastapi import BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -20,6 +20,24 @@ from .store import KINDS
 
 from .deps import accounts, equip, events, flows, kb, llm, notifier, settings, snaps, store, usage
 from .core import DEFAULT_SUBTITLE, DEFAULT_TITLE, _note, _site, _site_path, admin
+
+
+def _request_server_shutdown(server) -> None:
+    """Ask Uvicorn to complete its normal graceful shutdown sequence."""
+    server.should_exit = True
+
+
+@admin.post("/shutdown", status_code=202)
+def admin_shutdown(request: Request, background_tasks: BackgroundTasks) -> dict:
+    """Gracefully stop the local BPQ server; only an administrator may do this."""
+    if request.state.role != "admin":
+        raise HTTPException(403, "只有管理员令牌可以关闭程序")
+    server = getattr(request.app.state, "uvicorn_server", None)
+    if server is None or not hasattr(server, "should_exit"):
+        raise HTTPException(409, "当前启动方式没有可控的服务实例，无法从页面关闭程序")
+    _note(request, "管理员请求关闭程序")
+    background_tasks.add_task(_request_server_shutdown, server)
+    return {"ok": True, "message": "关闭请求已收到，程序正在安全停止。不会删除资料和配置；需要在服务器上重新启动程序才能恢复。"}
 
 
 @admin.get("/ping")

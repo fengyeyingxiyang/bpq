@@ -351,6 +351,12 @@
         <div class="sub" style="margin-top:8px">增量升级只替换发生变化的程序文件，并清理新版不再使用的程序文件；升级前会备份所有受影响文件。<b>.env、外置 data、local、manuals 和本厂资料不会被覆盖。</b>如果启动检查失败，会自动回滚并尝试重新启动旧版本。目录版增量包要求匹配基准提交号，不能跨版本跳装。<b>注意：</b>旧单文件版必须先用一次完整安装包迁移；systemd、NSSM、Windows 任务计划程序托管的服务仍需由服务管理器负责停止和启动。</div>
       </div>
       <div class="card">
+        <h2>程序运行控制</h2>
+        <div class="sub">关闭后所有浏览器暂时无法访问；需要在服务器上重新启动程序。不会删除知识库、资料、配置或备份。由 systemd、NSSM 或任务计划程序托管的服务，请使用对应服务管理器停止。</div>
+        <div class="actions"><button class="danger" id="btnShutdown">关闭程序</button></div>
+        <div id="shutdownMsg"></div>
+      </div>
+      <div class="card">
         <h2>大模型设置（可选）</h2>
         <div class="sub">不设置（选“不用大模型”）＝纯模板：故障查询只显示库里的条目和排查清单，改造方案只显示方案模板，现场离线也能用。设置后＝模板＋大模型：模型会按你的设备情况改写，但仍以模板和手册为准。保存后立即生效，不用重启。密钥只保存在服务器的 local 文件夹里，不会出现在备份 zip 中。</div>
         <div id="llmNow" class="sub"></div>
@@ -1309,7 +1315,18 @@
     }).catch(function (e) { $('otaApply').disabled = false; msg('otaMsg', e.message, 'err'); });
   };
 
-  var SHORT = { approve_cases: '审核现场案例', edit_entries: '维护条目', manuals: '资料与提取', equipment: '设备台账', knowledge: '方案与经验库', settings: '系统设置', backup: '备份与撤销', audit: '操作记录' };
+  $('btnShutdown').onclick = function () {
+    if (!confirm('确定关闭 BPQ 程序？关闭后所有用户都会暂时无法访问。\n\n程序不会关闭电脑，也不会删除任何资料。需要在服务器上重新启动程序。')) return;
+    $('btnShutdown').disabled = true;
+    apiJson('POST', '/shutdown', {}).then(function (j) {
+      msg('shutdownMsg', j.message || '停止请求已发送。', 'ok');
+    }).catch(function (e) {
+      $('btnShutdown').disabled = false;
+      msg('shutdownMsg', e.message, 'err');
+    });
+  };
+
+  var SHORT = '审核现场案例', edit_entries: '维护条目', manuals: '资料与提取', equipment: '设备台账', knowledge: '方案与经验库', settings: '系统设置', backup: '备份与撤销', audit: '操作记录' };
   function can() {
     var ps = (meta && meta.perms) || [];
     if (ps.indexOf('*') >= 0) return true;
@@ -1320,7 +1337,7 @@
   function applyPerms() {
     var rules = { '官方手册库': ['manuals'], '手册文件夹': ['manuals'], '新增资料': ['manuals'], '编辑资料': ['manuals'], '新增故障条目': ['edit_entries', 'approve_cases'], '编辑故障条目': ['edit_entries', 'approve_cases'],
       '没查到的代码': ['edit_entries'], 'Excel 导入': ['edit_entries'], '系列 / 品牌管理': ['edit_entries'], '新增设备': ['equipment'], '编辑设备': ['equipment'], '批量导入设备': ['equipment'],
-      '大模型设置': ['settings'], '页面标题': ['settings'], '通知': ['settings'], '重新读取手册库': ['settings'], '备份': ['backup'], '从备份恢复': ['backup'], '操作记录': ['audit'], '软件升级': ['*'],
+      '大模型设置': ['settings'], '页面标题': ['settings'], '通知': ['settings'], '重新读取手册库': ['settings'], '备份': ['backup'], '从备份恢复': ['backup'], '操作记录': ['audit'], '软件升级': ['*'], '程序运行控制': ['*'],
       '改造方案模板': ['knowledge'], '排查经验库': ['knowledge'], '排查流程': ['knowledge'], '账户与权限': ['*'] };
     Array.prototype.forEach.call(document.querySelectorAll('section .card'), function (c) {
       var h = c.querySelector('h2'); if (!h) return;

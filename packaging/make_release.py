@@ -20,7 +20,8 @@ README = """设备故障查询— 目录版
 - Linux：先解压新版 tar.gz，再运行其中的 upgrade.sh <新版 tar.gz 路径> <旧安装目录>。升级脚本只替换程序 EXE 和 _internal，不覆盖用户配置及数据。
 - 目录版后续 OTA 为文件级增量更新，只传输变化文件及删除清单。只替换程序文件，不覆盖 .env、外置 data、local、manuals 和本厂资料。
 - 增量包要求指定的基准提交；版本不匹配时会拒绝升级。请按顺序升级，或使用完整安装包。
-- 由 systemd、NSSM、Windows 任务计划程序托管时，请由服务管理器停止和启动程序，不要使用网页 OTA。
+- OTA 升级后程序会在后台启动，没有命令行窗口时，可在“知识库管理 → 设置 → 程序运行控制”中点击“关闭程序”；关闭后需要在服务器上重新启动程序。
+- 由 systemd、NSSM、Windows 任务计划程序托管时，请由服务管理器停止和启动程序，不要使用网页关闭或 OTA。
 - OTA 失败会回滚程序文件并尝试重新启动旧版本；过程写入安装目录 .ota-update.log。Windows PowerShell 启动器错误另记在 .ota-helper-console.log。
 
 其他
