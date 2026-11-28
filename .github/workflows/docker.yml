@@ -93,6 +93,21 @@ jobs:
           CURRENT_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
         run: python packaging/download_previous_release.py ${{ matrix.name }}
       - run: python packaging/make_ota.py ${{ matrix.name }}
+      - name: Download compatibility baseline for build-106 Windows installations
+        if: ${{ runner.os == 'Windows' && github.event_name != 'pull_request' && github.ref_name == 'codex/menu-ota-v101' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OTA_BASELINE_TAG: build-106
+          OTA_BASE_DIR: ${{ runner.temp }}/ota-base-build106
+        run: python packaging/download_previous_release.py windows-x64
+      - name: Build compatibility OTA for build-106 Windows installations
+        if: ${{ runner.os == 'Windows' && github.event_name != 'pull_request' && github.ref_name == 'codex/menu-ota-v101' }}
+        env:
+          OTA_EXPECTED_BASE_COMMIT: 3bc8974
+        run: >
+          python packaging/make_ota.py windows-x64
+          --base-archive "${{ runner.temp }}/ota-base-build106/fault-assistant-windows-x64.zip"
+          --output-name fault-assistant-ota-windows-x64-build106.zip
       - name: Smoke test the packaged binary
         run: python packaging/smoke_test.py dist/release/fault-assistant-${{ matrix.name }}
       # 直接上传到“发布”页：文件是单独的 zip/tar.gz，不经过 Actions 构建产物（后者会再套一层同名 zip，还占存储配额）。已发布的文件不会被自动删除或覆盖
