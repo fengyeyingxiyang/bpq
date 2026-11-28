@@ -342,7 +342,17 @@
     <section id="tab-tools" class="hide">
       <div class="card">
         <h2>软件升级</h2>
-        <div class="sub">当前版本显示在页面标题下。Docker Compose 在部署目录运行 <code>bash upgrade.sh</code>（Windows PowerShell 可运行 <code>upgrade.ps1</code>）；独立程序在安装目录运行对应脚本。已安装 GitHub CLI 并登录后会自动下载最新正式版；私有仓库也可先从 <a href="https://github.com/fengyeyingxiyang/bpq/releases/latest" target="_blank" rel="noopener">GitHub Releases</a> 下载包，再把文件路径传给脚本。旧安装首次升级时，从新包中的脚本指定现有安装目录即可。私有 GHCR 镜像首次需先运行一次 <code>docker login ghcr.io</code>。升级会保留 .env、data、local 和 manuals；Docker 的 local-data 数据卷也会保留。</div>
+        <div class="sub">Windows / Linux 独立版支持在这里上传本地 OTA 包。请使用与当前系统平台一致的 OTA 包；Docker 部署仍按原有镜像升级方式操作。</div>
+        <div id="otaCurrent" class="sub" style="margin:8px 0">正在读取当前版本…</div>
+        <label for="otaFile">选择 OTA 升级包（Windows：.zip；Linux：.tar.gz）</label>
+        <input id="otaFile" type="file" accept=".zip,.tar.gz">
+        <div class="actions" style="margin-top:8px">
+          <button id="otaUpload">上传并校验</button>
+          <button class="primary" id="otaApply" disabled>确认安装升级</button>
+        </div>
+        <div id="otaDetail" class="sub"></div>
+        <div id="otaMsg"></div>
+        <div class="sub" style="margin-top:8px">升级前会保留当前程序备份；安装时服务会自动重启。升级只替换主程序，不会覆盖 .env、data、local、manuals、数据库或本厂录入内容。若新程序启动检查失败，会自动恢复旧程序。</div>
       </div>
       <div class="card">
         <h2>大模型设置（可选）</h2>
@@ -490,7 +500,7 @@
       fill($('eReset'), [['', '（不填）']].concat(Object.keys(j.reset_labels).map(function (k) { return [k, j.reset_labels[k]]; })));
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
       applyPerms(); showStats(j.stats); showUndo(j);
-      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadAccounts(); loadDrawings(); loadBackups();
+      loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadAccounts(); loadDrawings(); loadBackups(); if (can('*')) loadUpgradeStatus();
       if (can('settings')) { loadNotify(); loadLlm(); }
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
@@ -1257,6 +1267,50 @@
       msg('nMsg', parts.join('；'), bad ? 'err' : 'ok');
     }).catch(function (e) { msg('nMsg', e.message, 'err'); });
   };
+
+  // ---- standalone OTA upgrade: local package only, administrator token only
+  var otaPackageId = '';
+  function loadUpgradeStatus() {
+    api('GET', '/upgrade/status').then(function (j) {
+      $('otaCurrent').textContent = '当前版本：' + (j.version_label || j.version || '未知') +
+        '；运行平台：' + (j.platform || '不支持的系统') +
+        (j.supported ? '；支持本地 OTA' : '；仅 Windows / Linux x64 独立版支持');
+      $('otaApply').disabled = true;
+      $('otaDetail').textContent = '';
+    }).catch(function (e) { msg('otaMsg', e.message, 'err'); });
+  }
+  $('otaUpload').onclick = function () {
+    var f = $('otaFile').files[0];
+    if (!f) { msg('otaMsg', '请先选择与当前系统平台一致的 OTA 升级包。', 'err'); return; }
+    var fd = new FormData(); fd.append('file', f);
+    $('otaUpload').disabled = true; $('otaApply').disabled = true;
+    msg('otaMsg', '正在上传并校验文件清单与 SHA256…', 'ok');
+    fetch('/api/admin/upgrade/upload', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token }, body: fd }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.detail || ('上传失败 HTTP ' + r.status));
+        return j;
+      });
+    }).then(function (j) {
+      otaPackageId = j.package_id;
+      var m = j.manifest || {};
+      $('otaDetail').textContent = '校验通过：' + m.platform + '，目标版本 ' + m.version +
+        (m.build ? '，构建 ' + m.build : '') +
+        (m.commit ? '，提交 ' + m.commit : '') + '。升级包文件完整性校验通过。';
+      $('otaApply').disabled = false;
+      msg('otaMsg', '升级包已就绪。确认后服务将自动停止、替换程序并重启。', 'ok');
+    }).catch(function (e) { otaPackageId = ''; msg('otaMsg', e.message, 'err'); })
+      .finally(function () { $('otaUpload').disabled = false; });
+  };
+  $('otaApply').onclick = function () {
+    if (!otaPackageId) return;
+    if (!confirm('即将升级到 ' + ($('otaDetail').textContent || '新版本') +
+      '\n\n升级期间服务会短暂中断；程序文件会备份，用户数据和配置不会被覆盖。确认继续？')) return;
+    $('otaApply').disabled = true;
+    apiJson('POST', '/upgrade/apply', { package_id: otaPackageId }).then(function (j) {
+      msg('otaMsg', j.message || '升级任务已启动，服务即将重启。', 'ok');
+    }).catch(function (e) { $('otaApply').disabled = false; msg('otaMsg', e.message, 'err'); });
+  };
+
   var SHORT = { approve_cases: '审核现场案例', edit_entries: '维护条目', manuals: '资料与提取', equipment: '设备台账', knowledge: '方案与经验库', settings: '系统设置', backup: '备份与撤销', audit: '操作记录' };
   function can() {
     var ps = (meta && meta.perms) || [];
@@ -1268,7 +1322,7 @@
   function applyPerms() {
     var rules = { '官方手册库': ['manuals'], '手册文件夹': ['manuals'], '新增资料': ['manuals'], '编辑资料': ['manuals'], '新增故障条目': ['edit_entries', 'approve_cases'], '编辑故障条目': ['edit_entries', 'approve_cases'],
       '没查到的代码': ['edit_entries'], 'Excel 导入': ['edit_entries'], '系列 / 品牌管理': ['edit_entries'], '新增设备': ['equipment'], '编辑设备': ['equipment'], '批量导入设备': ['equipment'],
-      '大模型设置': ['settings'], '页面标题': ['settings'], '通知': ['settings'], '重新读取手册库': ['settings'], '备份': ['backup'], '从备份恢复': ['backup'], '操作记录': ['audit'],
+      '大模型设置': ['settings'], '页面标题': ['settings'], '通知': ['settings'], '重新读取手册库': ['settings'], '备份': ['backup'], '从备份恢复': ['backup'], '操作记录': ['audit'], '软件升级': ['*'],
       '改造方案模板': ['knowledge'], '排查经验库': ['knowledge'], '排查流程': ['knowledge'], '账户与权限': ['*'] };
     Array.prototype.forEach.call(document.querySelectorAll('section .card'), function (c) {
       var h = c.querySelector('h2'); if (!h) return;
