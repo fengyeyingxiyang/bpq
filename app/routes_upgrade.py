@@ -22,6 +22,7 @@ from fastapi import BackgroundTasks, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from .config import APP_DIR, FROZEN
+from .deps import settings
 from .core import admin, _note
 from . import version
 
