@@ -43,7 +43,7 @@ function Start-BpqApplication([string]$Executable, [string]$WorkingDirectory, [s
         return $process
     } catch {
         $exception = $_.Exception
-        $hresult = '0x{0:X8}' -f ($exception.HResult -band 0xffffffffL)
+        $hresult = '0x' + $exception.HResult.ToString('X8')
         Write-Log "[$Purpose] Process start exception. Type=$($exception.GetType().FullName); HResult=$hresult; Message=$($exception.Message)"
         Write-Log "[$Purpose] Exception details: $($exception.ToString())"
         throw
@@ -186,7 +186,7 @@ try {
     Write-Log "OTA $Version completed successfully. Backup=$BackupRoot"
 } catch {
     $failure = $_.Exception
-    $failureHresult = '0x{0:X8}' -f ($failure.HResult -band 0xffffffffL)
+    $failureHresult = '0x' + $failure.HResult.ToString('X8')
     Write-Log "OTA failed: Type=$($failure.GetType().FullName); HResult=$failureHresult; Message=$($failure.Message)"
     Write-Log "OTA failure details: $($failure.ToString())"
     if ($Swapped) {
