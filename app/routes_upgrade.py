@@ -55,8 +55,20 @@ def _version_tuple(value: str) -> tuple[int, int]:
 
 
 def _member_name(name: str) -> bool:
+    """Validate a POSIX archive member path without allowing traversal or Windows separators."""
     path = PurePosixPath(name)
-    return bool(name) and "/" not in name and "\\" not in name and not path.is_absolute() and all(p not in ("", ".", "..") for p in path.parts) and len(path.parts) == 1
+    return (
+        bool(name)
+        and "\\" not in name
+        and not path.is_absolute()
+        and path.as_posix() == name
+        and all(part not in ("", ".", "..") for part in path.parts)
+    )
+
+
+def _runtime_member(name: str, platform_name: str) -> bool:
+    executable = "fault-assistant.exe" if platform_name == "windows-x64" else "fault-assistant"
+    return _member_name(name) and (name == executable or name.startswith("_internal/"))
 
 
 def _archive_index(path: Path, platform_name: str):
@@ -93,6 +105,106 @@ def _archive_index(path: Path, platform_name: str):
             archive.close()
             raise OTAValidationError("升级包只能包含普通文件，且不能包含不安全路径")
     return "tar", archive, {item.name: item for item in members}
+
+
+def _validate_checksum_list(raw: bytes, files: dict) -> None:
+    try:
+        lines = raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        raise OTAValidationError("files.sha256 编码无效") from exc
+    expected = [f"{files[name]['sha256']}  payload/{name}" for name in sorted(files)]
+    if lines != expected:
+        raise OTAValidationError("files.sha256 与 manifest 文件清单不一致")
+
+
+def validate_ota_archive(path: Path, platform_name: str, current_version: str, current_commit: str = "") -> dict:
+    """Validate a v2 file-level OTA package, including exact baseline and payload checksums."""
+    if platform_name not in ("windows-x64", "linux-x64"):
+        raise OTAValidationError("当前系统不支持 OTA 升级")
+    kind, archive, index = _archive_index(Path(path), platform_name)
+    try:
+        helper = "ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh"
+        required = {"manifest.json", "files.sha256", "delete.list", helper}
+        if not required.issubset(index):
+            raise OTAValidationError("升级包缺少 manifest、校验清单或平台升级脚本")
+        raw = _read_member(kind, archive, "manifest.json", MAX_MANIFEST_BYTES)
+        try:
+            manifest = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise OTAValidationError("manifest.json 格式无效") from exc
+        if not isinstance(manifest, dict) or manifest.get("format") != "bpq-ota-v2" or manifest.get("app_id") != "bpq":
+            raise OTAValidationError("升级包类型不匹配或版本清单缺失")
+        if manifest.get("platform") != platform_name:
+            raise OTAValidationError(f"升级包平台不匹配：需要 {platform_name}，实际为 {manifest.get('platform')}")
+        if not isinstance(manifest.get("version"), str) or not manifest.get("version"):
+            raise OTAValidationError("升级包没有版本号")
+        target = _version_tuple(manifest["version"])
+        installed = _version_tuple(current_version)
+        minimum = _version_tuple(manifest.get("min_version", ""))
+        if target < installed:
+            raise OTAValidationError(f"不允许降级：当前 {current_version}，升级包为 {manifest['version']}")
+        if installed < minimum:
+            raise OTAValidationError(f"当前版本 {current_version} 低于此升级包要求的最低版本 {manifest.get('min_version')}")
+        full_update = manifest.get("full_update")
+        if not isinstance(full_update, bool):
+            raise OTAValidationError("full_update 标记无效")
+        if not full_update:
+            base_commit = str(manifest.get("base_commit") or "")
+            if not base_commit:
+                raise OTAValidationError("增量包没有基准提交号")
+            if not current_commit or current_commit != base_commit:
+                raise OTAValidationError(
+                    f"当前程序提交号与增量包基准不一致（当前 {current_commit or '未知'}，需要 {base_commit}）；请按顺序升级或使用完整安装包"
+                )
+        files = manifest.get("files")
+        if not isinstance(files, dict):
+            raise OTAValidationError("升级包文件清单无效")
+        deletes = manifest.get("deletes")
+        if not isinstance(deletes, list):
+            raise OTAValidationError("升级包删除清单无效")
+        delete_set = set()
+        for name in deletes:
+            if not isinstance(name, str) or not _runtime_member(name, platform_name):
+                raise OTAValidationError(f"删除清单包含不安全路径：{name!r}")
+            if name in delete_set:
+                raise OTAValidationError(f"删除清单包含重复路径：{name}")
+            delete_set.add(name)
+        total = 0
+        for name, metadata in files.items():
+            if not _runtime_member(name, platform_name):
+                raise OTAValidationError(f"文件清单包含不安全路径：{name!r}")
+            if name in delete_set:
+                raise OTAValidationError(f"同一文件不能同时更新和删除：{name}")
+            if not isinstance(metadata, dict):
+                raise OTAValidationError(f"{name} 的校验信息无效")
+            declared_size, declared_hash = metadata.get("size"), metadata.get("sha256")
+            if isinstance(declared_size, bool) or not isinstance(declared_size, int) or declared_size < 1:
+                raise OTAValidationError(f"{name} 的文件大小无效")
+            if not re.fullmatch(r"[0-9a-f]{64}", str(declared_hash or "")):
+                raise OTAValidationError(f"{name} 的 SHA256 格式无效")
+            archive_name = "payload/" + name
+            if archive_name not in index:
+                raise OTAValidationError(f"升级包缺少文件：{name}")
+            size, digest = _hash_member(kind, archive, archive_name, MAX_UNPACKED_BYTES)
+            total += size
+            if total > MAX_UNPACKED_BYTES or size != declared_size or digest != declared_hash:
+                raise OTAValidationError(f"{name} 完整性校验失败（文件大小或 SHA256 不一致）")
+        if full_update and not files:
+            raise OTAValidationError("完整升级包不包含程序文件")
+        expected_names = required | {"payload/" + name for name in files}
+        if set(index) != expected_names:
+            raise OTAValidationError("升级包包含未声明文件或缺失文件")
+        _validate_checksum_list(_read_member(kind, archive, "files.sha256", MAX_MANIFEST_BYTES), files)
+        delete_raw = _read_member(kind, archive, "delete.list", MAX_MANIFEST_BYTES)
+        expected_delete_raw = "".join(name + "\n" for name in sorted(deletes)).encode("utf-8")
+        if delete_raw != expected_delete_raw:
+            raise OTAValidationError("delete.list 与 manifest 删除清单不一致")
+        helper_size, helper_hash = _hash_member(kind, archive, helper, 10 * 1024 * 1024)
+        if helper_size < 1 or helper_hash != manifest.get("helper_sha256"):
+            raise OTAValidationError("升级辅助脚本 SHA256 校验失败")
+        return manifest
+    finally:
+        archive.close()
 
 
 def _open_member(kind: str, archive, name: str) -> BinaryIO:
@@ -209,6 +321,65 @@ def _extract_helper(path: Path, platform_name: str, destination: Path) -> None:
         destination.chmod(0o700)
 
 
+def _append_ota_log(path: Path, message: str) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+    except OSError:
+        pass
+
+
+def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name: str, port: int, manifest: dict) -> None:
+    """Start the detached updater, log the launch synchronously, then stop this server process."""
+    log_path = install_dir / ".ota-update.log"
+    pid = os.getpid()
+    _append_ota_log(log_path, f"OTA launcher entered; platform={platform_name}; parent_pid={pid}; package={archive}")
+    try:
+        time.sleep(0.6)
+        if platform_name == "windows-x64":
+            command = [
+                "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                "-File", str(helper), "-Package", str(archive), "-InstallDir", str(install_dir),
+                "-ParentPid", str(pid), "-Port", str(port), "-Version", manifest["version"],
+            ]
+            flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            with log_path.open("ab") as log:
+                log.flush()
+                process = subprocess.Popen(
+                    command, cwd=str(install_dir), stdin=subprocess.DEVNULL,
+                    stdout=log, stderr=log, creationflags=flags, close_fds=True,
+                )
+        else:
+            command = [
+                "/bin/bash", str(helper), str(archive), str(install_dir), str(pid), str(port),
+                manifest["version"],
+            ]
+            with log_path.open("ab") as log:
+                log.flush()
+                process = subprocess.Popen(
+                    command, cwd=str(install_dir), stdin=subprocess.DEVNULL,
+                    stdout=log, stderr=log, start_new_session=True, close_fds=True,
+                )
+        _append_ota_log(log_path, f"Updater process launched; helper_pid={process.pid}; command={command!r}")
+        time.sleep(1.0)
+        exit_code = process.poll()
+        if exit_code is not None:
+            _append_ota_log(log_path, f"Updater exited before parent shutdown; exit_code={exit_code}. Server left running.")
+            UPDATE_LOCK.release()
+            return
+        _append_ota_log(log_path, f"Stopping server process {pid}; updater {process.pid} will continue.")
+        os.kill(pid, signal.SIGTERM)
+    except Exception as exc:
+        _append_ota_log(log_path, f"Updater launch failed: {type(exc).__name__}: {exc}")
+        try:
+            UPDATE_LOCK.release()
+        except RuntimeError:
+            pass
+
+
 def _require_standalone() -> tuple[str, Path]:
     platform_name = runtime_platform()
     if not FROZEN or not platform_name:
@@ -227,6 +398,8 @@ def admin_upgrade_status() -> dict:
         "platform": platform_name,
         "version": version.info()["version"],
         "version_label": version.label(),
+        "commit": version.info().get("commit", ""),
+        "build": version.info().get("build", ""),
     }
 
 
@@ -243,7 +416,7 @@ async def admin_upgrade_upload(file: UploadFile = File(...)) -> dict:
     helper_path = stage / ("ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh")
     try:
         await _save_upload(file, archive_path)
-        manifest = validate_ota_archive(archive_path, platform_name, version.info()["version"])
+        manifest = validate_ota_archive(archive_path, platform_name, version.info()["version"], version.info().get("commit", ""))
         _extract_helper(archive_path, platform_name, helper_path)
         (stage / "package.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         return {"ok": True, "package_id": package_id, "manifest": manifest}
@@ -306,7 +479,7 @@ def admin_upgrade_apply(body: ApplyIn, background_tasks: BackgroundTasks, reques
         helper = stage / ("ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh")
         if not archive.is_file() or not helper.is_file():
             raise HTTPException(404, "找不到已校验的升级包，请重新上传")
-        manifest = validate_ota_archive(archive, platform_name, version.info()["version"])
+        manifest = validate_ota_archive(archive, platform_name, version.info()["version"], version.info().get("commit", ""))
         _extract_helper(archive, platform_name, helper)
         port = int(os.environ.get("PORT", "8080"))
         if not 1 <= port <= 65535:
