@@ -43,53 +43,23 @@ function Start-BpqApplication([string]$Executable, [string]$WorkingDirectory, [s
     $startInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8"
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $startInfo
-    if (-not ("BpqOtaOutputLogger" -as [type])) {
-        Add-Type -TypeDefinition @'
-using System;
-using System.Diagnostics;
-using System.IO;
-using System.Text;
-
-public static class BpqOtaOutputLogger
-{
-    private static readonly object Sync = new object();
-    private static string LogPath;
-
-    public static void Attach(Process process, string logPath)
-    {
-        LogPath = logPath;
-        process.OutputDataReceived += OnOutput;
-        process.ErrorDataReceived += OnError;
-    }
-
-    private static void OnOutput(object sender, DataReceivedEventArgs e)
-    {
-        Write("Application stdout", e.Data);
-    }
-
-    private static void OnError(object sender, DataReceivedEventArgs e)
-    {
-        Write("Application stderr", e.Data);
-    }
-
-    private static void Write(string stream, string data)
-    {
-        if (data == null) return;
-        try
-        {
-            lock (Sync)
-            {
-                string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
-                    "] [" + stream + "] " + data + Environment.NewLine;
-                File.AppendAllText(LogPath, line, new UTF8Encoding(false));
-            }
+    $logPath = $Log
+    $stdoutHandler = {
+        param($sender, $eventArgs)
+        if ($null -ne $eventArgs.Data) {
+            $line = '[{0}] [Application stdout] {1}{2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $eventArgs.Data, [Environment]::NewLine
+            try { [IO.File]::AppendAllText($logPath, $line, [Text.Encoding]::UTF8) } catch {}
         }
-        catch { }
-    }
-}
-'@
-    }
-    [BpqOtaOutputLogger]::Attach($process, $Log)
+    }.GetNewClosure()
+    $stderrHandler = {
+        param($sender, $eventArgs)
+        if ($null -ne $eventArgs.Data) {
+            $line = '[{0}] [Application stderr] {1}{2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $eventArgs.Data, [Environment]::NewLine
+            try { [IO.File]::AppendAllText($logPath, $line, [Text.Encoding]::UTF8) } catch {}
+        }
+    }.GetNewClosure()
+    $process.add_OutputDataReceived($stdoutHandler)
+    $process.add_ErrorDataReceived($stderrHandler)
     try {
         $started = $process.Start()
         if (-not $started) { throw "[$Purpose] Process.Start() returned false." }
