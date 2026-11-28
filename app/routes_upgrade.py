@@ -234,55 +234,6 @@ def _hash_member(kind: str, archive, name: str, limit: int) -> tuple[int, str]:
     return size, digest.hexdigest()
 
 
-def validate_ota_archive(path: Path, platform_name: str, current_version: str) -> dict:
-    """Validate archive layout, platform, version floor and every payload SHA256."""
-    if platform_name not in ("windows-x64", "linux-x64"):
-        raise OTAValidationError("当前系统不支持 OTA 升级")
-    kind, archive, index = _archive_index(Path(path), platform_name)
-    try:
-        binary = "fault-assistant.exe" if platform_name == "windows-x64" else "fault-assistant"
-        helper = "ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh"
-        if set(index) != {"manifest.json", binary, helper}:
-            raise OTAValidationError("升级包文件清单不正确；只允许 manifest、主程序和平台升级辅助脚本")
-        raw = _read_member(kind, archive, "manifest.json", MAX_MANIFEST_BYTES)
-        try:
-            manifest = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError) as exc:
-            raise OTAValidationError("manifest.json 格式无效") from exc
-        if not isinstance(manifest, dict) or manifest.get("format") != "bpq-ota-v1" or manifest.get("app_id") != "bpq":
-            raise OTAValidationError("升级包类型不匹配或版本清单缺失")
-        if manifest.get("platform") != platform_name:
-            raise OTAValidationError(f"升级包平台不匹配：需要 {platform_name}，实际为 {manifest.get('platform')}")
-        target = _version_tuple(manifest.get("version", ""))
-        installed = _version_tuple(current_version)
-        minimum = _version_tuple(manifest.get("min_version", ""))
-        if target < installed:
-            raise OTAValidationError(f"不允许降级：当前 {current_version}，升级包为 {manifest.get('version')}")
-        if installed < minimum:
-            raise OTAValidationError(f"当前版本 {current_version} 低于此升级包要求的最低版本 {manifest.get('min_version')}")
-        files = manifest.get("files")
-        if not isinstance(files, dict) or set(files) != {binary, helper}:
-            raise OTAValidationError("升级包 manifest 文件清单不完整")
-        total = 0
-        for name, metadata in files.items():
-            if not isinstance(metadata, dict):
-                raise OTAValidationError(f"{name} 的校验信息无效")
-            declared_size, declared_hash = metadata.get("size"), metadata.get("sha256")
-            if isinstance(declared_size, bool) or not isinstance(declared_size, int) or declared_size < 1:
-                raise OTAValidationError(f"{name} 的文件大小无效")
-            if not re.fullmatch(r"[0-9a-f]{64}", str(declared_hash or "")):
-                raise OTAValidationError(f"{name} 的 SHA256 格式无效")
-            size, digest = _hash_member(kind, archive, name, MAX_UNPACKED_BYTES)
-            total += size
-            if total > MAX_UNPACKED_BYTES or size != declared_size or digest != declared_hash:
-                raise OTAValidationError(f"{name} 完整性校验失败（文件大小或 SHA256 不一致）")
-        if not isinstance(manifest.get("version"), str) or not manifest.get("version"):
-            raise OTAValidationError("升级包没有版本号")
-        return manifest
-    finally:
-        archive.close()
-
-
 def _updates_root() -> Path:
     path = Path(settings.local_dir) / "_updates"
     path.mkdir(parents=True, exist_ok=True)
@@ -432,39 +383,6 @@ async def admin_upgrade_upload(file: UploadFile = File(...)) -> dict:
 
 class ApplyIn(BaseModel):
     package_id: str
-
-
-def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name: str, port: int, manifest: dict) -> None:
-    """Launch helper detached, then exit so it can safely replace the running executable."""
-    time.sleep(0.5)
-    pid = os.getpid()
-    log_path = install_dir / ".ota-update.log"
-    try:
-        with log_path.open("ab") as log:
-            if platform_name == "windows-x64":
-                command = [
-                    "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                    "-File", str(helper), "-Package", str(archive), "-InstallDir", str(install_dir),
-                    "-ParentPid", str(pid), "-Port", str(port), "-Version", manifest["version"],
-                    "-Sha256", manifest["files"]["fault-assistant.exe"]["sha256"],
-                ]
-                flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-                subprocess.Popen(command, cwd=str(install_dir), stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=flags, close_fds=True)
-            else:
-                command = [
-                    "/bin/bash", str(helper), str(archive), str(install_dir), str(pid), str(port),
-                    manifest["version"], manifest["files"]["fault-assistant"]["sha256"],
-                ]
-                subprocess.Popen(command, cwd=str(install_dir), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, close_fds=True)
-        time.sleep(0.8)
-        os.kill(pid, signal.SIGTERM)
-    except Exception as exc:
-        UPDATE_LOCK.release()
-        try:
-            with log_path.open("a", encoding="utf-8") as log:
-                log.write(f"\nOTA helper start failed: {exc}\n")
-        except OSError:
-            pass
 
 
 @admin.post("/upgrade/apply", status_code=202)
