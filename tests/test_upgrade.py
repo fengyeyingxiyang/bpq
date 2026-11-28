@@ -171,3 +171,13 @@ def test_upgrade_routes_are_admin_protected():
         response = client.get("/api/admin/upgrade/status", headers={"Authorization": "Bearer test-token"})
         assert response.status_code == 200
         assert response.json()["supported"] is False
+
+
+def test_ota_log_is_written_and_flushed(tmp_path):
+    from app.routes_upgrade import _append_ota_log
+
+    log = tmp_path / ".ota-update.log"
+    _append_ota_log(log, "Upgrade request accepted; version=V1.02")
+    content = log.read_text(encoding="utf-8")
+    assert "Upgrade request accepted; version=V1.02" in content
+    assert content.startswith("[")
