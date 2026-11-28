@@ -5,68 +5,133 @@ INSTALL_DIR="${2:?install dir required}"
 PARENT_PID="${3:?parent pid required}"
 PORT="${4:-8080}"
 VERSION="${5:?version required}"
-EXPECTED_SHA="${6:?sha256 required}"
 TARGET="$INSTALL_DIR/fault-assistant"
 LOG="$INSTALL_DIR/.ota-update.log"
-BACKUP_DIR="$INSTALL_DIR/.update-backup"
-BACKUP=""
+WORK=""
+BACKUP_ROOT=""
 NEW_PID=""
-TMP=""
+SWAPPED=0
+CHANGED=()
+DELETED=()
+TOUCHED=()
 
-log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*" >> "$LOG"; }
+log() {
+  mkdir -p "$INSTALL_DIR" 2>/dev/null || true
+  printf '[%s] %s\n' "$(date '+%F %T')" "$*" >> "$LOG" 2>/dev/null || true
+}
+safe_rel() {
+  local rel="$1" part
+  [[ -n "$rel" && "$rel" != /* && "$rel" != *\\* && "$rel" != *:* ]] || return 1
+  [[ "$rel" == "fault-assistant" || "$rel" == _internal/* ]] || return 1
+  IFS='/' read -r -a parts <<< "$rel"
+  for part in "${parts[@]}"; do [[ -n "$part" && "$part" != "." && "$part" != ".." ]] || return 1; done
+}
+rollback() {
+  local rel src dst
+  [[ -n "$BACKUP_ROOT" ]] || return 0
+  for rel in "${TOUCHED[@]}"; do
+    src="$BACKUP_ROOT/$rel"
+    dst="$INSTALL_DIR/$rel"
+    if [[ -f "$src" ]]; then
+      mkdir -p "$(dirname "$dst")"
+      cp -a -- "$src" "$dst"
+    else
+      rm -f -- "$dst"
+    fi
+  done
+}
 finish() {
   local status=$?
   trap - EXIT
   if (( status != 0 )); then
-    if [[ -n "$BACKUP" && -f "$BACKUP" ]]; then
-      log "OTA failed; restoring previous executable."
-      if [[ -n "$NEW_PID" ]]; then kill "$NEW_PID" 2>/dev/null || true; fi
-      cp -p -- "$BACKUP" "$TARGET"
-      nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
-      log "Previous executable restored and restarted."
-    elif ! kill -0 "$PARENT_PID" 2>/dev/null && [[ -f "$TARGET" ]]; then
-      log "OTA failed before replacement; restarting the existing executable."
-      nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
+    log "OTA failed (exit=$status)."
+    if (( SWAPPED )); then
+      [[ -z "$NEW_PID" ]] || kill "$NEW_PID" 2>/dev/null || true
+      rollback || log "Rollback failed."
+      if [[ -x "$TARGET" ]]; then nohup "$TARGET" </dev/null >> "$LOG" 2>&1 & log "Previous executable restarted (PID $!)."; fi
+    elif [[ -x "$TARGET" ]] && ! kill -0 "$PARENT_PID" 2>/dev/null; then
+      nohup "$TARGET" </dev/null >> "$LOG" 2>&1 & log "Existing executable restarted (PID $!)."
     fi
   fi
-  [[ -z "$TMP" ]] || rm -rf -- "$TMP"
+  [[ -z "$WORK" ]] || rm -rf -- "$WORK"
   exit "$status"
 }
 trap finish EXIT
 
-log "OTA helper started for version $VERSION; waiting for process $PARENT_PID."
-deadline=$((SECONDS + 90))
-while kill -0 "$PARENT_PID" 2>/dev/null; do
-  (( SECONDS < deadline )) || { log "Old process did not exit in 90 seconds."; exit 1; }
-  sleep 0.3
-done
-[[ -f "$PACKAGE" ]] || { log "OTA package is missing."; exit 1; }
-[[ -f "$TARGET" ]] || { log "Installed executable was not found."; exit 1; }
+log "Linux updater entered. PID=$$ ParentPid=$PARENT_PID Package=$PACKAGE InstallDir=$INSTALL_DIR"
+[[ -f "$PACKAGE" && -x "$TARGET" ]] || { log "Package or installed executable is missing."; exit 1; }
 command -v tar >/dev/null
 command -v sha256sum >/dev/null
+deadline=$((SECONDS + 120))
+while kill -0 "$PARENT_PID" 2>/dev/null; do
+  (( SECONDS < deadline )) || { log "Old process did not exit in 120 seconds."; exit 1; }
+  sleep 0.3
+done
+log "Old process stopped. Inspecting OTA archive."
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/bpq-ota.XXXXXXXX")"
+tar -tzf "$PACKAGE" > "$WORK/archive.list"
+while IFS= read -r member; do
+  case "$member" in
+    manifest.json|files.sha256|delete.list|ota_apply.sh) ;;
+    payload/*)
+      rel="${member#payload/}"
+      safe_rel "$rel" || { log "Unsafe archive path: $member"; exit 1; }
+      ;;
+    *) log "Unexpected archive member: $member"; exit 1 ;;
+  esac
+done < "$WORK/archive.list"
+tar -xzf "$PACKAGE" -C "$WORK" --no-same-owner
+[[ -f "$WORK/manifest.json" && -f "$WORK/files.sha256" && -f "$WORK/delete.list" ]] || { log "OTA metadata missing."; exit 1; }
+grep -Fq '"format": "bpq-ota-v2"' "$WORK/manifest.json" || { log "Unsupported OTA format."; exit 1; }
+grep -Fq '"app_id": "bpq"' "$WORK/manifest.json" || { log "Wrong app id."; exit 1; }
+grep -Fq '"platform": "linux-x64"' "$WORK/manifest.json" || { log "Wrong platform."; exit 1; }
+grep -Fq "\"version\": \"$VERSION\"" "$WORK/manifest.json" || { log "Version mismatch."; exit 1; }
+expected_helper="$(grep -o '"helper_sha256": "[0-9a-f]*"' "$WORK/manifest.json" | head -n1 | cut -d '"' -f4)"
+actual_helper="$(sha256sum "$0" | awk '{print $1}')"
+[[ -n "$expected_helper" && "$expected_helper" == "$actual_helper" ]] || { log "Updater helper SHA256 mismatch."; exit 1; }
+(cd "$WORK" && sha256sum -c files.sha256) || { log "Payload SHA256 validation failed."; exit 1; }
+while IFS= read -r line; do
+  [[ -z "$line" ]] && continue
+  rel="${line#*  payload/}"
+  safe_rel "$rel" || { log "Invalid checksum manifest path: $line"; exit 1; }
+  CHANGED+=("$rel")
+done < "$WORK/files.sha256"
+while IFS= read -r rel; do
+  [[ -z "$rel" ]] && continue
+  safe_rel "$rel" || { log "Unsafe delete path: $rel"; exit 1; }
+  for prior in "${CHANGED[@]}"; do [[ "$prior" != "$rel" ]] || { log "Path is both changed and deleted: $rel"; exit 1; }; done
+  DELETED+=("$rel")
+done < "$WORK/delete.list"
 
-entries="$(tar -tzf "$PACKAGE")"
-expected=$'manifest.json\nfault-assistant\nota_apply.sh'
-[[ "$(printf '%s\n' "$entries" | LC_ALL=C sort)" == "$(printf '%s\n' "$expected" | LC_ALL=C sort)" ]] || {
-  log "OTA archive file list is invalid."; exit 1;
-}
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/bpq-ota.XXXXXXXX")"
-tar -xOzf "$PACKAGE" fault-assistant > "$TMP/fault-assistant"
-actual_sha="$(sha256sum "$TMP/fault-assistant" | awk '{print $1}')"
-[[ "$actual_sha" == "$EXPECTED_SHA" ]] || { log "OTA executable SHA256 mismatch."; exit 1; }
-[[ -s "$TMP/fault-assistant" ]] || { log "OTA executable is empty."; exit 1; }
-chmod 0755 "$TMP/fault-assistant"
+full_update="$(grep -F '"full_update": true' "$WORK/manifest.json" || true)"
+if [[ -z "$full_update" ]]; then
+  BUILD_INFO="$INSTALL_DIR/_internal/app/build_info.json"
+  [[ -f "$BUILD_INFO" ]] || { log "This delta requires an onedir base. Install the complete onedir package once first."; exit 1; }
+  expected_base="$(grep -o '"base_commit": "[^"]*"' "$WORK/manifest.json" | head -n1 | cut -d '"' -f4)"
+  current_base="$(grep -o '"commit": "[^"]*"' "$BUILD_INFO" | head -n1 | cut -d '"' -f4)"
+  [[ -n "$expected_base" && "$current_base" == "$expected_base" ]] || { log "Base commit mismatch (installed=$current_base required=$expected_base)."; exit 1; }
+fi
 
-mkdir -p "$BACKUP_DIR"
-stamp="$(date +%Y%m%d-%H%M%S)"
-BACKUP="$BACKUP_DIR/fault-assistant-$stamp"
-cp -p -- "$TARGET" "$BACKUP"
-install -m 0755 "$TMP/fault-assistant" "$TARGET.new"
-mv -f -- "$TARGET.new" "$TARGET"
-log "New executable installed; starting health check."
+TOUCHED=("${CHANGED[@]}" "${DELETED[@]}")
+BACKUP_ROOT="$INSTALL_DIR/.update-backup/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP_ROOT"
+for rel in "${TOUCHED[@]}"; do
+  src="$INSTALL_DIR/$rel"
+  if [[ -f "$src" ]]; then mkdir -p "$BACKUP_ROOT/$(dirname "$rel")"; cp -a -- "$src" "$BACKUP_ROOT/$rel"; fi
+done
+for rel in "${CHANGED[@]}"; do
+  src="$WORK/payload/$rel"
+  dst="$INSTALL_DIR/$rel"
+  [[ -f "$src" ]] || { log "Payload file missing: $rel"; exit 1; }
+  mkdir -p "$(dirname "$dst")"
+  cp -a -- "$src" "$dst.new"
+  mv -f -- "$dst.new" "$dst"
+done
+for rel in "${DELETED[@]}"; do rm -f -- "$INSTALL_DIR/$rel"; done
+SWAPPED=1
+log "Applied changed=${#CHANGED[@]} deleted=${#DELETED[@]}. Starting updated program."
 nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
 NEW_PID=$!
-
 health_ok() {
   local status line body="" fd
   exec {fd}<>"/dev/tcp/127.0.0.1/$PORT" || return 1
@@ -78,12 +143,12 @@ health_ok() {
   exec {fd}>&-
   [[ "$body" == *"\"version\":\"$VERSION\""* ]]
 }
-deadline=$((SECONDS + 90))
+deadline=$((SECONDS + 120))
 healthy=0
 while (( SECONDS < deadline )); do
-  if ! kill -0 "$NEW_PID" 2>/dev/null; then break; fi
+  kill -0 "$NEW_PID" 2>/dev/null || break
   if health_ok; then healthy=1; break; fi
   sleep 2
 done
-(( healthy == 1 )) || { log "Updated program health check failed; rolling back."; exit 1; }
-log "OTA upgrade to $VERSION succeeded. Backup: $BACKUP"
+(( healthy == 1 )) || { log "New program startup/health check failed."; exit 1; }
+log "OTA $VERSION succeeded. Backup: $BACKUP_ROOT"
