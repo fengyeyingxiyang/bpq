@@ -36,8 +36,11 @@ function Start-BpqApplication([string]$Executable, [string]$WorkingDirectory, [s
     $startInfo.CreateNoWindow = $true
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $startInfo.StandardErrorEncoding = [Text.Encoding]::UTF8
     $startInfo.EnvironmentVariables["PYTHONUNBUFFERED"] = "1"
     $startInfo.EnvironmentVariables["PYTHONFAULTHANDLER"] = "1"
+    $startInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8"
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $startInfo
     $logPath = $Log
@@ -45,14 +48,14 @@ function Start-BpqApplication([string]$Executable, [string]$WorkingDirectory, [s
         param($sender, $eventArgs)
         if ($null -ne $eventArgs.Data) {
             $line = '[{0}] [Application stdout] {1}{2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $eventArgs.Data, [Environment]::NewLine
-            [IO.File]::AppendAllText($logPath, $line, [Text.Encoding]::UTF8)
+            try { [IO.File]::AppendAllText($logPath, $line, [Text.Encoding]::UTF8) } catch {}
         }
     }.GetNewClosure()
     $stderrHandler = {
         param($sender, $eventArgs)
         if ($null -ne $eventArgs.Data) {
             $line = '[{0}] [Application stderr] {1}{2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $eventArgs.Data, [Environment]::NewLine
-            [IO.File]::AppendAllText($logPath, $line, [Text.Encoding]::UTF8)
+            try { [IO.File]::AppendAllText($logPath, $line, [Text.Encoding]::UTF8) } catch {}
         }
     }.GetNewClosure()
     $process.add_OutputDataReceived($stdoutHandler)
@@ -201,6 +204,7 @@ try {
     while ((Get-Date) -lt $deadline) {
         $NewProcess.Refresh()
         if ($NewProcess.HasExited) {
+            $NewProcess.WaitForExit()
             Write-Log "New application exited before health confirmation. ExitCode=$($NewProcess.ExitCode)"
             break
         }
