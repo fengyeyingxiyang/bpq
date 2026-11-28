@@ -49,7 +49,7 @@
   button.primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 600; }
   button.danger { color: var(--danger-text); }
   button.small { padding: 5px 10px; font-size: 14px; }
-  .tabs { display: flex; gap: 6px; margin-top: 12px; }
+  .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
   .tabs button { flex: 1; }
   .tabs button.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -103,12 +103,13 @@
 
   <div id="app" class="hide">
     <div class="tabs">
-      <button data-tab="docs" class="on">资料</button>
-      <button data-tab="entries">故障条目</button>
-      <button data-tab="review">待审核 <span id="candN"></span></button>
+      <button data-tab="docs" class="on">手册</button>
+      <button data-tab="entries">故障码</button>
+      <button data-tab="review">审核 <span id="candN"></span></button>
+      <button data-tab="kb">知识库</button>
       <button data-tab="equip">设备</button>
       <button data-tab="stats">统计</button>
-      <button data-tab="tools">备份/工具</button>
+      <button data-tab="tools">设置</button>
     </div>
     <div id="stats" class="sub" style="margin-top:8px"></div>
     <div id="roBar" class="msg err hide" style="margin-top:8px"></div>
@@ -221,6 +222,41 @@
     </section>
 
     <!-- equipment -->
+    <section id="tab-kb" class="hide">
+      <div class="sub" style="margin-top:12px">维护查询时会引用的排查流程、经验规则和改造方案模板。</div>
+<div class="card">
+        <h2>改造方案模板</h2>
+        <div class="sub">直接用文字写，不用 JSON：<b># 方案名</b> 开头，<b>关键词: 皮带、软启动</b> 这样的设置行，<b>## 小节名</b> 下面每条前面加 <b>- </b>。关键词、编号可以不写，系统会按名称自动生成；保存前自动检查，写错了会告诉你在哪一行。这里显示的是<b>全部</b>方案，删掉某一段就是删掉那个方案；改乱了可以点“恢复程序自带版本”。备份 zip 里包含你的修改。</div>
+        <div class="actions"><button id="plLoad">载入编辑</button><button id="plNew">插入一个新方案模板</button></div>
+        <div id="plBox" class="hide">
+          <textarea id="plSrc" rows="18" spellcheck="false" style="width:100%;font-family:monospace;font-size:13px"></textarea>
+          <div class="actions"><button id="plCheck">检查格式</button><button class="primary" id="plSave">保存（立即生效）</button><button id="plReset">恢复程序自带版本</button></div>
+        </div>
+        <div id="plMsg"></div>
+      </div>
+      <div class="card">
+        <h2>排查流程（按现象）</h2>
+        <div class="sub">给没有故障码的问题（电机发烫、读数乱跳、PLC 连不上……）写一步一步的“是/否”排查流程，查询页的“按现象排查”里使用。用普通文字写，保存前会检查：选项指向不存在的步骤、流程绕圈、没有结论都会报错。</div>
+        <input id="flFilter" type="search" placeholder="按名称或症状筛选流程" style="margin-top:8px">
+        <div id="flList" class="sub" style="margin-top:4px">加载中…</div>
+        <h3 id="flTitle" style="margin:14px 0 4px">新建流程</h3>
+        <textarea id="flSrc" rows="14" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px" placeholder="# 流程标题&#10;分组: 菜单里放在哪一组，可不写&#10;症状: 用户可能怎么描述 用空格分开&#10;安全: 可选，开始前显示的安全提示&#10;Q1: 第一个问题？&#10;- 是 -> Q2&#10;- 否 -> A1&#10;Q2: 第二个问题？&#10;- 是 -> A2&#10;- 否 -> A1&#10;A1: 结论一 | 怎么处理&#10;A2: 结论二 | 怎么处理"></textarea>
+        <div class="actions"><button id="flCheck" type="button">检查格式</button><button id="flSave" type="button" class="primary">保存（立即生效）</button><button id="flCancel" type="button" class="hide">取消编辑</button></div>
+        <div class="sub">写法：Q 开头是问题，A 开头是结论（标题 | 处理办法），问题下面每行一个选项“- 选项 -> 去哪一步”。“症状:”后面写大家平时的说法，查询时靠它找到这个流程。</div>
+        <div id="flMsg"></div>
+      </div>
+      <div class="card">
+        <h2>排查经验库</h2>
+        <div class="sub">各类故障（过电流、过压、缺相……）的原理、常见原因、排查步骤和现场经验，直接用文字写，不用 JSON：<b># 类别名</b> 开头；<b>故障码:</b>、<b>关键词:</b>、<b>原理:</b> 这样的设置行；<b>常见原因:</b> 下面每条写成 <b>- 原因 => 怎么判断</b>；<b>排查顺序:</b>、<b>不要这样做:</b>、<b>追问:</b>、<b>现场经验:</b> 下面每条前面加 <b>- </b>。<b>把你们厂的实际经验加到“现场经验:”里</b>，查询页就会显示。最后的 <b># 症状对应</b> 写“用户怎么说 => 对应哪几类故障”。保存前自动检查，写错了会告诉你在哪一行；改乱了可以点“恢复程序自带版本”。</div>
+        <div class="actions"><button id="exLoad">载入编辑</button><button id="exNew">插入一个新故障类别</button></div>
+        <div id="exBox" class="hide">
+          <textarea id="exSrc" rows="20" spellcheck="false" style="width:100%;font-family:monospace;font-size:13px"></textarea>
+          <div class="actions"><button id="exCheck">检查格式</button><button class="primary" id="exSave">保存（立即生效）</button><button id="exReset">恢复程序自带版本</button></div>
+        </div>
+        <div id="exMsg"></div>
+      </div>
+      
+    </section>
     <section id="tab-equip" class="hide">
       <div class="card">
         <h2 id="dvTitle">新增设备</h2>
@@ -305,6 +341,10 @@
     </section>
     <section id="tab-tools" class="hide">
       <div class="card">
+        <h2>软件升级</h2>
+        <div class="sub">当前版本显示在页面标题下。Docker Compose 在部署目录运行 <code>bash upgrade.sh</code>（Windows PowerShell 可运行 <code>upgrade.ps1</code>）；独立程序在安装目录运行对应脚本。已安装 GitHub CLI 并登录后会自动下载最新正式版；私有仓库也可先从 <a href="https://github.com/fengyeyingxiyang/bpq/releases/latest" target="_blank" rel="noopener">GitHub Releases</a> 下载包，再把文件路径传给脚本。升级会保留 .env、data、local 和 manuals；Docker 的 local-data 数据卷也会保留。</div>
+      </div>
+      <div class="card">
         <h2>大模型设置（可选）</h2>
         <div class="sub">不设置（选“不用大模型”）＝纯模板：故障查询只显示库里的条目和排查清单，改造方案只显示方案模板，现场离线也能用。设置后＝模板＋大模型：模型会按你的设备情况改写，但仍以模板和手册为准。保存后立即生效，不用重启。密钥只保存在服务器的 local 文件夹里，不会出现在备份 zip 中。</div>
         <div id="llmNow" class="sub"></div>
@@ -383,37 +423,6 @@
         <div class="sub">谁在什么时间改了什么（新增/修改/删除/清除/撤销/恢复）。多人使用时，可在 .env 里用 <code>ADMIN_TOKENS=张三:令牌1,李四:令牌2</code> 给每人单独的令牌，记录里就会显示名字；<code>VIEW_TOKEN=令牌</code> 是只能看、不能改的账号。</div>
         <div class="actions"><button id="btnAudit">查看最近记录</button></div>
         <div id="auditList" class="sub" style="margin-top:8px;max-height:320px;overflow:auto"></div>
-      </div>
-      <div class="card">
-        <h2>改造方案模板</h2>
-        <div class="sub">直接用文字写，不用 JSON：<b># 方案名</b> 开头，<b>关键词: 皮带、软启动</b> 这样的设置行，<b>## 小节名</b> 下面每条前面加 <b>- </b>。关键词、编号可以不写，系统会按名称自动生成；保存前自动检查，写错了会告诉你在哪一行。这里显示的是<b>全部</b>方案，删掉某一段就是删掉那个方案；改乱了可以点“恢复程序自带版本”。备份 zip 里包含你的修改。</div>
-        <div class="actions"><button id="plLoad">载入编辑</button><button id="plNew">插入一个新方案模板</button></div>
-        <div id="plBox" class="hide">
-          <textarea id="plSrc" rows="18" spellcheck="false" style="width:100%;font-family:monospace;font-size:13px"></textarea>
-          <div class="actions"><button id="plCheck">检查格式</button><button class="primary" id="plSave">保存（立即生效）</button><button id="plReset">恢复程序自带版本</button></div>
-        </div>
-        <div id="plMsg"></div>
-      </div>
-      <div class="card">
-        <h2>排查流程（按现象）</h2>
-        <div class="sub">给没有故障码的问题（电机发烫、读数乱跳、PLC 连不上……）写一步一步的“是/否”排查流程，查询页的“按现象排查”里使用。用普通文字写，保存前会检查：选项指向不存在的步骤、流程绕圈、没有结论都会报错。</div>
-        <input id="flFilter" type="search" placeholder="按名称或症状筛选流程" style="margin-top:8px">
-        <div id="flList" class="sub" style="margin-top:4px">加载中…</div>
-        <h3 id="flTitle" style="margin:14px 0 4px">新建流程</h3>
-        <textarea id="flSrc" rows="14" spellcheck="false" style="width:100%;font-family:monospace;font-size:12px" placeholder="# 流程标题&#10;分组: 菜单里放在哪一组，可不写&#10;症状: 用户可能怎么描述 用空格分开&#10;安全: 可选，开始前显示的安全提示&#10;Q1: 第一个问题？&#10;- 是 -> Q2&#10;- 否 -> A1&#10;Q2: 第二个问题？&#10;- 是 -> A2&#10;- 否 -> A1&#10;A1: 结论一 | 怎么处理&#10;A2: 结论二 | 怎么处理"></textarea>
-        <div class="actions"><button id="flCheck" type="button">检查格式</button><button id="flSave" type="button" class="primary">保存（立即生效）</button><button id="flCancel" type="button" class="hide">取消编辑</button></div>
-        <div class="sub">写法：Q 开头是问题，A 开头是结论（标题 | 处理办法），问题下面每行一个选项“- 选项 -> 去哪一步”。“症状:”后面写大家平时的说法，查询时靠它找到这个流程。</div>
-        <div id="flMsg"></div>
-      </div>
-      <div class="card">
-        <h2>排查经验库</h2>
-        <div class="sub">各类故障（过电流、过压、缺相……）的原理、常见原因、排查步骤和现场经验，直接用文字写，不用 JSON：<b># 类别名</b> 开头；<b>故障码:</b>、<b>关键词:</b>、<b>原理:</b> 这样的设置行；<b>常见原因:</b> 下面每条写成 <b>- 原因 => 怎么判断</b>；<b>排查顺序:</b>、<b>不要这样做:</b>、<b>追问:</b>、<b>现场经验:</b> 下面每条前面加 <b>- </b>。<b>把你们厂的实际经验加到“现场经验:”里</b>，查询页就会显示。最后的 <b># 症状对应</b> 写“用户怎么说 => 对应哪几类故障”。保存前自动检查，写错了会告诉你在哪一行；改乱了可以点“恢复程序自带版本”。</div>
-        <div class="actions"><button id="exLoad">载入编辑</button><button id="exNew">插入一个新故障类别</button></div>
-        <div id="exBox" class="hide">
-          <textarea id="exSrc" rows="20" spellcheck="false" style="width:100%;font-family:monospace;font-size:13px"></textarea>
-          <div class="actions"><button id="exCheck">检查格式</button><button class="primary" id="exSave">保存（立即生效）</button><button id="exReset">恢复程序自带版本</button></div>
-        </div>
-        <div id="exMsg"></div>
       </div>
       <div class="card">
         <h2>重新读取手册库</h2>
@@ -517,7 +526,7 @@
   document.querySelectorAll('.tabs button').forEach(function (b) {
     b.onclick = function () {
       document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
-      ['docs', 'entries', 'review', 'equip', 'stats', 'tools'].forEach(function (t) { $('tab-' + t).classList.toggle('hide', t !== b.dataset.tab); });
+      ['docs', 'entries', 'review', 'kb', 'equip', 'stats', 'tools'].forEach(function (t) { $('tab-' + t).classList.toggle('hide', t !== b.dataset.tab); });
     };
   });
 
@@ -1111,7 +1120,7 @@
   // ---- long cards fold up: only the titles show until you open one (remembered per browser)
   function openCard(el) { var c = el.closest ? el.closest('.card') : null; if (c && c.classList.contains('fold')) c.classList.add('open'); }
   (function () {
-    var all = { tools: null, docs: ['官方手册库', '手册文件夹', '已有资料'], entries: ['Excel 导入', '系列 / 品牌管理'], equip: ["批量导入设备", "批量上传图纸"] };
+    var all = { tools: null, kb: null, docs: ['官方手册库', '手册文件夹', '已有资料'], entries: ['Excel 导入', '系列 / 品牌管理'], equip: ["批量导入设备", "批量上传图纸"] };
     Object.keys(all).forEach(function (tab) {
       Array.prototype.forEach.call(document.querySelectorAll('#tab-' + tab + ' > .card'), function (c) {
         var h = c.querySelector(':scope > h2'); if (!h) return;
@@ -1171,7 +1180,7 @@
   $('flSave').onclick = function () {
     apiJson('PUT', '/flows', { source: $('flSrc').value, replace_id: flEdit }).then(function (f) { flReset(); loadFlows(); msg('flMsg', '已保存《' + f.title + '》，查询页立即可用。'); }).catch(function (e) { msg('flMsg', e.message, 'err'); });
   };
-  document.querySelector('button[data-tab=tools]').addEventListener('click', loadFlows);
+  document.querySelector('button[data-tab=kb]').addEventListener('click', loadFlows);
   var dvEdit = null;
   function dvReset() { dvEdit = null; $('dvForm').reset(); $('dvTitle').textContent = '新增设备'; $('dvCancel').classList.add('hide'); }
   $('dvCancel').onclick = function () { dvReset(); msg('dvMsg', ''); };
@@ -1523,3 +1532,4 @@
 </script>
 </body>
 </html>
+

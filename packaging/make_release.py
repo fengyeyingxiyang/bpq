@@ -26,11 +26,14 @@ README = """设备故障查询— 单文件版
 4. 窗口里会显示访问地址，手机和电脑在同一局域网内，浏览器打开该地址即可。
    默认端口 8080，可在 .env 里加一行 PORT=9000 修改。
 5. 管理页（录入接线/图纸/案例、导入手册）：浏览器打开 http://地址:8080/admin/ ，输入 .env 里的 ADMIN_TOKEN。
-   手册 PDF 可直接复制到 local\inbox 文件夹，再在管理页点“扫描文件夹”。
+   手册 PDF 可直接复制到 local\\inbox 文件夹，再在管理页点“扫描文件夹”。
 
 说明
 - data 文件夹是故障码库，可直接用文本编辑器增删条目，重启程序后生效。格式见在线仓库 README。
-- 升级新版本时，请不要用新压缩包里的 .env 覆盖你改好的 .env（先备份），local 文件夹里是你录入的资料，也要保留。
+- 升级：Windows 在本目录运行 upgrade.ps1；Linux 用 bash upgrade.sh；Docker 在 docker-compose.yml 所在目录运行 bash upgrade.sh（Windows PowerShell 可运行 .\\upgrade.ps1）。
+  独立程序更新只替换程序文件，.env、data、local 和 manuals 保留；Docker 更新只拉新镜像，.env、data 和 local-data 数据卷保留。
+- 如果仓库是私有的，自动下载需要 GitHub CLI 并先执行一次 gh auth login；也可以先在浏览器下载 Releases 更新包，再把包路径交给升级脚本。
+- 版本号显示为 V1.01：小功能升级只增加末尾数字（V1.02），重大版本升级增加最前面的数字（V2.01）。发布 tag 使用对应的 v1.1.0、v1.2.0、v2.1.0。
 - Windows 首次运行会弹出防火墙提示，请选择“允许访问”（专用网络），否则手机连不上。
 - Windows 可能提示“未知发布者”（程序没有代码签名），选择“更多信息 → 仍要运行”。
 - 查询页没有密码，请只在厂内局域网使用；管理页需要 ADMIN_TOKEN。
@@ -50,6 +53,8 @@ def main() -> None:
     shutil.copytree(ROOT / "data", folder / "data", dirs_exist_ok=True)  # whole tree: psv, expert/, catalog
     shutil.copy2(ROOT / ".env.example", folder / ".env.example")
     shutil.copy2(ROOT / ".env.example", folder / ".env")  # ready to edit; the program reads .env only
+    shutil.copy2(ROOT / "upgrade.ps1", folder / "upgrade.ps1")
+    shutil.copy2(ROOT / "upgrade.sh", folder / "upgrade.sh")
     (folder / "使用说明.txt").write_text(README, encoding="utf-8")
     info = ROOT / "app" / "build_info.json"
     if info.is_file():
@@ -71,3 +76,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

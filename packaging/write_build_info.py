@@ -3,18 +3,27 @@ usage: python packaging/write_build_info.py   — run before PyInstaller / docke
 import datetime
 import json
 import os
+import sys
 from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from app.version import BASE_VERSION
 
 ref = os.environ.get("GITHUB_REF", "")
 build = os.environ.get("GITHUB_RUN_NUMBER", "")
 tag = ref.removeprefix("refs/tags/") if ref.startswith("refs/tags/") else ""
+match = re.fullmatch(r"[vV](\d+)\.(\d+)(?:\.\d+)?", tag)
+release_version = f"V{int(match.group(1))}.{int(match.group(2)):02d}" if match else BASE_VERSION
 info = {
-    "version": tag or (f"build-{build}" if build else "dev"),
+    "version": release_version,
     "build": build,
     "commit": os.environ.get("GITHUB_SHA", "")[:7],
     "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"),
     "ref": ref.removeprefix("refs/heads/"),
 }
-out = Path(__file__).resolve().parent.parent / "app" / "build_info.json"
+out = ROOT / "app" / "build_info.json"
 out.write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("build info:", info)
+
