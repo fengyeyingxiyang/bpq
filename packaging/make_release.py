@@ -15,7 +15,9 @@ README = """设备故障查询— 目录版
 4. 默认端口 8080，可在 .env 中设置 PORT=9000；管理页为 http://地址:8080/admin/。
 
 升级说明
-- V1.01 单文件版迁移到目录版，需要先备份 .env、data、local、manuals，再用新版完整安装包迁移一次；旧版升级器不支持新版增量包。
+- V1.01 单文件版迁移到目录版，需要先备份 .env、data、local、manuals，再用新版完整安装包迁移一次；旧版程序内置的 OTA 接口不认识 v2 增量包。
+- Windows：把新版完整 ZIP 解压到临时目录，从该目录运行 PowerShell：.\\upgrade.ps1 <新版 ZIP 路径> -InstallDir <旧安装目录>。
+- Linux：先解压新版 tar.gz，再运行其中的 upgrade.sh <新版 tar.gz 路径> <旧安装目录>。升级脚本只替换程序 EXE 和 _internal，不覆盖用户配置及数据。
 - 目录版后续 OTA 为文件级增量更新，只传输变化文件及删除清单。只替换程序文件，不覆盖 .env、外置 data、local、manuals 和本厂资料。
 - 增量包要求指定的基准提交；版本不匹配时会拒绝升级。请按顺序升级，或使用完整安装包。
 - 由 systemd、NSSM、Windows 任务计划程序托管时，请由服务管理器停止和启动程序，不要使用网页 OTA。
