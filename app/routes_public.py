@@ -127,6 +127,8 @@ def health() -> dict:
         "plans": len(plans.plans),
         "version": version.info()["version"],
         "version_label": version.label(),
+        "build": version.info()["build"],
+        "commit": version.info()["commit"],
     }
 
 
