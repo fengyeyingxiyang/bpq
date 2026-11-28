@@ -34,8 +34,17 @@ cp -a "$TARGET" "$BACKUP/fault-assistant"
 [[ ! -d "$TARGET_INTERNAL" ]] || cp -a "$TARGET_INTERNAL" "$BACKUP/_internal"
 LOG="$INSTALL_DIR/.ota-update.log"
 printf '[%s] Full package migration started. Package=%s\n' "$(date '+%F %T')" "$ARCHIVE" >> "$LOG"
-while read -r pid; do [[ -z "$pid" ]] || kill "$pid" 2>/dev/null || true; done < <(pgrep -x fault-assistant || true)
-sleep 1
+target_real="$(readlink -f "$TARGET")"
+while read -r pid; do
+  [[ -n "$pid" ]] || continue
+  process_real="$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
+  if [[ "$process_real" == "$target_real" ]]; then kill "$pid" 2>/dev/null || true; fi
+done < <(pgrep -x fault-assistant || true)
+deadline=$((SECONDS + 30))
+while pgrep -f "^$TARGET( |$)" >/dev/null 2>&1; do
+  (( SECONDS < deadline )) || { echo "旧程序未能退出，请先由服务管理器停止。" >&2; exit 1; }
+  sleep 0.3
+done
 install -m 0755 "$NEW_BIN" "$TARGET.new"
 mv -f "$TARGET.new" "$TARGET"
 rm -rf "$TARGET_INTERNAL.new"
