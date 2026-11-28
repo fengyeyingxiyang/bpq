@@ -2,10 +2,10 @@ name: build-and-publish
 
 on:
   push:
-    branches: [fix/extract-cleanup-brand-expert]
+    branches: [codex/menu-ota-v101]
     tags: ["v*"]
   pull_request:
-    branches: [fix/extract-cleanup-brand-expert]
+    branches: [codex/menu-ota-v101]
   workflow_dispatch:
 
 jobs:
@@ -78,6 +78,7 @@ jobs:
       - run: pip install -r requirements.txt pyinstaller
       - run: pyinstaller --noconfirm fault-assistant.spec
       - run: python packaging/make_release.py ${{ matrix.name }}
+      - run: python packaging/make_ota.py ${{ matrix.name }}
       - name: Smoke test the packaged binary
         run: python packaging/smoke_test.py dist/release/fault-assistant-${{ matrix.name }}
       # 直接上传到“发布”页：文件是单独的 zip/tar.gz，不经过 Actions 构建产物（后者会再套一层同名 zip，还占存储配额）。已发布的文件不会被自动删除或覆盖
