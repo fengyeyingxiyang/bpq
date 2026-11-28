@@ -5,12 +5,14 @@ import hashlib
 import io
 import json
 import os
+import sys
 import tarfile
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 BUNDLE = ROOT / "dist" / "fault-assistant"
 DIST = ROOT / "dist"
 
@@ -25,7 +27,7 @@ def runtime_files(root: Path, platform_name: str) -> dict[str, Path]:
     exe = "fault-assistant.exe" if platform_name == "windows-x64" else "fault-assistant"
     result = {}
     for p in root.rglob("*"):
-        if p.is_file():
+        if p.is_file() and not p.is_symlink():
             rel = p.relative_to(root).as_posix()
             if rel == exe or rel.startswith("_internal/"):
                 result[rel] = p
