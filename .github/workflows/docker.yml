@@ -2,7 +2,7 @@ name: build-and-publish
 
 on:
   push:
-    branches: [codex/menu-ota-v101, feature/local-ota-updates]
+    branches: [codex/menu-ota-v101, feature/local-ota-updates, feature/onedir-delta-ota]
     tags: ["v*"]
   pull_request:
     branches: [codex/menu-ota-v101]
@@ -78,6 +78,11 @@ jobs:
       - run: pip install -r requirements.txt pyinstaller
       - run: pyinstaller --noconfirm fault-assistant.spec
       - run: python packaging/make_release.py ${{ matrix.name }}
+      - name: Download previous full installer for OTA diff baseline
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+        run: python packaging/download_previous_release.py ${{ matrix.name }}
       - run: python packaging/make_ota.py ${{ matrix.name }}
       - name: Smoke test the packaged binary
         run: python packaging/smoke_test.py dist/release/fault-assistant-${{ matrix.name }}
