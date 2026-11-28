@@ -21,7 +21,10 @@ def test_dev_when_no_file(monkeypatch, tmp_path):
 def test_reads_build_info(monkeypatch, tmp_path):
     _use(monkeypatch, tmp_path, json.dumps({"build": "45", "commit": "abc1234", "date": "2026-11-25"}))
     assert version.info()["version"] == "V1.01"
-    assert version.label() == "V1.01（abc1234, 2026-11-25）"
+    assert version.label() == "V1.01"
+    # Build identity remains available internally for OTA baseline validation.
+    assert version.info()["commit"] == "abc1234"
+    assert version.info()["date"] == "2026-11-25"
     _use(monkeypatch, tmp_path, json.dumps({"version": "v1.2.0", "build": "50"}))
     assert version.info()["version"] == "V1.02"
     _use(monkeypatch, tmp_path, "not json")
@@ -34,4 +37,3 @@ def test_reads_build_info(monkeypatch, tmp_path):
 def test_health_reports_version(client):
     h = client.get("/api/health").json()
     assert h["version"] and h["version_label"]
-
