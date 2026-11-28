@@ -17,12 +17,17 @@ log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*" >> "$LOG"; }
 finish() {
   local status=$?
   trap - EXIT
-  if (( status != 0 )) && [[ -n "$BACKUP" && -f "$BACKUP" ]]; then
-    log "OTA failed; restoring previous executable."
-    if [[ -n "$NEW_PID" ]]; then kill "$NEW_PID" 2>/dev/null || true; fi
-    cp -p -- "$BACKUP" "$TARGET"
-    nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
-    log "Previous executable restored and restarted."
+  if (( status != 0 )); then
+    if [[ -n "$BACKUP" && -f "$BACKUP" ]]; then
+      log "OTA failed; restoring previous executable."
+      if [[ -n "$NEW_PID" ]]; then kill "$NEW_PID" 2>/dev/null || true; fi
+      cp -p -- "$BACKUP" "$TARGET"
+      nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
+      log "Previous executable restored and restarted."
+    elif ! kill -0 "$PARENT_PID" 2>/dev/null && [[ -f "$TARGET" ]]; then
+      log "OTA failed before replacement; restarting the existing executable."
+      nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
+    fi
   fi
   [[ -z "$TMP" ]] || rm -rf -- "$TMP"
   exit "$status"
