@@ -73,6 +73,14 @@ try {
             Start-Process -FilePath $Target -WorkingDirectory $InstallDir | Out-Null
             Write-Log 'Previous executable restored and restarted.'
         } catch { Write-Log "Rollback also failed: $($_.Exception.Message)" }
+    } elseif (Test-Path -LiteralPath $Target) {
+        try {
+            $running = Get-Process -Name 'fault-assistant' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Target }
+            if (-not $running) {
+                Start-Process -FilePath $Target -WorkingDirectory $InstallDir | Out-Null
+                Write-Log 'Restarted the existing executable after a pre-swap failure.'
+            }
+        } catch { Write-Log "Restart after pre-swap failure also failed: $($_.Exception.Message)" }
     }
     exit 1
 } finally {
