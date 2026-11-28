@@ -150,7 +150,10 @@ health_ok() {
   while IFS= read -r -t 1 line <&"$fd"; do [[ -z "${line//$'\r'/}" ]] && break; done
   while IFS= read -r -t 1 line <&"$fd"; do body+="$line"; done
   exec {fd}>&-
-  [[ "$body" == *"\"version\":\"$VERSION\""* ]]
+  printf '%s' "$body" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true' || return 1
+  local actual_version
+  actual_version="$(printf '%s\\n' "$body" | sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\\1/p' | head -n1)"
+  [[ "$actual_version" == "$VERSION" ]]
 }
 deadline=$((SECONDS + 120))
 healthy=0
