@@ -129,7 +129,7 @@ def test_builder_normalizes_empty_package_marker_files_for_legacy_ota(tmp_path, 
     }
     for runtime_name, payload_name in markers.items():
         assert manifest["files"][runtime_name]["size"] == 1
-        assert marker_bytes[payload_name] == b"\\n"
+        assert marker_bytes[payload_name] == b"\n"
     # Older installed validators reject any zero-byte manifest entry.
     assert all(metadata["size"] >= 1 for metadata in manifest["files"].values())
 
