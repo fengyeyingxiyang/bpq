@@ -281,3 +281,16 @@ def test_windows_updater_uses_explicit_process_start_and_logs_diagnostics():
     assert "Process start exception" in helper
     assert "Exception details:" in helper
     assert "Start-Process" not in helper
+
+
+
+def test_windows_updater_does_not_shadow_executable_target_variable():
+    from pathlib import Path
+    import re
+
+    root = Path(__file__).resolve().parents[1]
+    helper = (root / "ota_apply.ps1").read_text(encoding="ascii")
+    # PowerShell variable names are case-insensitive: $target and $Target collide.
+    assert not re.search(r"(?im)^\s*\$target\s*=", helper)
+    assert "$destinationPath = Get-SafePath $InstallDir $rel" in helper
+    assert "$Target = Join-Path $InstallDir 'fault-assistant.exe'" in helper
