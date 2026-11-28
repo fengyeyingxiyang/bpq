@@ -403,6 +403,12 @@ def admin_upgrade_apply(body: ApplyIn, background_tasks: BackgroundTasks, reques
         if not 1 <= port <= 65535:
             port = 8080
         _note(request, f"启动 OTA 升级：{manifest['version']}（{platform_name}）")
+        log_path = install_dir / ".ota-update.log"
+        _append_ota_log(
+            log_path,
+            f"Upgrade request accepted; platform={platform_name}; target_version={manifest['version']}; "
+            f"base_commit={manifest.get('base_commit') or 'full-update'}; package={archive}",
+        )
         background_tasks.add_task(_launch_helper, helper, archive, install_dir, platform_name, port, manifest)
         return {"ok": True, "message": "升级任务已启动，服务即将停止并自动重启。升级过程和回滚结果记录在安装目录的 .ota-update.log。"}
     except HTTPException:
