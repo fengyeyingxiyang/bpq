@@ -127,8 +127,8 @@ for rel in "${CHANGED[@]}"; do
   cp -a -- "$src" "$dst.new"
   mv -f -- "$dst.new" "$dst"
 done
-for rel in "${DELETED[@]}"; do rm -f -- "$INSTALL_DIR/$rel"; done
 SWAPPED=1
+for rel in "${DELETED[@]}"; do rm -f -- "$INSTALL_DIR/$rel"; done
 log "Applied changed=${#CHANGED[@]} deleted=${#DELETED[@]}. Starting updated program."
 nohup "$TARGET" </dev/null >> "$LOG" 2>&1 &
 NEW_PID=$!
