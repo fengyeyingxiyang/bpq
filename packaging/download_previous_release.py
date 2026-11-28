@@ -20,6 +20,24 @@ from pathlib import Path, PurePosixPath
 WORKFLOW_PATH = ".github/workflows/build-release.yml"
 
 
+class StripCrossHostAuthorizationRedirect(urllib.request.HTTPRedirectHandler):
+    """Do not forward the GitHub Actions token to the signed artifact-storage host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None:
+            old_host = urllib.parse.urlsplit(req.full_url).netloc.lower()
+            new_host = urllib.parse.urlsplit(newurl).netloc.lower()
+            if old_host != new_host:
+                redirected.remove_header("Authorization")
+                redirected.unredirected_hdrs.pop("Authorization", None)
+        return redirected
+
+
+def _artifact_opener():
+    return urllib.request.build_opener(StripCrossHostAuthorizationRedirect)
+
+
 def json_get(url: str, token: str):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "bpq-ota-builder"}
     if token:
@@ -93,7 +111,7 @@ def download_artifact_member(
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="bpq-ota-artifact-") as temp:
         archive = Path(temp) / "artifact.zip"
-        with urllib.request.urlopen(request, timeout=300) as response, archive.open("wb") as output:
+        with _artifact_opener().open(request, timeout=300) as response, archive.open("wb") as output:
             shutil.copyfileobj(response, output, length=1024 * 1024)
         with zipfile.ZipFile(archive) as package:
             matches = [

@@ -216,3 +216,45 @@ def test_download_artifact_member_extracts_only_root_full_installer(tmp_path, mo
         "token", "fault-assistant-linux-x64.tar.gz", destination
     )
     assert destination.read_bytes() == b"current-installer"
+
+
+
+def _load_previous_release_downloader_extra():
+    path = Path(__file__).resolve().parents[1] / "packaging" / "download_previous_release.py"
+    spec = importlib.util.spec_from_file_location("bpq_download_previous_release_redirect", path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_artifact_redirect_strips_authorization_only_on_cross_host_redirect():
+    downloader = _load_previous_release_downloader_extra()
+    handler = downloader.StripCrossHostAuthorizationRedirect()
+    request = downloader.urllib.request.Request(
+        "https://api.github.com/repos/example/repo/actions/artifacts/1/zip",
+        headers={"Authorization": "Bearer top-secret", "User-Agent": "bpq-test"},
+    )
+    redirected = handler.redirect_request(
+        request, None, 302, "Found", {},
+        "https://artifact-storage.example.net/signed.zip?sig=abc",
+    )
+    assert redirected is not None
+    assert "Authorization" not in redirected.headers
+    assert "Authorization" not in redirected.unredirected_hdrs
+    assert redirected.headers.get("User-agent") == "bpq-test"
+
+
+def test_artifact_same_host_redirect_can_keep_authorization():
+    downloader = _load_previous_release_downloader_extra()
+    handler = downloader.StripCrossHostAuthorizationRedirect()
+    request = downloader.urllib.request.Request(
+        "https://api.github.com/repos/example/repo/actions/artifacts/1/zip",
+        headers={"Authorization": "Bearer token"},
+    )
+    redirected = handler.redirect_request(
+        request, None, 302, "Found", {},
+        "https://api.github.com/storage/signed.zip",
+    )
+    assert redirected is not None
+    assert redirected.headers.get("Authorization") == "Bearer token"
