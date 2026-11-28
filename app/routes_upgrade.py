@@ -27,7 +27,7 @@ from .core import admin, _note
 from . import version
 
 MAX_OTA_BYTES = 1024 * 1024 * 1024
-MAX_MANIFEST_BYTES = 128 * 1024
+MAX_MANIFEST_BYTES = 8 * 1024 * 1024
 MAX_UNPACKED_BYTES = 2 * 1024 * 1024 * 1024
 UPDATE_LOCK = threading.Lock()
 
