@@ -205,10 +205,11 @@ def test_download_artifact_member_extracts_only_root_full_installer(tmp_path, mo
     class Response(io.BytesIO):
         pass
 
-    monkeypatch.setattr(
-        downloader.urllib.request, "urlopen",
-        lambda *args, **kwargs: Response(memory.getvalue())
-    )
+    class FakeOpener:
+        def open(self, request, timeout=0):
+            return Response(memory.getvalue())
+
+    monkeypatch.setattr(downloader, "_artifact_opener", lambda: FakeOpener())
     destination = tmp_path / "base.tar.gz"
     downloader.download_artifact_member(
         "https://api.github.com/repos/example/repo",
