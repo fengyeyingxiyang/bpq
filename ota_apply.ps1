@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$Package,
     [Parameter(Mandatory=$true)][string]$InstallDir,
-    [Parameter(Mandatory=$true)][int]$ParentPid,
+    [Parameter(Mandatory=$true)][int]$OldProcessId,
     [Parameter(Mandatory=$true)][int]$Port,
     [Parameter(Mandatory=$true)][string]$Version
 )
@@ -10,7 +10,7 @@ $Log = Join-Path $InstallDir '.ota-update.log'
 function Write-Log([string]$Text) {
     try { Add-Content -LiteralPath $Log -Encoding UTF8 -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) } catch {}
 }
-Write-Log "PowerShell updater entered. PID=$PID ParentPid=$ParentPid Package=$Package InstallDir=$InstallDir"
+Write-Log "PowerShell updater entered. PID=$PID OldProcessId=$OldProcessId Package=$Package InstallDir=$InstallDir"
 $Work = Join-Path ([IO.Path]::GetTempPath()) ('bpq-ota-' + [guid]::NewGuid().ToString('N'))
 $BackupRoot = Join-Path $InstallDir ('.update-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 $Target = Join-Path $InstallDir 'fault-assistant.exe'
@@ -23,7 +23,7 @@ try {
     $Log = Join-Path $InstallDir '.ota-update.log'
     $Target = Join-Path $InstallDir 'fault-assistant.exe'
     $deadline = (Get-Date).AddSeconds(120)
-    while (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue) {
+    while (Get-Process -Id $OldProcessId -ErrorAction SilentlyContinue) {
         if ((Get-Date) -gt $deadline) { throw '旧程序在 120 秒内没有退出。' }
         Start-Sleep -Milliseconds 300
     }
