@@ -2,7 +2,7 @@ name: build-and-publish
 
 on:
   push:
-    branches: [codex/menu-ota-v101]
+    branches: [codex/menu-ota-v101, feature/local-ota-updates]
     tags: ["v*"]
   pull_request:
     branches: [codex/menu-ota-v101]
@@ -24,7 +24,7 @@ jobs:
   # 先建好发布（只建一次），两个平台的打包任务再各自往里传文件。两个任务同时创建同一个发布会互相冲突（一个报 422）
   release:
     needs: test
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || github.ref_name == 'codex/menu-ota-v101') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -91,7 +91,7 @@ jobs:
             dist/release/*.tar.gz
           overwrite_files: false
       - name: Upload to the release (test build)
-        if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') && github.ref_name == 'codex/menu-ota-v101' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
@@ -102,7 +102,7 @@ jobs:
 
   image:
     needs: test
-    if: github.event_name != 'pull_request'
+    if: ${{ github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || github.ref_name == 'codex/menu-ota-v101') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
