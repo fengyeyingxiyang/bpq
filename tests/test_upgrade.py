@@ -99,6 +99,20 @@ def test_valid_linux_delta_requires_exact_base_commit(tmp_path):
     with pytest.raises(OTAValidationError, match="基准不一致"):
         validate_ota_archive(path, "linux-x64", "V1.01", "different")
 
+def test_same_display_version_delta_is_allowed_with_matching_base(tmp_path):
+    """V1.01 can receive an OTA built from a newer commit; commit identity, not UI version, gates the delta."""
+    path = tmp_path / "same-version-update.zip"
+    manifest, files, helper, helper_data = _manifest(
+        "windows-x64", version="V1.01", min_version="V1.01",
+        full_update=False, base_commit="same-version-base",
+    )
+    _write_zip(path, manifest, files, helper, helper_data)
+    checked = validate_ota_archive(path, "windows-x64", "V1.01", "same-version-base")
+    assert checked["version"] == "V1.01"
+    assert checked["full_update"] is False
+    with pytest.raises(OTAValidationError, match="基准不一致"):
+        validate_ota_archive(path, "windows-x64", "V1.01", "other-base")
+
 
 def test_reject_wrong_platform(tmp_path):
     path = tmp_path / "update.tar.gz"
