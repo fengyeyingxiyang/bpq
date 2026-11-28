@@ -130,3 +130,89 @@ def test_previous_release_selection_uses_newest_release_not_api_list_order():
 
     previous = downloader.select_previous_release(releases, "build-93", filename)
     assert previous["tag_name"] == "build-92"
+
+
+def _load_previous_release_downloader():
+    path = Path(__file__).resolve().parents[1] / "packaging" / "download_previous_release.py"
+    spec = importlib.util.spec_from_file_location("bpq_download_previous_release_extra", path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_previous_build_selection_ignores_failed_other_branch_and_other_workflow_runs():
+    downloader = _load_previous_release_downloader()
+    runs = [
+        {
+            "id": 300, "run_number": 3, "status": "in_progress", "conclusion": None,
+            "event": "push", "head_branch": "codex/menu-ota-v101",
+            "path": ".github/workflows/build-release.yml", "created_at": "2026-11-28T12:00:00Z",
+        },
+        {
+            "id": 299, "run_number": 2, "status": "completed", "conclusion": "failure",
+            "event": "push", "head_branch": "codex/menu-ota-v101",
+            "path": ".github/workflows/build-release.yml", "created_at": "2026-11-28T11:00:00Z",
+        },
+        {
+            "id": 298, "run_number": 8, "status": "completed", "conclusion": "success",
+            "event": "push", "head_branch": "feature/other",
+            "path": ".github/workflows/build-release.yml", "created_at": "2026-11-28T10:00:00Z",
+        },
+        {
+            "id": 297, "run_number": 150, "status": "completed", "conclusion": "success",
+            "event": "push", "head_branch": "codex/menu-ota-v101",
+            "path": ".github/workflows/tests.yml", "created_at": "2026-11-28T09:00:00Z",
+        },
+        {
+            "id": 296, "run_number": 1, "status": "completed", "conclusion": "success",
+            "event": "push", "head_branch": "codex/menu-ota-v101",
+            "path": ".github/workflows/build-release.yml", "created_at": "2026-11-28T08:00:00Z",
+        },
+    ]
+    previous = downloader.select_previous_build_run(
+        runs, current_run_id=300, branch="codex/menu-ota-v101"
+    )
+    assert previous["id"] == 296
+    assert previous["run_number"] == 1
+
+
+def test_previous_run_artifact_prefers_dedicated_baseline_and_skips_expired():
+    downloader = _load_previous_release_downloader()
+    artifacts = [
+        {"id": 1, "name": "fault-assistant-linux-x64-build-7", "expired": False},
+        {"id": 2, "name": "bpq-ota-baseline-linux-x64-build-7", "expired": False},
+        {"id": 3, "name": "bpq-ota-baseline-linux-x64-build-6", "expired": False},
+        {"id": 4, "name": "bpq-ota-baseline-linux-x64-build-7", "expired": True},
+    ]
+    selected = downloader.select_run_artifact(artifacts, "linux-x64", 7)
+    assert selected["id"] == 2
+    assert downloader.select_run_artifact(
+        [{"id": 5, "name": "bpq-ota-baseline-linux-x64-build-7", "expired": True}],
+        "linux-x64", 7
+    ) is None
+
+
+def test_download_artifact_member_extracts_only_root_full_installer(tmp_path, monkeypatch):
+    import io
+
+    downloader = _load_previous_release_downloader()
+    memory = io.BytesIO()
+    with zipfile.ZipFile(memory, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("fault-assistant-linux-x64.tar.gz", b"current-installer")
+        archive.writestr("test-baseline/fault-assistant-linux-x64.tar.gz", b"old-build-123-installer")
+
+    class Response(io.BytesIO):
+        pass
+
+    monkeypatch.setattr(
+        downloader.urllib.request, "urlopen",
+        lambda *args, **kwargs: Response(memory.getvalue())
+    )
+    destination = tmp_path / "base.tar.gz"
+    downloader.download_artifact_member(
+        "https://api.github.com/repos/example/repo",
+        {"id": 55, "name": "fault-assistant-linux-x64-build-7"},
+        "token", "fault-assistant-linux-x64.tar.gz", destination
+    )
+    assert destination.read_bytes() == b"current-installer"

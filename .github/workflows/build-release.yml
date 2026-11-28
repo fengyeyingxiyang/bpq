@@ -54,6 +54,7 @@ jobs:
     if: ${{ github.actor != 'github-actions[bot]' && !cancelled() && needs.test.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
     permissions:
       contents: write
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -87,15 +88,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CURRENT_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+          OTA_BASELINE_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: python packaging/download_previous_release.py ${{ matrix.name }}
       - run: python packaging/make_ota.py ${{ matrix.name }}
       - name: Smoke test packaged binary
         run: python packaging/smoke_test.py dist/release/fault-assistant-${{ matrix.name }}
-      - name: Include baseline installer in Linux artifact for sandbox OTA validation
-        if: ${{ matrix.name == 'linux-x64' && github.event_name != 'pull_request' && github.ref_name == 'codex/menu-ota-v101' }}
-        run: |
-          mkdir -p dist/release/test-baseline
-          cp "${RUNNER_TEMP}/ota-base/fault-assistant-linux-x64.tar.gz" dist/release/test-baseline/
       - name: Upload stable release assets (v* tags only)
         if: ${{ github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/v') }}
         uses: softprops/action-gh-release@v2
@@ -104,6 +101,14 @@ jobs:
             dist/release/*.zip
             dist/release/*.tar.gz
           overwrite_files: false
+      - name: Upload this full installer as the next OTA baseline
+        if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: bpq-ota-baseline-${{ matrix.name }}-build-${{ github.run_number }}
+          path: dist/release/fault-assistant-${{ matrix.name }}.*
+          retention-days: 90
+          if-no-files-found: error
       - name: Upload branch packages as Actions artifacts
         if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
