@@ -326,10 +326,14 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
             while time.monotonic() < ready_deadline:
                 exit_code = process.poll()
                 if exit_code is not None:
+                    try:
+                        console_output = console_log_path.read_text(encoding="utf-8", errors="replace")[-6000:]
+                    except OSError:
+                        console_output = "(无法读取 PowerShell 控制台日志)"
                     _append_ota_log(
                         log_path,
                         f"PowerShell exited before helper handshake; exit_code={exit_code}. "
-                        f"See {console_log_path.name}; server left running.",
+                        f"Console output follows:\n{console_output or '(empty)'}\nServer left running.",
                     )
                     UPDATE_LOCK.release()
                     return
