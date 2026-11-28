@@ -59,8 +59,8 @@ try {
             if (-not $entry) { throw "升级包缺少文件：$rel" }
             $dest = Join-Path $Work ("payload\" + $rel.Replace('/', '\'))
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
-            $input = $entry.Open(); $output = [IO.File]::Create($dest)
-            try { $input.CopyTo($output) } finally { $input.Dispose(); $output.Dispose() }
+            $inputStream = $entry.Open(); $outputStream = [IO.File]::Create($dest)
+            try { $inputStream.CopyTo($outputStream) } finally { $inputStream.Dispose(); $outputStream.Dispose() }
             $meta = $property.Value
             if ((Get-Item -LiteralPath $dest).Length -ne [long]$meta.size -or
                 (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant() -ne [string]$meta.sha256) {
