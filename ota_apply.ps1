@@ -3,84 +3,151 @@ param(
     [Parameter(Mandatory=$true)][string]$InstallDir,
     [Parameter(Mandatory=$true)][int]$ParentPid,
     [Parameter(Mandatory=$true)][int]$Port,
-    [Parameter(Mandatory=$true)][string]$Version,
-    [Parameter(Mandatory=$true)][string]$Sha256
+    [Parameter(Mandatory=$true)][string]$Version
 )
 $ErrorActionPreference = 'Stop'
-$InstallDir = (Resolve-Path -LiteralPath $InstallDir).Path
-$Target = Join-Path $InstallDir 'fault-assistant.exe'
-$BackupDir = Join-Path $InstallDir '.update-backup'
 $Log = Join-Path $InstallDir '.ota-update.log'
+function Write-Log([string]$Text) {
+    try { Add-Content -LiteralPath $Log -Encoding UTF8 -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) } catch {}
+}
+Write-Log "PowerShell updater entered. PID=$PID ParentPid=$ParentPid Package=$Package InstallDir=$InstallDir"
 $Work = Join-Path ([IO.Path]::GetTempPath()) ('bpq-ota-' + [guid]::NewGuid().ToString('N'))
-$Backup = $null
+$BackupRoot = Join-Path $InstallDir ('.update-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+$Target = Join-Path $InstallDir 'fault-assistant.exe'
 $NewProcess = $null
+$ChangedPaths = @()
+$DeletePaths = @()
 $Swapped = $false
-function Write-Log([string]$Text) { Add-Content -LiteralPath $Log -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) }
 try {
-    Write-Log "OTA helper started for version $Version; waiting for process $ParentPid."
-    $deadline = (Get-Date).AddSeconds(90)
+    $InstallDir = (Resolve-Path -LiteralPath $InstallDir).Path
+    $Log = Join-Path $InstallDir '.ota-update.log'
+    $Target = Join-Path $InstallDir 'fault-assistant.exe'
+    $deadline = (Get-Date).AddSeconds(120)
     while (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue) {
-        if ((Get-Date) -gt $deadline) { throw '旧程序未能在 90 秒内退出。' }
+        if ((Get-Date) -gt $deadline) { throw '旧程序在 120 秒内没有退出。' }
         Start-Sleep -Milliseconds 300
     }
+    Write-Log '旧程序已退出，开始检查增量包。'
     if (-not (Test-Path -LiteralPath $Package -PathType Leaf)) { throw 'OTA package is missing.' }
-    New-Item -ItemType Directory -Path $Work | Out-Null
+    if (-not (Test-Path -LiteralPath $Target -PathType Leaf)) { throw 'Installed executable was not found.' }
+    New-Item -ItemType Directory -Force -Path $Work | Out-Null
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($Package)
     try {
         $names = @($zip.Entries | ForEach-Object { $_.FullName })
-        $expected = @('manifest.json', 'fault-assistant.exe', 'ota_apply.ps1')
-        if ($names.Count -ne 3 -or (@($names | Where-Object { $expected -notcontains $_ }).Count -gt 0) -or
-            (@($expected | Where-Object { $names -notcontains $_ }).Count -gt 0)) { throw 'OTA archive file list is invalid.' }
+        if ($names.Count -ne (@($names | Select-Object -Unique)).Count) { throw '升级包包含重复文件名。' }
+        if (@($zip.Entries | Where-Object { $_.FullName.EndsWith('/') -or $_.FullName.Contains('\') }).Count -gt 0) { throw '升级包包含不支持的目录项或路径。' }
         $reader = New-Object IO.StreamReader($zip.GetEntry('manifest.json').Open(), [Text.Encoding]::UTF8)
         try { $manifest = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
-        if ($manifest.app_id -ne 'bpq' -or $manifest.platform -ne 'windows-x64' -or $manifest.version -ne $Version) { throw 'OTA manifest metadata does not match.' }
-        $entry = $zip.GetEntry('fault-assistant.exe')
-        $dest = Join-Path $Work 'fault-assistant.exe'
-        $inputStream = $entry.Open()
-        $outputStream = [IO.File]::Create($dest)
-        try { $inputStream.CopyTo($outputStream) } finally { $inputStream.Dispose(); $outputStream.Dispose() }
+        if ($manifest.format -ne 'bpq-ota-v2' -or $manifest.app_id -ne 'bpq' -or $manifest.platform -ne 'windows-x64' -or $manifest.version -ne $Version) {
+            throw 'OTA manifest metadata does not match.'
+        }
+        $helperEntry = $zip.GetEntry('ota_apply.ps1')
+        if (-not $helperEntry) { throw '升级包缺少 Windows 更新脚本。' }
+        $helperCopy = Join-Path $Work 'ota_apply.ps1'
+        $hs = $helperEntry.Open(); $ho = [IO.File]::Create($helperCopy)
+        try { $hs.CopyTo($ho) } finally { $hs.Dispose(); $ho.Dispose() }
+        if ((Get-FileHash -LiteralPath $helperCopy -Algorithm SHA256).Hash.ToLowerInvariant() -ne [string]$manifest.helper_sha256) {
+            throw '升级辅助脚本 SHA256 校验失败。'
+        }
+        foreach ($property in @($manifest.files.PSObject.Properties)) {
+            $rel = [string]$property.Name
+            if ([string]::IsNullOrWhiteSpace($rel) -or $rel.Contains('\') -or $rel.StartsWith('/') -or $rel -match '^[A-Za-z]:' -or
+                @($rel.Split('/') | Where-Object { $_ -in @('', '.', '..') }).Count -gt 0 -or
+                -not ($rel -eq 'fault-assistant.exe' -or $rel.StartsWith('_internal/'))) { throw "不安全的升级文件路径：$rel" }
+            $entry = $zip.GetEntry("payload/$rel")
+            if (-not $entry) { throw "升级包缺少文件：$rel" }
+            $dest = Join-Path $Work ("payload\" + $rel.Replace('/', '\'))
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest) | Out-Null
+            $input = $entry.Open(); $output = [IO.File]::Create($dest)
+            try { $input.CopyTo($output) } finally { $input.Dispose(); $output.Dispose() }
+            $meta = $property.Value
+            if ((Get-Item -LiteralPath $dest).Length -ne [long]$meta.size -or
+                (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant() -ne [string]$meta.sha256) {
+                throw "文件校验失败：$rel"
+            }
+            $ChangedPaths += $rel
+        }
+        foreach ($relValue in @($manifest.deletes)) {
+            $rel = [string]$relValue
+            if ([string]::IsNullOrWhiteSpace($rel) -or $rel.Contains('\') -or $rel.StartsWith('/') -or $rel -match '^[A-Za-z]:' -or
+                @($rel.Split('/') | Where-Object { $_ -in @('', '.', '..') }).Count -gt 0 -or
+                -not ($rel -eq 'fault-assistant.exe' -or $rel.StartsWith('_internal/'))) { throw "不安全的删除路径：$rel" }
+            if ($ChangedPaths -contains $rel) { throw "同一文件不能同时更新和删除：$rel" }
+            $DeletePaths += $rel
+        }
+        $expected = @('manifest.json','files.sha256','delete.list','ota_apply.ps1') + @($ChangedPaths | ForEach-Object { "payload/$_" })
+        if ($names.Count -ne $expected.Count -or @($names | Where-Object { $expected -notcontains $_ }).Count -gt 0) {
+            throw '升级包文件清单与 manifest 不一致。'
+        }
     } finally { $zip.Dispose() }
-    $actualHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actualHash -ne $Sha256.ToLowerInvariant() -or $actualHash -ne $manifest.files.'fault-assistant.exe'.sha256) { throw 'OTA executable SHA256 mismatch.' }
-    if (-not (Test-Path -LiteralPath $Target -PathType Leaf)) { throw 'Installed executable was not found.' }
-    New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
-    $Backup = Join-Path $BackupDir ("fault-assistant-{0}.exe" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
-    Copy-Item -LiteralPath $Target -Destination $Backup
-    Copy-Item -LiteralPath $dest -Destination "$Target.new" -Force
-    Move-Item -LiteralPath "$Target.new" -Destination $Target -Force
+
+    if (-not [bool]$manifest.full_update) {
+        $buildInfoPath = Join-Path $InstallDir '_internal\app\build_info.json'
+        if (-not (Test-Path -LiteralPath $buildInfoPath)) { throw '此增量包需要目录版基准程序；请先用完整安装包完成一次迁移。' }
+        $base = Get-Content -LiteralPath $buildInfoPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ([string]$base.commit -ne [string]$manifest.base_commit) {
+            throw "当前程序提交 $($base.commit) 与增量包基准 $($manifest.base_commit) 不一致，拒绝升级。"
+        }
+    }
+    New-Item -ItemType Directory -Force -Path $BackupRoot | Out-Null
+    $allTouched = @($ChangedPaths) + @($DeletePaths)
+    foreach ($rel in $allTouched) {
+        $source = Join-Path $InstallDir ($rel.Replace('/', '\'))
+        if (Test-Path -LiteralPath $source -PathType Leaf) {
+            $backup = Join-Path $BackupRoot ($rel.Replace('/', '\'))
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $backup) | Out-Null
+            Copy-Item -LiteralPath $source -Destination $backup
+        }
+    }
+    foreach ($rel in $ChangedPaths) {
+        $source = Join-Path $Work ("payload\" + $rel.Replace('/', '\'))
+        $target = Join-Path $InstallDir ($rel.Replace('/', '\'))
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        Copy-Item -LiteralPath $source -Destination "$target.new" -Force
+        Move-Item -LiteralPath "$target.new" -Destination $target -Force
+    }
+    foreach ($rel in $DeletePaths) {
+        $target = Join-Path $InstallDir ($rel.Replace('/', '\'))
+        if (Test-Path -LiteralPath $target -PathType Leaf) { Remove-Item -LiteralPath $target -Force }
+    }
     $Swapped = $true
+    Write-Log "程序文件已应用。Changed=$($ChangedPaths.Count) Deleted=$($DeletePaths.Count)。尝试启动新版本。"
     $NewProcess = Start-Process -FilePath $Target -WorkingDirectory $InstallDir -PassThru
-    Write-Log "Started updated program PID $($NewProcess.Id)."
+    Write-Log "新程序 PID=$($NewProcess.Id)"
     $healthy = $false
-    $deadline = (Get-Date).AddSeconds(90)
+    $deadline = (Get-Date).AddSeconds(120)
     while ((Get-Date) -lt $deadline) {
         if ($NewProcess.HasExited) { break }
         try {
             $health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 3
             if ($health.ok -eq $true -and $health.version -eq $Version) { $healthy = $true; break }
-        } catch { }
+        } catch {}
         Start-Sleep -Seconds 2
     }
-    if (-not $healthy) { throw '新程序健康检查失败，正在回滚。' }
-    Write-Log "OTA upgrade to $Version succeeded. Backup: $Backup"
+    if (-not $healthy) { throw '新程序启动或健康检查失败，正在回滚。' }
+    Write-Log "OTA $Version 成功。备份目录：$BackupRoot"
 } catch {
-    Write-Log "OTA upgrade failed: $($_.Exception.Message)"
-    if ($Swapped -and $Backup -and (Test-Path -LiteralPath $Backup)) {
+    Write-Log "OTA 失败：$($_.Exception.Message)"
+    if ($Swapped) {
         try {
             if ($NewProcess -and -not $NewProcess.HasExited) { Stop-Process -Id $NewProcess.Id -Force -ErrorAction SilentlyContinue }
-            Copy-Item -LiteralPath $Backup -Destination $Target -Force
-            Start-Process -FilePath $Target -WorkingDirectory $InstallDir | Out-Null
-            Write-Log 'Previous executable restored and restarted.'
-        } catch { Write-Log "Rollback also failed: $($_.Exception.Message)" }
-    } elseif (Test-Path -LiteralPath $Target) {
-        try {
-            $running = Get-Process -Name 'fault-assistant' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Target }
-            if (-not $running) {
-                Start-Process -FilePath $Target -WorkingDirectory $InstallDir | Out-Null
-                Write-Log 'Restarted the existing executable after a pre-swap failure.'
+            foreach ($rel in @($ChangedPaths) + @($DeletePaths)) {
+                $target = Join-Path $InstallDir ($rel.Replace('/', '\'))
+                $backup = Join-Path $BackupRoot ($rel.Replace('/', '\'))
+                if (Test-Path -LiteralPath $backup -PathType Leaf) {
+                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+                    Copy-Item -LiteralPath $backup -Destination $target -Force
+                } elseif (Test-Path -LiteralPath $target -PathType Leaf) {
+                    Remove-Item -LiteralPath $target -Force
+                }
             }
-        } catch { Write-Log "Restart after pre-swap failure also failed: $($_.Exception.Message)" }
+            Start-Process -FilePath $Target -WorkingDirectory $InstallDir | Out-Null
+            Write-Log '旧版本文件已恢复并重新启动。'
+        } catch { Write-Log "回滚失败：$($_.Exception.Message)" }
+    } elseif (Test-Path -LiteralPath $Target -PathType Leaf) {
+        try { Start-Process -FilePath $Target -WorkingDirectory $InstallDir | Out-Null; Write-Log '升级失败前未替换文件，已重新启动旧程序。' }
+        catch { Write-Log "旧程序重新启动失败：$($_.Exception.Message)" }
     }
     exit 1
 } finally {
