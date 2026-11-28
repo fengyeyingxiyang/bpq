@@ -297,3 +297,30 @@ def test_windows_updater_does_not_shadow_executable_target_variable():
     assert sum(name.casefold() == "$target" for name in target_assignments) == 2
     assert "$destinationPath = Get-SafePath $InstallDir $rel" in helper
     assert "$Target = Join-Path $InstallDir 'fault-assistant.exe'" in helper
+
+
+def test_health_endpoint_exposes_build_identity_for_ota_verification():
+    from app.version import info
+
+    with TestClient(main.app) as client:
+        response = client.get("/api/health")
+    assert response.status_code == 200
+    health = response.json()
+    assert health["build"] == info()["build"]
+    assert health["commit"] == info()["commit"]
+
+
+def test_windows_updater_captures_startup_output_and_checks_process_identity():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    helper = (root / "ota_apply.ps1").read_text(encoding="ascii")
+    health = (root / "app" / "routes_public.py").read_text(encoding="utf-8")
+    assert "$startInfo.RedirectStandardOutput = $true" in helper
+    assert "$startInfo.RedirectStandardError = $true" in helper
+    assert "$process.BeginOutputReadLine()" in helper
+    assert "$process.BeginErrorReadLine()" in helper
+    assert "Get-NetTCPConnection -LocalPort $Port -State Listen" in helper
+    assert "[string]$health.commit -eq [string]$manifest.commit" in helper
+    assert "healthySince" in helper
+    assert '"commit": version.info()["commit"]' in health
