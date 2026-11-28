@@ -4,8 +4,8 @@
 不需要登录，访问 `http://服务器IP:8080` 即可。
 ## 升级与版本号
 
-- Docker Compose：在 `docker-compose.yml` 所在目录运行 `bash upgrade.sh`（Windows PowerShell 可运行 `upgrade.ps1`）。脚本拉取 `latest` 镜像并重建容器；`.env`、`data/` 和 `local-data` 数据卷会保留。
-- Windows / Linux 独立程序：在安装目录运行 `upgrade.ps1` 或 `bash upgrade.sh`。安装 GitHub CLI 并执行一次 `gh auth login` 后，脚本可下载最新正式版；也可先从 Releases 下载更新包并把路径作为参数传入。更新只替换可执行程序，保留 `.env`、`data/`、`local/` 和 `manuals/`，旧程序保存在 `.update-backup/`。
+- Docker Compose：在 `docker-compose.yml` 所在目录运行 `bash upgrade.sh`（Windows PowerShell 可运行 `upgrade.ps1`）。脚本拉取 `latest` 镜像并重建容器；`.env`、`data/` 和 `local-data` 数据卷会保留。私有 GHCR 镜像首次需运行一次 `docker login ghcr.io`（令牌要有 `read:packages` 权限），登录凭据会留在 Docker 客户端供后续升级使用。
+- Windows / Linux 独立程序：在安装目录运行 `upgrade.ps1` 或 `bash upgrade.sh`。安装 GitHub CLI 并执行一次 `gh auth login` 后，脚本可下载最新正式版；也可先从 Releases 下载更新包并把路径作为参数传入。第一次升级时旧安装目录还没有脚本：可从新包中运行 `upgrade.ps1 -InstallDir <现有安装目录>`，或 `bash upgrade.sh <tar.gz路径> <现有安装目录>`。更新只替换可执行程序，保留 `.env`、`data/`、`local/` 和 `manuals/`，旧程序保存在 `.update-backup/`。
 - 版本显示为 `V1.01`。小功能升级增加末尾数字（如 `V1.02`）；重大版本升级增加最前面的数字（如 `V2.01`）。对应 GitHub Release tag 分别用 `v1.1.0`、`v1.2.0`、`v2.1.0`。发布前同步修改 `app/version.py` 中的 `BASE_VERSION`。
 - 私有仓库的 Release 下载需要 GitHub 账号权限；升级脚本不会把访问令牌写入程序配置。
 

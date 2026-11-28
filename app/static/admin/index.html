@@ -342,7 +342,7 @@
     <section id="tab-tools" class="hide">
       <div class="card">
         <h2>软件升级</h2>
-        <div class="sub">当前版本显示在页面标题下。Docker Compose 在部署目录运行 <code>bash upgrade.sh</code>（Windows PowerShell 可运行 <code>upgrade.ps1</code>）；独立程序在安装目录运行对应脚本。已安装 GitHub CLI 并登录后会自动下载最新正式版；私有仓库也可先从 <a href="https://github.com/fengyeyingxiyang/bpq/releases/latest" target="_blank" rel="noopener">GitHub Releases</a> 下载包，再把文件路径传给脚本。升级会保留 .env、data、local 和 manuals；Docker 的 local-data 数据卷也会保留。</div>
+        <div class="sub">当前版本显示在页面标题下。Docker Compose 在部署目录运行 <code>bash upgrade.sh</code>（Windows PowerShell 可运行 <code>upgrade.ps1</code>）；独立程序在安装目录运行对应脚本。已安装 GitHub CLI 并登录后会自动下载最新正式版；私有仓库也可先从 <a href="https://github.com/fengyeyingxiyang/bpq/releases/latest" target="_blank" rel="noopener">GitHub Releases</a> 下载包，再把文件路径传给脚本。旧安装首次升级时，从新包中的脚本指定现有安装目录即可。私有 GHCR 镜像首次需先运行一次 <code>docker login ghcr.io</code>。升级会保留 .env、data、local 和 manuals；Docker 的 local-data 数据卷也会保留。</div>
       </div>
       <div class="card">
         <h2>大模型设置（可选）</h2>

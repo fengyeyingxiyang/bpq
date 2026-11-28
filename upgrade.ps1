@@ -1,10 +1,12 @@
 param(
     [Parameter(Position = 0)]
-    [string]$PackagePath
+    [string]$PackagePath,
+    [string]$InstallDir = $PSScriptRoot
 )
 
 $ErrorActionPreference = 'Stop'
-$InstallDir = $PSScriptRoot
+if (-not (Test-Path -LiteralPath $InstallDir -PathType Container)) { throw 'InstallDir must be an existing installation folder.' }
+$InstallDir = (Resolve-Path -LiteralPath $InstallDir).Path
 
 if ((Test-Path (Join-Path $InstallDir 'docker-compose.yml')) -or (Test-Path (Join-Path $InstallDir 'compose.yml'))) {
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Docker CLI was not found.' }
