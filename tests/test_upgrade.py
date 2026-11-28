@@ -320,6 +320,10 @@ def test_windows_updater_captures_startup_output_and_checks_process_identity():
     assert "$startInfo.RedirectStandardError = $true" in helper
     assert "$process.BeginOutputReadLine()" in helper
     assert "$process.BeginErrorReadLine()" in helper
+    assert "BpqOtaOutputLogger" in helper
+    assert "Add-Type -TypeDefinition" in helper
+    assert "$stdoutHandler" not in helper
+    assert "$stderrHandler" not in helper
     assert "Get-NetTCPConnection -LocalPort $Port -State Listen" in helper
     assert "[string]$health.commit -eq [string]$manifest.commit" in helper
     assert "healthySince" in helper

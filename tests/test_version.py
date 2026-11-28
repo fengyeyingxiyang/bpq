@@ -22,9 +22,10 @@ def test_version_increments_once_per_ci_build():
     assert version.version_for_build("119") == "V1.01"
     assert version.version_for_build("120") == "V1.01"
     assert version.version_for_build("121") == "V1.01"
-    assert version.version_for_build("122") == "V1.02"
-    assert version.version_for_build("123") == "V1.03"
-    assert version.version_for_build("122", base_version="V2.07") == "V2.08"
+    assert version.version_for_build("122") == "V1.01"
+    assert version.version_for_build("123") == "V1.02"
+    assert version.version_for_build("124") == "V1.03"
+    assert version.version_for_build("123", base_version="V2.07") == "V2.08"
     assert version.version_for_build("", base_version="V2.07") == "V2.07"
 
 
