@@ -272,15 +272,17 @@ def _extract_helper(path: Path, platform_name: str, destination: Path) -> None:
         destination.chmod(0o700)
 
 
-def _append_ota_log(path: Path, message: str) -> None:
+def _append_ota_log(path: Path, message: str) -> bool:
+    """Append and fsync one log line; report permission/disk errors to the caller."""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as stream:
             stream.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n")
             stream.flush()
             os.fsync(stream.fileno())
+        return True
     except OSError:
-        pass
+        return False
 
 
 def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name: str, port: int, manifest: dict) -> None:
@@ -404,11 +406,13 @@ def admin_upgrade_apply(body: ApplyIn, background_tasks: BackgroundTasks, reques
             port = 8080
         _note(request, f"启动 OTA 升级：{manifest['version']}（{platform_name}）")
         log_path = install_dir / ".ota-update.log"
-        _append_ota_log(
+        log_written = _append_ota_log(
             log_path,
             f"Upgrade request accepted; platform={platform_name}; target_version={manifest['version']}; "
             f"base_commit={manifest.get('base_commit') or 'full-update'}; package={archive}",
         )
+        if not log_written:
+            raise HTTPException(500, f"无法写入升级日志：{log_path}；请检查安装目录的写入权限和磁盘空间。")
         background_tasks.add_task(_launch_helper, helper, archive, install_dir, platform_name, port, manifest)
         return {"ok": True, "message": "升级任务已启动，服务即将停止并自动重启。升级过程和回滚结果记录在安装目录的 .ota-update.log。"}
     except HTTPException:
