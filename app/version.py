@@ -9,6 +9,25 @@ from functools import lru_cache
 from .config import BUNDLE_DIR
 
 BASE_VERSION = "V1.01"
+# build-119 is the last build kept on V1.01. Each subsequent CI build increments
+# the public patch counter once; a rerun keeps the same run number and version.
+VERSION_BUILD_ANCHOR = 119
+
+
+def version_for_build(build: str | int | None, base_version: str = BASE_VERSION,
+                      anchor: int = VERSION_BUILD_ANCHOR) -> str:
+    """Return the public version for a CI build while keeping the major part fixed."""
+    match = re.fullmatch(r"[vV]?(\d+)\.(\d+)", str(base_version).strip())
+    if not match:
+        return BASE_VERSION
+    try:
+        build_number = int(str(build).strip())
+    except (TypeError, ValueError):
+        return f"V{int(match.group(1))}.{int(match.group(2)):02d}"
+    increment = max(0, build_number - int(anchor))
+    return f"V{int(match.group(1))}.{int(match.group(2)) + increment:02d}"
+
+
 PATH = BUNDLE_DIR / "app" / "build_info.json"
 
 

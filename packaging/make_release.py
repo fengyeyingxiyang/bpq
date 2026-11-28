@@ -53,7 +53,7 @@ def main() -> None:
     if info.is_file():
         d = json.loads(info.read_text(encoding="utf-8"))
         (folder / "版本.txt").write_text(
-            f"版本：{d.get('version')}\n提交：{d.get('commit')}\n日期：{d.get('date')}\n",
+            f"产品版本：{d.get('version')}\n编译版本：build-{d.get('build') or 'unknown'}\n提交：{d.get('commit')}\n日期：{d.get('date')}\n",
             encoding="utf-8",
         )
     if name.startswith("windows"):

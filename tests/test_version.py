@@ -18,6 +18,14 @@ def test_dev_when_no_file(monkeypatch, tmp_path):
     version.info.cache_clear()
 
 
+def test_version_increments_once_per_ci_build():
+    assert version.version_for_build("119") == "V1.01"
+    assert version.version_for_build("120") == "V1.02"
+    assert version.version_for_build("121") == "V1.03"
+    assert version.version_for_build("120", base_version="V2.07") == "V2.08"
+    assert version.version_for_build("", base_version="V2.07") == "V2.07"
+
+
 def test_reads_build_info(monkeypatch, tmp_path):
     _use(monkeypatch, tmp_path, json.dumps({"build": "45", "commit": "abc1234", "date": "2026-11-25"}))
     assert version.info()["version"] == "V1.01"
@@ -37,3 +45,4 @@ def test_reads_build_info(monkeypatch, tmp_path):
 def test_health_reports_version(client):
     h = client.get("/api/health").json()
     assert h["version"] and h["version_label"]
+    assert "build" in h and "commit" in h and "date" in h

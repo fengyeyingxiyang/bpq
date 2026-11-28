@@ -129,6 +129,7 @@ def health() -> dict:
         "version_label": version.label(),
         "build": version.info()["build"],
         "commit": version.info()["commit"],
+        "date": version.info()["date"],
     }
 
 

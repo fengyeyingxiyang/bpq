@@ -9,13 +9,13 @@ import re
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from app.version import BASE_VERSION
+from app.version import BASE_VERSION, version_for_build
 
 ref = os.environ.get("GITHUB_REF", "")
 build = os.environ.get("GITHUB_RUN_NUMBER", "")
 tag = ref.removeprefix("refs/tags/") if ref.startswith("refs/tags/") else ""
 match = re.fullmatch(r"[vV](\d+)\.(\d+)(?:\.\d+)?", tag)
-release_version = f"V{int(match.group(1))}.{int(match.group(2)):02d}" if match else BASE_VERSION
+release_version = f"V{int(match.group(1))}.{int(match.group(2)):02d}" if match else version_for_build(build)
 info = {
     "version": release_version,
     "build": build,

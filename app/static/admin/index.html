@@ -1572,7 +1572,7 @@
 
   // ---- is admin enabled at all?
   fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) {
-    var ve = document.getElementById('ver'); if (ve && h.version_label) ve.textContent = '版本 ' + h.version_label;
+    var ve = document.getElementById('ver'); if (ve && h.version_label) { ve.textContent = '版本 ' + h.version_label + (h.build ? ' · 编译 build-' + h.build : '') + (h.commit ? ' · 提交 ' + h.commit : '') + (h.date ? ' · ' + h.date : ''); }
     if (h.admin) return;
     var d = h.admin_hint || {};
     var lines = ['程序类型：' + (d.in_docker ? 'Docker 容器' : d.frozen ? '独立程序' : '源码运行'),
