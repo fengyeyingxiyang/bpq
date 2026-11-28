@@ -286,6 +286,47 @@ def _append_ota_log(path: Path, message: str) -> bool:
         return False
 
 
+def _powershell_preflight(helper: Path, powershell_exe: str, log_path: Path) -> bool:
+    """Parse the complete updater script before the running application is stopped."""
+    def ps_quote(value: str) -> str:
+        return "'" + str(value).replace("'", "''") + "'"
+
+    parse_script = (
+        "$tokens=$null; $parseErrors=$null; "
+        "[System.Management.Automation.Language.Parser]::ParseFile("
+        + ps_quote(str(helper.resolve()))
+        + ", [ref]$tokens, [ref]$parseErrors) | Out-Null; "
+        "if ($parseErrors.Count -gt 0) { "
+        "foreach ($item in $parseErrors) { [Console]::Error.WriteLine($item.ToString()) }; "
+        "exit 1 }; "
+        "Write-Output 'BPQ_OTA_PARSE_OK'"
+    )
+    encoded = base64.b64encode(parse_script.encode("utf-16le")).decode("ascii")
+    command = [
+        powershell_exe, "-NoLogo", "-NoProfile", "-NonInteractive",
+        "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded,
+    ]
+    try:
+        result = subprocess.run(
+            command, cwd=str(helper.parent), stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=20, check=False,
+        )
+    except Exception as exc:
+        _append_ota_log(log_path, f"PowerShell syntax preflight could not run: {type(exc).__name__}: {exc}")
+        return False
+    if result.returncode != 0 or "BPQ_OTA_PARSE_OK" not in (result.stdout or ""):
+        details = ((result.stdout or "") + "\\n" + (result.stderr or "")).strip()[-6000:]
+        _append_ota_log(
+            log_path,
+            f"PowerShell syntax preflight FAILED; exit_code={result.returncode}; "
+            f"old application was NOT stopped. Details:\\n{details or '(no parser output)'}",
+        )
+        return False
+    _append_ota_log(log_path, "PowerShell syntax preflight passed.")
+    return True
+
+
 def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name: str, port: int, manifest: dict) -> None:
     """Start the detached updater, log the launch synchronously, then stop this server process."""
     log_path = install_dir / ".ota-update.log"
@@ -305,6 +346,9 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
             )
             encoded_command = base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
             powershell_exe = shutil.which("pwsh.exe") or shutil.which("powershell.exe") or "powershell.exe"
+            if not _powershell_preflight(helper, powershell_exe, log_path):
+                UPDATE_LOCK.release()
+                return
             command = [
                 powershell_exe, "-NoLogo", "-NoProfile", "-NonInteractive",
                 "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded_command,
@@ -313,6 +357,8 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
             # under some hosted/job-object environments. Redirected output keeps the helper hidden.
             flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
             console_log_path = install_dir / ".ota-helper-console.log"
+            # Start each attempt with a fresh console log so an old handshake cannot be reused.
+            console_log_path.write_text("", encoding="utf-8")
             with console_log_path.open("ab") as console_log:
                 console_log.flush()
                 process = subprocess.Popen(
@@ -333,7 +379,7 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
         _append_ota_log(log_path, f"Updater process launched; helper_pid={process.pid}; command={command!r}")
         if platform_name == "windows-x64":
             # Do not terminate the server until PowerShell proves it has entered the helper script.
-            ready_marker = "PowerShell updater entered."
+            ready_marker = "BPQ_OTA_HELPER_READY"
             ready_deadline = time.monotonic() + 15.0
             helper_ready = False
             while time.monotonic() < ready_deadline:
@@ -358,7 +404,7 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
                     console_output = console_log_path.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     console_output = ""
-                if ready_marker in current_log or ready_marker in console_output:
+                if ready_marker in console_output:
                     helper_ready = True
                     break
                 time.sleep(0.2)
