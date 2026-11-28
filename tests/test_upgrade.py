@@ -177,7 +177,7 @@ def test_ota_log_is_written_and_flushed(tmp_path):
     from app.routes_upgrade import _append_ota_log
 
     log = tmp_path / ".ota-update.log"
-    _append_ota_log(log, "Upgrade request accepted; version=V1.02")
+    assert _append_ota_log(log, "Upgrade request accepted; version=V1.02") is True
     content = log.read_text(encoding="utf-8")
     assert "Upgrade request accepted; version=V1.02" in content
     assert content.startswith("[")
