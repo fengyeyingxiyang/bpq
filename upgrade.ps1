@@ -35,7 +35,9 @@ function Keep-Recent-UpdateBackups {
     } catch { Log "Backup retention warning: $($_.Exception.Message)" }
 }
 function Remove-LegacyReleaseFiles {
-    foreach ($name in @('版本.txt', '使用说明.txt', 'upgrade.sh', 'ota_apply.sh')) {
+    $versionFile = ([char]0x7248).ToString() + ([char]0x672C).ToString() + '.txt'
+    $helpFile = ([char]0x4F7F).ToString() + ([char]0x7528).ToString() + ([char]0x8BF4).ToString() + ([char]0x660E).ToString() + '.txt'
+    foreach ($name in @($versionFile, $helpFile, 'upgrade.sh', 'ota_apply.sh')) {
         $path = Join-Path $InstallDir $name
         try {
             if (Test-Path -LiteralPath $path -PathType Leaf) {
