@@ -21,7 +21,7 @@ function Get-SafePath([string]$Root, [string]$RelativePath) {
 Write-Log "PowerShell updater entered. PID=$PID OldProcessId=$OldProcessId"
 Write-Output 'BPQ_OTA_HELPER_READY'
 $Work = Join-Path ([IO.Path]::GetTempPath()) ('bpq-ota-' + [guid]::NewGuid().ToString('N'))
-$BackupRoot = Join-Path $InstallDir ('.update-backup\' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+$BackupRoot = Join-Path (Join-Path $InstallDir '.update-backup') (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
 $Target = Join-Path $InstallDir 'fault-assistant.exe'
 $NewProcess = $null
 $ChangedPaths = @()
@@ -106,7 +106,7 @@ try {
         }
     } finally { $zip.Dispose() }
     if (-not [bool]$manifest.full_update) {
-        $buildInfoPath = Join-Path $InstallDir '_internal\app\build_info.json'
+        $buildInfoPath = Join-Path $InstallDir (Join-Path '_internal' (Join-Path 'app' 'build_info.json'))
         if (-not (Test-Path -LiteralPath $buildInfoPath)) {
             throw 'Delta OTA requires a directory-based installation with build_info.json.'
         }
