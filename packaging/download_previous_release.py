@@ -13,6 +13,21 @@ def json_get(url: str, token: str):
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
         return json.load(r)
 
+def select_previous_release(releases: list[dict], current: str, filename: str) -> dict | None:
+    """Select the newest published release with a full installer for this platform."""
+    eligible = [
+        release for release in releases
+        if not release.get("draft")
+        and release.get("tag_name") != current
+        and any(asset.get("name") == filename for asset in release.get("assets", []))
+    ]
+    eligible.sort(
+        key=lambda release: release.get("published_at") or release.get("created_at") or "",
+        reverse=True,
+    )
+    return eligible[0] if eligible else None
+
+
 def main() -> int:
     if len(sys.argv) != 2 or sys.argv[1] not in ("windows-x64", "linux-x64"):
         raise SystemExit("usage: python packaging/download_previous_release.py windows-x64|linux-x64")
@@ -22,8 +37,7 @@ def main() -> int:
     platform_name = sys.argv[1]
     filename = f"fault-assistant-{platform_name}.zip" if platform_name == "windows-x64" else f"fault-assistant-{platform_name}.tar.gz"
     releases = json_get(f"https://api.github.com/repos/{repo}/releases?per_page=100", token)
-    previous = next((r for r in releases if not r.get("draft") and r.get("tag_name") != current
-                     and any(a.get("name") == filename for a in r.get("assets", []))), None)
+    previous = select_previous_release(releases, current, filename)
     if not previous:
         print("No previous release asset found; creating a full bootstrap OTA.")
         return 0
