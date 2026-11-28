@@ -342,3 +342,47 @@ def test_full_ota_can_skip_intermediate_patch_versions(tmp_path):
     )
     assert checked["version"] == "V1.13"
     assert checked["full_update"] is True
+
+
+
+@pytest.mark.parametrize("platform_name", ["windows-x64", "linux-x64"])
+def test_github_actions_artifact_zip_is_unwrapped_to_the_real_ota(tmp_path, platform_name):
+    from app.routes_upgrade import _unwrap_github_artifact_ota
+
+    manifest, files, helper, helper_data = _manifest(
+        platform_name, version="V1.13", full_update=True
+    )
+    ext = ".zip" if platform_name == "windows-x64" else ".tar.gz"
+    inner_name = f"fault-assistant-ota-full-{platform_name}{ext}"
+    inner = tmp_path / inner_name
+    if platform_name == "windows-x64":
+        _write_zip(inner, manifest, files, helper, helper_data)
+    else:
+        _write_tar(inner, manifest, files, helper, helper_data)
+
+    container = tmp_path / "downloaded-actions-artifact.zip"
+    with zipfile.ZipFile(container, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.write(inner, inner_name)
+
+    destination = tmp_path / ("package.zip" if platform_name == "windows-x64" else "package.tar.gz")
+    if platform_name == "windows-x64":
+        destination.write_bytes(container.read_bytes())
+        extracted = _unwrap_github_artifact_ota(destination, destination, platform_name)
+    else:
+        extracted = _unwrap_github_artifact_ota(container, destination, platform_name)
+
+    assert extracted is True
+    checked = validate_ota_archive(destination, platform_name, "V1.13", "different-build-commit")
+    assert checked["version"] == "V1.13"
+    assert checked["full_update"] is True
+
+
+def test_github_artifact_full_installer_is_not_mistaken_for_an_ota(tmp_path):
+    from app.routes_upgrade import _unwrap_github_artifact_ota
+
+    container = tmp_path / "installer-artifact.zip"
+    with zipfile.ZipFile(container, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("fault-assistant-windows-x64.zip", b"installer")
+    destination = tmp_path / "package.zip"
+    with pytest.raises(OTAValidationError, match="完整安装包，不是 OTA"):
+        _unwrap_github_artifact_ota(container, destination, "windows-x64")

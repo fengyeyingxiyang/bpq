@@ -338,7 +338,7 @@
     <section id="tab-tools" class="hide">
       <div class="card">
         <h2>软件升级</h2>
-        <div class="sub">每次发布同时提供两种 OTA：优先使用体积较小的增量包；如果提示“增量包基准不一致”，请改用同一目标版本/构建号、文件名含 <b>ota-full</b> 的完整 OTA 包，无需逐版升级。完整包包含全部程序文件，体积较大。</div>
+        <div class="sub">每次发布同时提供两种 OTA：优先使用体积较小的增量包；如果提示“增量包基准不一致”，请改用同一目标版本/构建号、文件名含 <b>ota-full</b> 的完整 OTA 包，无需逐版升级。完整包包含全部程序文件，体积较大。<b>从 GitHub 下载 Actions Artifact 后，可直接选择下载的 ZIP，程序会自动提取内部 OTA 文件；不要选择 fault-assistant-平台名-build-编号 这种完整安装包。</b></div>
         <div id="otaCurrent" class="sub" style="margin:8px 0">正在读取当前版本…</div>
         <label for="otaFile">选择 OTA 升级包（Windows：.zip；Linux：.tar.gz）</label>
         <input id="otaFile" type="file" accept=".zip,.tar.gz">

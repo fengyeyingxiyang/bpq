@@ -127,7 +127,9 @@ def validate_ota_archive(path: Path, platform_name: str, current_version: str, c
         helper = "ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh"
         required = {"manifest.json", "files.sha256", "delete.list", helper}
         if not required.issubset(index):
-            raise OTAValidationError("升级包缺少 manifest、校验清单或平台升级脚本")
+            if platform_name == "windows-x64" and ("fault-assistant.exe" in index or any(name.startswith("_internal/") for name in index)):
+                raise OTAValidationError("你上传的是完整安装包，不是 OTA 升级包。请使用文件名含 ota-full 的完整 OTA 包。")
+            raise OTAValidationError("升级包缺少 manifest、校验清单或平台升级脚本；如果从 GitHub 下载了 Actions Artifact，请上传其内部的 OTA 文件，而不是外层 ZIP 容器。")
         raw = _read_member(kind, archive, "manifest.json", MAX_MANIFEST_BYTES)
         try:
             manifest = json.loads(raw.decode("utf-8"))
@@ -245,6 +247,75 @@ def _package_dir(package_id: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{32}", package_id or ""):
         raise HTTPException(400, "升级包编号无效")
     return _updates_root() / package_id
+
+
+def _unwrap_github_artifact_ota(source: Path, destination: Path, platform_name: str) -> bool:
+    """Extract the actual OTA file from a one-file GitHub Actions Artifact ZIP container.
+
+    GitHub downloads every Actions Artifact as a ZIP, even when the artifact contains a
+    .tar.gz file. A Windows OTA is itself a ZIP, so the downloaded Artifact is a ZIP
+    containing another ZIP. Only explicitly named BPQ OTA files are accepted here.
+    """
+    try:
+        artifact = zipfile.ZipFile(source, "r")
+    except (OSError, zipfile.BadZipFile):
+        return False
+
+    expected_suffix = ".zip" if platform_name == "windows-x64" else ".tar.gz"
+    expected_names = {
+        f"fault-assistant-ota-{platform_name}{expected_suffix}",
+        f"fault-assistant-ota-full-{platform_name}{expected_suffix}",
+    }
+    installer_name = (
+        f"fault-assistant-{platform_name}.zip"
+        if platform_name == "windows-x64"
+        else f"fault-assistant-{platform_name}.tar.gz"
+    )
+    temp_path = destination.with_name(destination.name + ".unwrapped")
+    try:
+        with artifact:
+            infos = artifact.infolist()
+            names = {item.filename for item in infos}
+            # A real Windows OTA already has its manifest at the archive root.
+            if "manifest.json" in names:
+                return False
+
+            files = [item for item in infos if not item.is_dir()]
+            if len(files) != 1:
+                return False
+
+            item = files[0]
+            mode = (item.external_attr >> 16) & 0o170000
+            if not _member_name(item.filename) or mode == 0o120000:
+                raise OTAValidationError("GitHub Artifact 容器中的文件路径不安全，已拒绝提取。")
+
+            inner_name = PurePosixPath(item.filename).name
+            if inner_name == installer_name:
+                raise OTAValidationError(
+                    "你选择的是完整安装包，不是 OTA 升级包。请下载名称含 "
+                    f"ota-full 的 OTA Artifact（当前平台：{platform_name}）。"
+                )
+            if inner_name not in expected_names:
+                return False
+            if item.file_size < 1 or item.file_size > MAX_OTA_BYTES:
+                raise OTAValidationError("GitHub Artifact 内部 OTA 文件大小无效或超过 1 GB。")
+
+            written = 0
+            with artifact.open(item, "r") as incoming, temp_path.open("wb") as outgoing:
+                while chunk := incoming.read(1024 * 1024):
+                    written += len(chunk)
+                    if written > MAX_OTA_BYTES:
+                        raise OTAValidationError("GitHub Artifact 内部 OTA 文件超过 1 GB 限制。")
+                    outgoing.write(chunk)
+            if written != item.file_size:
+                raise OTAValidationError("GitHub Artifact 内部 OTA 文件读取不完整。")
+        os.replace(temp_path, destination)
+        return True
+    finally:
+        try:
+            temp_path.unlink()
+        except FileNotFoundError:
+            pass
 
 
 async def _save_upload(upload: UploadFile, destination: Path) -> None:
@@ -460,16 +531,27 @@ def admin_upgrade_status() -> dict:
 @admin.post("/upgrade/upload")
 async def admin_upgrade_upload(file: UploadFile = File(...)) -> dict:
     platform_name, _ = _require_standalone()
+    filename = (file.filename or "").lower()
     suffix = ".zip" if platform_name == "windows-x64" else ".tar.gz"
-    if not (file.filename or "").lower().endswith(suffix):
-        raise HTTPException(400, f"当前平台需要选择 {suffix} 升级包")
+    linux_artifact_container = platform_name == "linux-x64" and filename.endswith(".zip")
+    if not filename.endswith(suffix) and not linux_artifact_container:
+        expected = ".zip（也可直接选择 GitHub 下载的 Artifact ZIP）" if platform_name == "windows-x64" else ".tar.gz（也可选择 GitHub 下载的 Artifact ZIP）"
+        raise HTTPException(400, f"当前平台需要选择 {expected} OTA 升级包")
     package_id = uuid.uuid4().hex
     stage = _updates_root() / package_id
     stage.mkdir(parents=True, exist_ok=False)
     archive_path = stage / ("package" + suffix)
     helper_path = stage / ("ota_apply.ps1" if platform_name == "windows-x64" else "ota_apply.sh")
     try:
-        await _save_upload(file, archive_path)
+        if linux_artifact_container:
+            container_path = stage / "artifact-container.zip"
+            await _save_upload(file, container_path)
+            if not _unwrap_github_artifact_ota(container_path, archive_path, platform_name):
+                raise OTAValidationError("无法识别这个 GitHub Artifact ZIP。请确认内部包含 fault-assistant-ota-linux-x64.tar.gz 或 fault-assistant-ota-full-linux-x64.tar.gz。")
+        else:
+            await _save_upload(file, archive_path)
+            if platform_name == "windows-x64":
+                _unwrap_github_artifact_ota(archive_path, archive_path, platform_name)
         manifest = validate_ota_archive(archive_path, platform_name, version.info()["version"], version.info().get("commit", ""))
         _extract_helper(archive_path, platform_name, helper_path)
         (stage / "package.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
