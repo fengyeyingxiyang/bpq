@@ -1,6 +1,7 @@
 """Local OTA upgrades for Windows/Linux standalone distributions."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -293,10 +294,19 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
     try:
         time.sleep(0.6)
         if platform_name == "windows-x64":
+            script_arguments = [
+                "-Package", str(archive), "-InstallDir", str(install_dir),
+                "-OldProcessId", str(pid), "-Port", str(port), "-Version", str(manifest["version"]),
+            ]
+            def ps_quote(value: str) -> str:
+                return "'" + str(value).replace("'", "''") + "'"
+            ps_script = "& " + ps_quote(helper) + " " + " ".join(
+                arg if arg.startswith("-") else ps_quote(arg) for arg in script_arguments
+            )
+            encoded_command = base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
             command = [
-                "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                "-File", str(helper), "-Package", str(archive), "-InstallDir", str(install_dir),
-                "-OldProcessId", str(pid), "-Port", str(port), manifest["version"],
+                "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
+                "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded_command,
             ]
             flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
             console_log_path = install_dir / ".ota-helper-console.log"
