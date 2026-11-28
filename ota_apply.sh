@@ -148,7 +148,8 @@ health_ok() {
   IFS= read -r -t 3 status <&"$fd" || { exec {fd}>&-; return 1; }
   [[ "$status" == *" 200 "* ]] || { exec {fd}>&-; return 1; }
   while IFS= read -r -t 1 line <&"$fd"; do [[ -z "${line//$'\r'/}" ]] && break; done
-  while IFS= read -r -t 1 line <&"$fd"; do body+="$line"; done
+  # HTTP JSON responses may end without a newline; read must retain the final partial line at EOF.
+  while IFS= read -r -t 1 line <&"$fd" || [[ -n "$line" ]]; do body+="$line"; done
   exec {fd}>&-
   printf '%s' "$body" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true' || return 1
   local actual_version
