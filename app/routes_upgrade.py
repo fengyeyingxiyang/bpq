@@ -296,7 +296,7 @@ def _launch_helper(helper: Path, archive: Path, install_dir: Path, platform_name
             command = [
                 "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                 "-File", str(helper), "-Package", str(archive), "-InstallDir", str(install_dir),
-                "-ParentPid", str(pid), "-Port", str(port), "-Version", manifest["version"],
+                "-OldProcessId", str(pid), "-Port", str(port), "-Version", manifest["version"],
             ]
             flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
             console_log_path = install_dir / ".ota-helper-console.log"
