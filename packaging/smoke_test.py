@@ -60,6 +60,7 @@ def check_admin_extras(port: int) -> None:
 def main() -> int:
     folder = Path(sys.argv[1]).resolve()
     exe = next(p for p in folder.glob("fault-assistant*") if p.is_file() and p.suffix in ("", ".exe"))
+    assert (folder / "_internal").is_dir(), "PyInstaller onedir _internal folder is missing"
     assert (folder / "ota_apply.ps1").is_file() and (folder / "ota_apply.sh").is_file(), "OTA helper scripts are missing from the standalone installer"
     port = 18080
     env = {**os.environ, "PORT": str(port), "LLM_PROVIDER": "none", "ADMIN_TOKEN": "smoke-token"}
