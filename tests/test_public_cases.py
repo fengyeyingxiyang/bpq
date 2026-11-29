@@ -55,3 +55,22 @@ def test_seed_public_cases_is_idempotent_and_searchable(tmp_path):
     results = store.search(["F0022"], "MM440 I/O板 接触不良 运行间歇", "MM440", limit=5)
     assert results
     assert any("mm440-f0022-test" in result.get("snippet", "") for result in results)
+
+
+
+def test_case_index_includes_field_relevance_and_equipment_tags(tmp_path):
+    item = _record()
+    item["site_priority"] = "核心常见故障"
+    item["application_tags"] = ["水泵", "渣浆泵", "运输皮带"]
+    data_dir = tmp_path / "data"
+    cases_dir = data_dir / "cases"
+    cases_dir.mkdir(parents=True)
+    path = cases_dir / "public_inverter_cases.jsonl"
+    path.write_text(json.dumps(item, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    store = LocalStore(tmp_path / "local")
+    assert seed_public_cases(store, data_dir) == 1
+    results = store.search(["F0022"], "核心常见故障 渣浆泵 运输皮带", "MM440", limit=5)
+    assert results
+    assert any("核心常见故障" in result.get("snippet", "") for result in results)
+    assert any("渣浆泵" in result.get("snippet", "") for result in results)

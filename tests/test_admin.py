@@ -173,7 +173,23 @@ def test_import_url_job(client, monkeypatch):
 
 def test_catalog(client):
     cat = client.get("/api/admin/catalog", headers=H).json()
-    assert len(cat) >= 6 and all(c["url"].startswith("https://download.") for c in cat)
+    official_prefixes = (
+        "https://download.se.com/",
+        "https://www.se.com/",
+        "https://www.schneider-electric.cn/",
+        "https://cache.industry.siemens.com/",
+        "https://support.industry.siemens.com/",
+        "https://www.inovance.com/",
+        "https://www.inovance.eu/",
+        "https://portal-file.inovance.com/",
+        "https://www.invt.com/",
+        "https://library.e.abb.com/",
+        "https://new.abb.com/",
+        "https://assets.danfoss.com/",
+        "https://www.danfoss.com/",
+    )
+    assert len(cat) >= 6
+    assert all(c["url"].startswith(official_prefixes) for c in cat)
 
 
 def test_redirect_must_stay_on_allowlist():

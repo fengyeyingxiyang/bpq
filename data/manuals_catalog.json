@@ -1,47 +1,251 @@
 [
- {
-  "series": "ATV320",
-  "title": "ATV320 编程手册（中文）NVE41300",
-  "url": "https://download.se.com/doc/NVE41300/ATV320_Programming_manual_CN_NVE41300_05.pdf"
- },
- {
-  "series": "ATV312",
-  "title": "ATV312 编程手册（中文）",
-  "url": "https://download.se.com/doc/BBV46388/ATV312_programming_manual_CN_BBV46388_04.pdf"
- },
- {
-  "series": "ATV340",
-  "title": "ATV340 编程手册（中文）NVE61649",
-  "url": "https://download.se.com/doc/NVE61649/ATV340-Programming-Manual-CN-NVE61649-11.pdf"
- },
- {
-  "series": "ATV610",
-  "title": "ATV610 编程手册（中文）EAV64393",
-  "url": "https://download.se.com/doc/EAV64393/ATV610-Programming-Manual-CN-EAV64393-09.pdf"
- },
- {
-  "series": "ATV900",
-  "title": "ATV900 编程手册（中文）NHA80762",
-  "url": "https://download.se.com/doc/NHA80762/ATV900-Programming-Manual-CN-NHA80762-14.pdf"
- },
- {
-  "series": "ATV900",
-  "title": "ATV900 Programming Manual（英文）NHA80757",
-  "url": "https://download.se.com/doc/NHA80757/ATV900-Programming-Manual-EN-NHA80757-14.pdf"
- },
- {
-  "series": "ATV600",
-  "title": "ATV600 编程手册（中文）EAV64324",
-  "url": "https://download.se.com/doc/EAV64324/ATV600-Programming-Manual-CN-EAV64324-14.pdf"
- },
- {
-  "series": "ATV71",
-  "title": "ATV71 编程手册（中文）1755859",
-  "url": "https://download.se.com/doc/1755859/1755859.pdf"
- },
- {
-  "series": "ATV12",
-  "title": "ATV12 用户手册（英文）BBV28581",
-  "url": "https://download.schneider-electric.com/doc/BBV28581/ATV12_user_manual_EN_BBV28581_05.pdf"
- }
+  {
+    "series": "ATV312",
+    "title": "ATV312 编程手册（中文）",
+    "url": "https://download.se.com/doc/BBV46388/ATV312_programming_manual_CN_BBV46388_04.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV610",
+    "title": "ATV610 编程手册（中文）EAV64393",
+    "url": "https://download.se.com/doc/EAV64393/ATV610-Programming-Manual-CN-EAV64393-09.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV71",
+    "title": "ATV71 编程手册（中文）1755859",
+    "url": "https://download.se.com/doc/1755859/1755859.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV600",
+    "title": "ATV600 中文编程手册（官方 V12，EAV64324）",
+    "url": "https://www.se.com/tw/zh/download/document/EAV64324/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV600",
+    "title": "ATV600 英文编程手册（官方 V14，EAV64318，2026-05）",
+    "url": "https://www.se.com/us/en/download/document/EAV64318/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV900",
+    "title": "ATV900 中文编程手册（官方 V12，NHA80762）",
+    "url": "https://www.se.com/tw/zh/download/document/NHA80762/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV900",
+    "title": "ATV900 英文编程手册（官方 V14，NHA80757，2026-05）",
+    "url": "https://www.se.com/us/en/download/document/NHA80757/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV600/ATV900",
+    "title": "ATV600/ATV900 与 ATV61/ATV71 基本控制接线差异（施耐德官方 FAQ）",
+    "url": "https://www.se.com/us/en/faqs/FA349639/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV600/ATV900",
+    "title": "Altivar Process 4-20mA 模拟量输入接线与设置（施耐德官方 FAQ）",
+    "url": "https://www.se.com/us/en/faqs/FA308256/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV71",
+    "title": "ATV71 二线制正反转控制接线与参数（施耐德官方 FAQ）",
+    "url": "https://www.schneider-electric.cn/zh/faqs/FA418197/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV71",
+    "title": "ATV71 端子功能配置和控制方式（施耐德官方 FAQ）",
+    "url": "https://www.schneider-electric.cn/zh/faqs/FA327094/",
+    "status": "现场在用"
+  },
+  {
+    "series": "MD520",
+    "title": "MD520 通用变频器快速安装与调试手册（汇川官网资料下载入口）",
+    "url": "https://www.inovance.com/global/support/download-documentation.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "GD200A",
+    "title": "GD200A 系列变频器用户手册 V2.7（英威腾官方PDF）",
+    "url": "https://www.invt.com/uploads/file1/20220127/GD200A%20Series%20VFD%20Manual_V2.7.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "MM440",
+    "title": "MICROMASTER 440 操作说明书 V2.1（西门子官方文档库PDF）",
+    "url": "https://cache.industry.siemens.com/dl/files/529/24294529/att_77518/v1/MM440_Operating_Instructions_V2-1.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV600/ATV630",
+    "title": "ATV630二线制端子启停配置和DI1接线（施耐德官方 FAQ）",
+    "url": "https://www.se.com/us/en/faqs/FA328518/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV600",
+    "title": "ATV600基础I/O端子定义及AI输入默认量程（施耐德官方 FAQ）",
+    "url": "https://www.se.com/us/en/faqs/FA304990/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV610",
+    "model_status": "现场在用",
+    "title": "ATV610 安装手册（官方 V12，EAV64381，2026-04）",
+    "url": "https://www.se.com/my/en/download/document/EAV64381/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV610",
+    "model_status": "现场在用",
+    "title": "ATV610 编程手册（官方 V09，EAV64387，2026-05）",
+    "url": "https://www.se.com/ph/en/download/document/EAV64387/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV630",
+    "model_status": "现场在用",
+    "title": "ATV630/650 安装手册（官方 V13，EAV64301，2025-07）",
+    "url": "https://www.se.com/us/en/download/document/EAV64301/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV930",
+    "model_status": "现场在用",
+    "title": "ATV930/950 安装手册（官方 V11，NHA80932，2025-06）",
+    "url": "https://www.se.com/us/en/download/document/NHA80932/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV71",
+    "model_status": "现场在用",
+    "title": "ATV71 安装手册 0.37–90kW（官方 V06，1755843，2026-02）",
+    "url": "https://www.se.com/us/en/download/document/1755843/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV71",
+    "model_status": "现场在用",
+    "title": "ATV71 编程手册（官方 V11，1755855）",
+    "url": "https://www.se.com/us/en/download/document/1755855/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV312",
+    "model_status": "现场在用",
+    "title": "ATV312 安装手册（官方 BBV46391）",
+    "url": "https://www.se.com/us/en/faqs/FA313876/",
+    "status": "现场在用"
+  },
+  {
+    "series": "ATV312",
+    "model_status": "现场在用",
+    "title": "ATV312 编程手册（中文，BBV46388 V04）",
+    "url": "https://www.se.com/tw/zh/download/document/BBV46388/",
+    "status": "现场在用"
+  },
+  {
+    "series": "G120C",
+    "model_status": "计划安装",
+    "title": "SINAMICS G120C 精简版操作说明（中文，FSD–FSF）",
+    "url": "https://support.industry.siemens.com/cs/attachments/109744756/G120C_FSD_F_cmpct_op_instr_1116_zh-CHS.pdf",
+    "status": "计划安装"
+  },
+  {
+    "series": "G120C",
+    "model_status": "计划安装",
+    "title": "SINAMICS G120C 操作说明书（官方 Siemens 文档页，文档号 109482977）",
+    "url": "https://support.industry.siemens.com/cs/document/109482977/sinamics-g120c?lc=zh-CN",
+    "status": "计划安装"
+  },
+  {
+    "series": "MM440",
+    "model_status": "现场在用",
+    "title": "MICROMASTER 440 操作说明书（官方 PDF，含控制端子表）",
+    "url": "https://cache.industry.siemens.com/dl/files/072/21742072/att_66723/v1/440_COM_21742072_en_0705.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "MD290",
+    "model_status": "现场在用",
+    "title": "汇川 MD290 官方资料下载入口（需检索用户手册19010246）",
+    "url": "https://www.inovance.com/global/support/download-documentation.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "MD520",
+    "model_status": "现场在用",
+    "title": "汇川 MD520 快速安装与调试、硬件、安装、调试和功能手册（官方资料入口）",
+    "url": "https://www.inovance.eu/downloads/",
+    "status": "现场在用"
+  },
+  {
+    "series": "MD520",
+    "model_status": "现场在用",
+    "title": "MD520 通用变频器安装指南（汇川官方 PDF，英文）",
+    "url": "https://portal-file.inovance.com/owfile/ProdDoc/SC/PS00004266_PDF_EN/B01/MD520%20Series%20General-Purpose%20AC%20Drive%20Installation%20Guide-EN-B01.PDF",
+    "status": "现场在用"
+  },
+  {
+    "series": "ACS880（原口述 ACA880，待铭牌核实）",
+    "model_status": "型号待核对",
+    "title": "ABB ACS880-01 中文硬件手册（ABB Library，文档号 3AXD50000009104；先核对铭牌是否为 ACS880）",
+    "url": "https://library.e.abb.com/public/72b84152f6f8457da51b7e96265b6453/LinkList_ACS880-01_manuals.html",
+    "status": "型号待核实"
+  },
+  {
+    "series": "ACS880（原口述 ACA880，待铭牌核实）",
+    "model_status": "型号待核对",
+    "title": "ABB ACS880 主控程序固件手册（用于理解控制宏和端子分配；需核对具体控制单元/固件）",
+    "url": "https://library.e.abb.com/public/1ff32601453e432ab73c2d22ce72c1ce/EN_ACS880_FW_manual_S_A4.pdf",
+    "status": "型号待核实"
+  },
+  {
+    "series": "ABB其他型号",
+    "model_status": "型号待补充",
+    "title": "ABB 低压变频器官方文档入口；补全完整型号后再匹配端子图",
+    "url": "https://new.abb.com/drives",
+    "status": "型号待补充"
+  },
+  {
+    "series": "FC360",
+    "model_status": "现场在用",
+    "title": "丹佛斯 VLT AutomationDrive FC 360 中文快速指南 MG06A141（含接线图、端子及报警处理）",
+    "url": "https://assets.danfoss.com/documents/270636/AQ275643041267zh-CN0201.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "FC360",
+    "model_status": "现场在用",
+    "title": "丹佛斯 FC360 中文编程指南 MG06C641（参数、I/O和故障诊断）",
+    "url": "https://assets.danfoss.com/documents/270177/AU275649936274zh-CN0501.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "FC360",
+    "model_status": "现场在用",
+    "title": "丹佛斯 FC360 中文设计指南（应用、安装和电气设计）",
+    "url": "https://assets.danfoss.com/documents/latest/514536/AJ275647605270zh-CN1502.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "丹佛斯其他型号",
+    "model_status": "型号待补充",
+    "title": "丹佛斯变频器官方资料入口；补全系列和机型后核对手册",
+    "url": "https://www.danfoss.com/zh-cn/service-and-support/downloads/",
+    "status": "型号待补充"
+  },
+  {
+    "series": "MD290",
+    "status": "现场在用",
+    "title": "汇川 MD290 产品样本接线图（官方 Inovance Europe 产品手册；端子布局仅作接线索引）",
+    "url": "https://www.inovance.eu/fileadmin/downloads/Brochures/EN/MD290_Br_EN_Spreads_Web_V1.2.0.pdf"
+  }
 ]
