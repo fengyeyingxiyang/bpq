@@ -12,12 +12,12 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from . import ocr
-from .prompts import IMAGE_PROMPT, PLAN_SMALL_SYSTEM_PROMPT, PLAN_SYSTEM_PROMPT, SAFETY_NOTE, SMALL_SYSTEM_PROMPT, SYSTEM_PROMPT, plain_answer
+from .prompts import CONVERSATION_INSTRUCTIONS, IMAGE_PROMPT, PLAN_SMALL_SYSTEM_PROMPT, PLAN_SYSTEM_PROMPT, SAFETY_NOTE, SMALL_SYSTEM_PROMPT, SYSTEM_PROMPT, plain_answer
 from . import routes_equipment
 from .llm import LLMError, parse_json_object
 from . import version
 
-from .deps import accounts, equip, events, expert, flows, kb, llm, log, notifier, plans, settings, store, usage
+from .deps import accounts, diagnoses, equip, events, expert, flows, kb, llm, log, notifier, plans, settings, store, usage
 from .core import _check_rate, _site, public
 
 
@@ -81,7 +81,7 @@ def _prepare_image(data: bytes) -> tuple[bytes, str]:
         raise HTTPException(400, "无法识别这张图片，请换一张 JPG/PNG 照片") from exc
 
 
-def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note: str, image_reading: dict | None, fams: list[dict] | None = None, equipment_context: dict | None = None) -> str:
+def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note: str, image_reading: dict | None, fams: list[dict] | None = None, equipment_context: dict | None = None, conversation_history: list[dict] | None = None) -> str:
     ref = json.dumps(
         [
             {k: e[k] for k in ("series", "code", "name", "cause", "remedy", "reset_label", "origin")}
@@ -96,6 +96,14 @@ def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note
     ]
     if equipment_context:
         parts.append(f"<equipment_context>\n{json.dumps(equipment_context, ensure_ascii=False, indent=1)}\n</equipment_context>")
+    if conversation_history:
+        safe_history = [
+            {"role": str(m.get("role", ""))[:12], "content": str(m.get("content", ""))[:1800]}
+            for m in conversation_history[-12:]
+            if isinstance(m, dict) and m.get("role") in ("user", "assistant")
+        ]
+        if safe_history:
+            parts.append(f"<conversation_history>\\n{json.dumps(safe_history, ensure_ascii=False, indent=1)}\\n</conversation_history>")
     if notes:
         site = json.dumps(
             [{"title": n["title"], "type": n["kind_label"], "series": n["series"], "page": n["page"], "content": n["snippet"]} for n in notes],
@@ -271,6 +279,8 @@ async def diagnose(
     note: str = Form(""),
     equipment: str = Form(""),
     image: UploadFile | None = File(None),
+    conversation_mode: bool = Form(False),
+    conversation_history: str = Form(""),
 ) -> JSONResponse:
     _check_rate(request)
     code, note = code.strip()[:200], note.strip()[:1000]
@@ -378,8 +388,19 @@ async def diagnose(
     answer = ""
     if llm.enabled and (entry_dicts or site_notes or use_codes or fams or note.strip()):
         try:
-            prompt = _build_prompt(use_codes, entry_dicts, site_notes, note, image_reading, fams, device_info)
-            answer = await llm.chat(SMALL_SYSTEM_PROMPT if settings.small_model else SYSTEM_PROMPT, prompt)
+            history_items: list[dict] = []
+            if conversation_mode and conversation_history.strip():
+                try:
+                    raw_history = json.loads(conversation_history)
+                    if isinstance(raw_history, list):
+                        history_items = [m for m in raw_history if isinstance(m, dict) and m.get("role") in ("user", "assistant")][-12:]
+                except (TypeError, ValueError):
+                    history_items = []
+            prompt = _build_prompt(use_codes, entry_dicts, site_notes, note, image_reading, fams, device_info, history_items)
+            system_prompt = SMALL_SYSTEM_PROMPT if settings.small_model else SYSTEM_PROMPT
+            if conversation_mode:
+                system_prompt += "\\n\\n" + CONVERSATION_INSTRUCTIONS
+            answer = await llm.chat(system_prompt, prompt)
             mode = "kb+llm" if (entry_dicts or site_notes) else "llm-only"
         except LLMError as exc:
             log.warning("answer generation failed: %s", exc)
@@ -390,6 +411,10 @@ async def diagnose(
         else:
             mode = "none"
             answer = "库中没有找到对应条目。请核对面板上的代码（注意大小写和数字 1 与字母 l），并选择正确的设备系列。"
+        if conversation_mode:
+            asks = next((f.get("ask", []) for f in fams if f.get("ask")), [])
+            next_question = str(asks[0]).strip() if asks else "故障是在启动、加速、恒速还是减速阶段出现的？"
+            answer += "\\n\\n**下一步只确认一件事**： " + next_question
 
     missed = usage.record(use_codes or ([code.strip()] if code.strip() else []), series_id or "", note if not use_codes else "", mode != "none")
     if missed and missed == int(notifier.load()["events"]["misses_threshold"]):
@@ -413,3 +438,87 @@ async def diagnose(
             "warnings": warnings,
         }
     )
+
+
+@public.post("/api/diagnose/chat")
+async def diagnose_chat(
+    request: Request,
+    session_id: str = Form(""),
+    code: str = Form(""),
+    series: str = Form(""),
+    message: str = Form(""),
+    equipment: str = Form(""),
+    image: UploadFile | None = File(None),
+) -> JSONResponse:
+    """Continue a persistent, evidence-led fault diagnosis. The session ID is an unguessable access token."""
+    message = (message or "").strip()[:1000]
+    code = (code or "").strip()[:200]
+    session_id = (session_id or "").strip()
+
+    session = diagnoses.get(session_id) if session_id else None
+    if session_id and not session:
+        raise HTTPException(404, "诊断会话不存在或已过期，请重新发起查询")
+    if session and session.get("status") != "active":
+        raise HTTPException(409, "这次诊断已经登记维修结果，不能继续追问")
+
+    if session:
+        effective_code = code or session.get("code", "")
+        effective_series = series or session.get("series", "")
+        effective_equipment = equipment or session.get("equipment", "")
+        prior_messages = session.get("messages", [])[-12:]
+        prior_users = [m.get("content", "") for m in prior_messages if m.get("role") == "user"]
+        initial_note = session.get("initial_note", "")
+        retrieval_parts = [initial_note] + prior_users[-3:] + ([message] if message else [])
+        retrieval_note = "；".join(x.strip() for x in retrieval_parts if x and x.strip())[:1000]
+        user_message = message or "请结合前面已经提供的信息继续分析。"
+    else:
+        effective_code = code
+        effective_series = series
+        effective_equipment = equipment
+        prior_messages = []
+        user_message = message or (f"请分析故障代码 {code}" if code else "请识别照片并分析故障")
+        retrieval_note = message
+
+    if not effective_code and not retrieval_note and image is None:
+        raise HTTPException(400, "请先输入故障代码或描述现场现象")
+    if not session:
+        session_id = diagnoses.create(
+            code=effective_code,
+            series=effective_series,
+            equipment=effective_equipment,
+            initial_note=user_message,
+        )
+
+    history_json = json.dumps(prior_messages, ensure_ascii=False)
+    try:
+        result = await diagnose(
+            request,
+            code=effective_code,
+            series=effective_series,
+            note=retrieval_note,
+            equipment=effective_equipment,
+            image=image,
+            conversation_mode=True,
+            conversation_history=history_json,
+        )
+        data = json.loads(result.body.decode("utf-8"))
+        saved = diagnoses.add_turn(
+            session_id,
+            user_message,
+            data.get("answer", ""),
+            codes=data.get("codes") or [],
+            series=data.get("series") or effective_series,
+            equipment=effective_equipment,
+        )
+    except Exception:
+        if not prior_messages:
+            diagnoses.delete(session_id)
+        raise
+
+    data.update({
+        "session_id": session_id,
+        "messages": saved.get("messages", []),
+        "session_status": saved.get("status", "active"),
+        "repair_feedback_enabled": bool(settings.cases_enabled),
+    })
+    return JSONResponse(data)
