@@ -117,8 +117,14 @@ def test_cross_series_abb_and_danfoss_cases_are_not_ranked_as_site_core():
     cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     abb = [item for item in cases if item["brand"] == "ABB"]
     danfoss = [item for item in cases if item["brand"] == "丹佛斯"]
-    assert abb and all(item["site_priority"] == "品牌对照参考（现场型号未确认）" for item in abb)
-    assert danfoss and all(item["site_priority"] == "品牌对照参考（非现场已确认型号）" for item in danfoss)
+    abb_cross_series = [item for item in abb if item["series"] == "ACS580"]
+    abb_field = [item for item in abb if item["series"] == "ACS880"]
+    danfoss_cross_series = [item for item in danfoss if item["series"] == "FC302"]
+    danfoss_field = [item for item in danfoss if item["series"] == "FC360"]
+    assert abb_cross_series and all(item["site_priority"] == "品牌对照参考（现场型号未确认）" for item in abb_cross_series)
+    assert abb_field and all(item["site_priority"] != "品牌对照参考（现场型号未确认）" for item in abb_field)
+    assert danfoss_cross_series and all(item["site_priority"] == "品牌对照参考（非现场已确认型号）" for item in danfoss_cross_series)
+    assert danfoss_field and all(item["site_priority"] != "品牌对照参考（非现场已确认型号）" for item in danfoss_field)
 
 
 def test_drive_research_index_has_model_specific_sources_and_evidence_grades():
@@ -145,3 +151,27 @@ def test_drive_research_index_has_model_specific_sources_and_evidence_grades():
     assert any("RMVC" in row["model"] and "公开" in " ".join(row["needed"]) for row in research["collection_gaps"])
     assert any("AB 6kV" in row["model"] for row in research["collection_gaps"])
     assert any("PowerFlex 7000" in model for row in cases for model in row["models"])
+
+
+def test_new_drive_fault_guidance_is_searchable_and_source_attributed():
+    path = ROOT / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    indexed = {item["case_id"]: item for item in cases}
+    expected = {
+        "atv312-ocf-manufacturer-faq-2026",
+        "atv312-olf-manufacturer-faq-2026",
+        "mm440-f0003-manufacturer-guidance-2026",
+        "g120c-f07801-manufacturer-manual-2026",
+        "gd200a-oc1-invt-manual-2026",
+        "md520-e0021-service-faq-2026",
+        "acs880-a2b3-abb-fw-manual-2026",
+        "pf755-fault-12-13-rockwell-manual-2026",
+        "fc360-live-zero-danfoss-guide-2026",
+        "gh180-belt-dual-drive-loadshare-community-2026",
+    }
+    assert expected.issubset(indexed)
+    assert all(indexed[key]["source_url"].startswith("https://") for key in expected)
+    assert indexed["md520-e0021-service-faq-2026"]["evidence_grade"] == "C"
+    assert indexed["gh180-belt-dual-drive-loadshare-community-2026"]["evidence_grade"] == "C"
+    assert indexed["fc360-live-zero-danfoss-guide-2026"]["evidence_grade"] == "A"
+    assert indexed["g120c-f07801-manufacturer-manual-2026"]["site_priority"] == "计划投运参考"
