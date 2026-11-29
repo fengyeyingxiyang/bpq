@@ -338,5 +338,19 @@
     "title": "Rockwell PowerFlex 6000/7000 Medium Voltage AC Drives官方文档中心",
     "url": "https://www.rockwellautomation.com/en-us/support/documentation/technical/drives/medium-voltage-ac-drives.html",
     "status": "型号待核实"
+  },
+  {
+    "series": "MD290/MD520",
+    "model_status": "现场在用",
+    "title": "汇川官方功能码与故障码查询入口（需输入铭牌完整型号）",
+    "url": "https://www.inovance.com/global/support/code-search.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "FC360",
+    "model_status": "现场在用",
+    "title": "FC360 Diagnostics and Troubleshooting Guide MG06A802（官方PDF，故障码表）",
+    "url": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
+    "status": "现场在用"
   }
 ]
