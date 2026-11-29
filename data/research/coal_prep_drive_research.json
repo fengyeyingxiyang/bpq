@@ -1000,7 +1000,7 @@
         "按具体机架说明书确认允许运行条件"
       ],
       "grade": "C",
-      "source": "https://api.c2369d-siemensag1-p1-public.model-t.cc.commerce.ondemand.com/medias/TestDescription-Converter-en-6SR41-en-US.pdf?context=bWFzdGVyfGVudHJ5LXBhZ2VzfDE3Njc3NXxhcHBsaWNhdGlvbi9wZGYf",
+      "source": "https://www.manualslib.com/manual/1607817/siemens-sinamics-perfect-harmony-gh180.html?page=32",
       "note": "公开测试说明书为GH180 6SR41测试配置，不能据此假定6SR5502具体风机数量、阈值或动作延时。"
     },
     {
