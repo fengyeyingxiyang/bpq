@@ -283,6 +283,12 @@ def test_conversational_diagnosis_remembers_answers_and_submits_verified_repair(
         assert "启动时出现 T001" in calls[-1][1]
         assert "TEST-P101" in calls[-1][1]
 
+        # The same browser tab can recover this conversation after refreshing the page.
+        resumed = client.get(f"/api/diagnose/chat/{session_id}")
+        assert resumed.status_code == 200, resumed.text
+        assert len(resumed.json()["messages"]) == 4
+        assert resumed.json()["session_status"] == "active"
+
         repair = client.post("/api/cases", json={
             "session_id": session_id,
             "cause": "供电接触器触点烧蚀，负载增加时压降明显",
@@ -298,6 +304,11 @@ def test_conversational_diagnosis_remembers_answers_and_submits_verified_repair(
         assert "现场测量/核验" in case["cause"]
         assert "318 V" in case["cause"]
         assert main.diagnoses.get(session_id)["status"] == "resolved"
+        completed = client.get(f"/api/diagnose/chat/{session_id}")
+        assert completed.status_code == 200
+        assert completed.json()["session_status"] == "resolved"
+        assert completed.json()["repair"]["pending"] is True
+        assert "318 V" in completed.json()["repair"]["evidence"]
         history = main.equip.history(dev["id"])
         assert any(row.get("case_id") == saved["id"] for row in history)
 
