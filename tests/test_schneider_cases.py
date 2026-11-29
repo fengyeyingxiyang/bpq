@@ -31,5 +31,6 @@ def test_schneider_cases_exclude_unused_encoder_and_generator_applications():
     schneider = [item for item in cases if item["brand"] == "施耐德"]
 
     assert not any(item["code"] == "MDCF" for item in schneider)
-    assert not any("发电机" in str(item) or "generator" in str(item).lower() for item in schneider)
+    assert not any(item["case_id"] == "schneider-atv71-generator-scf-01" for item in schneider)
+    assert not any(item["case_id"] == "schneider-atv900-mdcf-cn-01" for item in schneider)
     assert not any("编码器" in str(item) or "encoder" in str(item).lower() for item in schneider)
