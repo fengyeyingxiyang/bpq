@@ -423,6 +423,46 @@
       "grade": "A",
       "kind": "启动前检查/基础故障排查",
       "note": "列出输入短路、负载过大、接线松动、输入电流不平衡等基本检查。"
+    },
+    {
+      "models": [
+        "AB PowerFlex 6000（候选，待现场铭牌确认）"
+      ],
+      "title": "PowerFlex 6000G Firmware, Parameters, and Troubleshooting Manual 6000-TD004E-EN-P（官方PDF）",
+      "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/td/6000-td004_-en-p.pdf",
+      "grade": "A",
+      "kind": "固件/参数/故障诊断",
+      "note": "只适用于PowerFlex 6000G。故障章节覆盖系统、逻辑、功率单元故障；包含风机、输出过压/接地、过流、功率单元IGBT/电容/直流母线/光纤通讯等故障。"
+    },
+    {
+      "models": [
+        "AB PowerFlex 6000（候选，待现场铭牌确认）"
+      ],
+      "title": "PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）",
+      "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/um/6000-um002_-en-p.pdf",
+      "grade": "A",
+      "kind": "操作/硬件/安装/维护",
+      "note": "官方手册；包括隔离变压器、功率单元、HECS电流传感器、控制柜、HMI、门联锁等。手册要求由受训人员操作维护。"
+    },
+    {
+      "models": [
+        "AB PowerFlex 6000（候选，待现场铭牌确认）"
+      ],
+      "title": "PowerFlex 6000 Medium Voltage VFD Commissioning Manual 6000-IN007B-EN-P（官方PDF）",
+      "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/in/6000-in007_-en-p.pdf",
+      "grade": "A",
+      "kind": "安装检查/调试",
+      "note": "含Lockout/Tagout、控制接线检查、动力线检查和绝缘测试准备；需匹配具体IEC/UL版本。"
+    },
+    {
+      "models": [
+        "SINAMICS GH180 6SR5"
+      ],
+      "title": "SINAMICS Perfect Harmony GH180 Type 6SR5 Air-Cooled Operating Instructions A5E39390112（第三方镜像）",
+      "url": "https://deec.vn/wp-content/uploads/2023/10/Air-Cooled_Drives_GH180_Operating_Instruction_Manual.pdf",
+      "grade": "C",
+      "kind": "操作/安装/电气连接/调试/维护",
+      "note": "副本封面标识Type 6SR5 Air-Cooled及文档号A5E39390112。不是西门子官方托管链接；必须核对项目修订版、冷却方式和具体柜体配置。"
     }
   ],
   "fault_cases": [
@@ -1134,6 +1174,30 @@
       "grade": "C",
       "source": "https://www.ad.siemens.com.cn/service/answer/solved_343247_1258.html",
       "note": "西门子服务社区公开问答，适合用作同类现象线索，不是厂家正式故障通报或可直接照抄的参数方案。"
+    },
+    {
+      "models": [
+        "AB PowerFlex 6000G（候选，待铭牌确认）"
+      ],
+      "code": "System Fault 1/2/3/4/6/8/9/23; Power Cell Fault 103-110/112-115",
+      "symptom": "电机过流、风机故障、输出过压/接地、堵转、输出相过流、直流母线欠压、功率单元IGBT过流/电容异常/输入过压/欠压/光纤通信中断/散热器过温/单元缺相",
+      "possible_causes": [
+        "负载过重或电机异常",
+        "电流传感器HECS、VSB或AT板回路异常",
+        "变压器柜或功率单元柜风机及反馈继电器异常",
+        "输出电缆/电机绝缘故障",
+        "输入电压波动或功率单元熔断器异常",
+        "功率单元PCCB或光纤链路异常"
+      ],
+      "checks": [
+        "记录完整系统故障号、功率单元编号、HMI趋势和先后发生顺序后再复位",
+        "核对实际确认为PowerFlex 6000G，并匹配固件/控制版本",
+        "先由高压合格人员检查输入侧供电及联锁，不打开带电中压柜",
+        "由授权人员按手册检查风机、HECS/VSB、功率单元和光纤连接"
+      ],
+      "grade": "A",
+      "source": "https://literature.rockwellautomation.com/idc/groups/literature/documents/td/6000-td004_-en-p.pdf",
+      "note": "仅作为AB现场机型经铭牌确认PowerFlex 6000G后适用的候选案例。Rockwell手册明确要求先完整记录故障，再复位；未排除根因反复复位可能扩大损坏。"
     }
   ],
   "collection_gaps": [
@@ -1225,6 +1289,7 @@
     "故障案例必须标注证据等级；第三方维修文章、社区答复不能提升为厂家结论。",
     "6kV中压设备的隔离、验电、接地、放电、门联锁和功率单元检修必须引用对应整机手册及现场高压作业制度。",
     "不得反复复位、旁路保护、短接联锁或把中压设备的维修步骤写成岗位人员带电操作步骤。",
-    "没有证据的卧龙和AB现场故障，不虚构故障码或维修过程；先收集现场日志和厂家服务记录。"
+    "没有证据的卧龙和AB现场故障，不虚构故障码或维修过程；先收集现场日志和厂家服务记录。",
+    "Rockwell PowerFlex 6000G故障表中明确要求复位前完整记录故障信息，并先调查所有故障；只有确认现场AB中压机型为6000G时，才可使用6000G故障编号及检查流程。"
   ]
 }
