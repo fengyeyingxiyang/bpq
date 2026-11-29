@@ -54,5 +54,4 @@ def test_seed_public_cases_is_idempotent_and_searchable(tmp_path):
 
     results = store.search(["F0022"], "MM440 I/O板 接触不良 运行间歇", "MM440", limit=5)
     assert results
-    assert any("mm440-f0022-test" in result.get("snippet", "") or
-               "mm440-f0022-test" in result.get("text", "") for result in results)
+    assert any("mm440-f0022-test" in result.get("snippet", "") for result in results)
