@@ -92,3 +92,22 @@ def test_drive_terminal_reference_covers_all_confirmed_brand_families():
         assert name in content
     assert "ACA880" in content
     assert "不能仅凭口述自动更正为ACS880" in content
+
+
+
+def test_manual_catalog_matches_installed_and_planned_drive_families():
+    manuals = json.loads((ROOT / "data" / "manuals_catalog.json").read_text(encoding="utf-8"))
+    families = {item["series"] for item in manuals}
+    assert {"ATV610", "ATV630", "ATV71", "ATV930", "ATV312", "MM440", "G120C", "MD290", "MD520", "GD200A", "FC360"}.issubset(families)
+    assert any(item.get("status") == "计划安装" and item["series"] == "G120C" for item in manuals)
+    assert any(item["series"].startswith("ACS880") and item.get("status") == "型号待核实" for item in manuals)
+    assert any(item["series"] == "FC360" and "中文快速指南" in item["title"] for item in manuals)
+
+
+def test_cross_series_abb_and_danfoss_cases_are_not_ranked_as_site_core():
+    path = ROOT / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    abb = [item for item in cases if item["brand"] == "ABB"]
+    danfoss = [item for item in cases if item["brand"] == "丹佛斯"]
+    assert abb and all(item["site_priority"] == "品牌对照参考（现场型号未确认）" for item in abb)
+    assert danfoss and all(item["site_priority"] == "品牌对照参考（非现场已确认型号）" for item in danfoss)
