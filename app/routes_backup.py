@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from . import autobackup as autobackup_mod
 from .store import StoreError
 
-from .deps import audit, autobackup, candidates, drawings, equip, expert, flows, kb, plans, settings, snaps, store
+from .deps import audit, autobackup, candidates, diagnoses, drawings, equip, expert, flows, kb, plans, settings, snaps, store
 from .core import _bad, _note, _refresh_entries, admin
 
 
@@ -53,6 +53,7 @@ async def admin_restore(request: Request, file: UploadFile = File(...)) -> dict:
         res = await run_in_threadpool(store.restore_zip, data)
     except StoreError as exc:
         raise _bad(exc)
+    diagnoses.reload()
     candidates.reload()
     plans.reload()
     expert.reload()
