@@ -28,3 +28,22 @@ def test_model_prompt_limits_unverified_numeric_and_terminal_claims():
 
     assert "不得编造数值" in SMALL_SYSTEM_PROMPT
     assert "不得自行补充资料中没有的参数号、端子号" in SYSTEM_PROMPT
+
+
+def test_local_conversation_fallback_asks_only_one_question():
+    from app.routes_public import _conversation_fallback
+
+    answer = _conversation_fallback(
+        [{"series": "ATV320", "code": "OCF", "name": "输出过电流", "cause": "加速时电流过大", "remedy": "检查负载", "origin": "manual"}],
+        [],
+        [{
+            "title": "过流排查",
+            "causes": [{"c": "负载卡阻", "tell": "断电后检查机械负载"}],
+            "steps": ["确认负载能否自由转动"],
+            "ask": ["空载启动是否正常？", "故障是在加速阶段还是恒速阶段？"],
+        }],
+    )
+    assert answer.count("下一步只确认一件事") == 1
+    assert answer.count("？") == 1
+    assert "故障是在加速阶段还是恒速阶段？" not in answer
+    assert "不代表已确认根因" in answer
