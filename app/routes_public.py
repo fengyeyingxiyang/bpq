@@ -299,6 +299,10 @@ async def diagnose(
         raise HTTPException(400, "请输入故障代码或上传照片")
 
     codes, approx = kb.extract_codes(code)
+    # Fault codes are often embedded in the user's symptom description rather than the dedicated code field.
+    note_codes, note_approx = kb.extract_codes(note)
+    codes += [item for item in note_codes if item not in codes]
+    approx += [item for item in note_approx if item not in approx and item not in codes]
 
     # --- read the photo -------------------------------------------------
     if img_bytes:
@@ -336,8 +340,10 @@ async def diagnose(
     entries: list = []
     for c in use_codes:
         entries += kb.lookup(c, series_id)
-    if not entries and note:
-        entries = kb.search_text(note, series_id)
+    if note:
+        # Symptoms complement code lookup: a correct code can still have several possible
+        # causes, and the user's wording may point to a more relevant entry.
+        entries += kb.search_text(note, series_id, limit=5)
     seen, unique = set(), []
     for e in entries:
         key = (e.series, e.code, e.id)
@@ -361,7 +367,7 @@ async def diagnose(
     # --- compose the answer --------------------------------------------
     mode = "kb"
     answer = ""
-    if llm.enabled and (entry_dicts or site_notes or use_codes or fams):
+    if llm.enabled and (entry_dicts or site_notes or use_codes or fams or note.strip()):
         try:
             prompt = _build_prompt(use_codes, entry_dicts, site_notes, note, image_reading, fams, device_info)
             answer = await llm.chat(SMALL_SYSTEM_PROMPT if settings.small_model else SYSTEM_PROMPT, prompt)
