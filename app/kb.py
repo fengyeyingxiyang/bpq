@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import difflib
 import logging
+import math
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -234,7 +235,7 @@ class KnowledgeBase:
 
     def search_text(self, query: str, series: str | None = None, limit: int = 5) -> list[Entry]:
         """Rank fault entries from Chinese or English symptoms, without requiring an exact fault code."""
-        raw = re.sub(r"\\s+", "", (query or "").lower())
+        raw = re.sub(r"\s+", "", (query or "").lower())
         if not raw or limit <= 0:
             return []
 
@@ -265,7 +266,7 @@ class KnowledgeBase:
         phrases = list(dict.fromkeys(phrases))
 
         def tokenize(value: str) -> set[str]:
-            value = re.sub(r"\\s+", "", (value or "").lower())
+            value = re.sub(r"\s+", "", (value or "").lower())
             found = set(re.findall(r"[a-z0-9]{2,}", value))
             for run in re.findall(r"[一-鿿]+", value):
                 if len(run) == 2:
@@ -307,7 +308,7 @@ class KnowledgeBase:
                 matched.update(overlap)
                 for term in overlap:
                     # Rare terms are more useful than generic words such as "电机" or "运行".
-                    idf = 1.0 + __import__("math").log((total + 1) / (df.get(term, 0) + 1))
+                    idf = 1.0 + math.log((total + 1) / (df.get(term, 0) + 1))
                     term_weight = 1.35 if len(term) >= 3 else 1.0
                     score += weight * term_weight * idf
 
