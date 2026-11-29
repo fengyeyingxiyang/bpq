@@ -86,7 +86,7 @@
   },
   {
     "series": "FC302",
-    "title": "VLT AutomationDrive FC 302 中文操作指南（丹佛斯官方）",
+    "title": "FC302机箱规格E（315–710kW）中文操作指南（丹佛斯官方；仅适用于该机箱规格）",
     "url": "https://assets.danfoss.com/documents/274067/AQ275652476278zh-CN0002.pdf"
   },
   {
@@ -103,5 +103,15 @@
     "series": "MM440",
     "title": "MICROMASTER 440 操作说明书 V2.1（西门子官方文档库PDF）",
     "url": "https://cache.industry.siemens.com/dl/files/529/24294529/att_77518/v1/MM440_Operating_Instructions_V2-1.pdf"
+  },
+  {
+    "series": "ATV600/ATV630",
+    "title": "ATV630二线制端子启停配置和DI1接线（施耐德官方 FAQ）",
+    "url": "https://www.se.com/us/en/faqs/FA328518/"
+  },
+  {
+    "series": "ATV600",
+    "title": "ATV600基础I/O端子定义及AI输入默认量程（施耐德官方 FAQ）",
+    "url": "https://www.se.com/us/en/faqs/FA304990/"
   }
 ]
