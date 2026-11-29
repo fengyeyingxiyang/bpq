@@ -103,7 +103,7 @@ def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note
             if isinstance(m, dict) and m.get("role") in ("user", "assistant")
         ]
         if safe_history:
-            parts.append(f"<conversation_history>\\n{json.dumps(safe_history, ensure_ascii=False, indent=1)}\\n</conversation_history>")
+            parts.append(f"<conversation_history>\n{json.dumps(safe_history, ensure_ascii=False, indent=1)}\n</conversation_history>")
     if notes:
         site = json.dumps(
             [{"title": n["title"], "type": n["kind_label"], "series": n["series"], "page": n["page"], "content": n["snippet"]} for n in notes],
@@ -399,7 +399,7 @@ async def diagnose(
             prompt = _build_prompt(use_codes, entry_dicts, site_notes, note, image_reading, fams, device_info, history_items)
             system_prompt = SMALL_SYSTEM_PROMPT if settings.small_model else SYSTEM_PROMPT
             if conversation_mode:
-                system_prompt += "\\n\\n" + CONVERSATION_INSTRUCTIONS
+                system_prompt += "\n\n" + CONVERSATION_INSTRUCTIONS
             answer = await llm.chat(system_prompt, prompt)
             mode = "kb+llm" if (entry_dicts or site_notes) else "llm-only"
         except LLMError as exc:
@@ -414,7 +414,7 @@ async def diagnose(
         if conversation_mode:
             asks = next((f.get("ask", []) for f in fams if f.get("ask")), [])
             next_question = str(asks[0]).strip() if asks else "故障是在启动、加速、恒速还是减速阶段出现的？"
-            answer += "\\n\\n**下一步只确认一件事**： " + next_question
+            answer += "\n\n**下一步只确认一件事**： " + next_question
 
     missed = usage.record(use_codes or ([code.strip()] if code.strip() else []), series_id or "", note if not use_codes else "", mode != "none")
     if missed and missed == int(notifier.load()["events"]["misses_threshold"]):
