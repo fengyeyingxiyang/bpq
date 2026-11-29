@@ -151,6 +151,8 @@ def test_drive_research_index_has_model_specific_sources_and_evidence_grades():
     assert any("RMVC" in row["model"] and "公开" in " ".join(row["needed"]) for row in research["collection_gaps"])
     assert any("AB 6kV" in row["model"] for row in research["collection_gaps"])
     assert any("PowerFlex 7000" in model for row in cases for model in row["models"])
+    assert any("PowerFlex 6000" in model for row in docs for model in row["models"])
+    assert any("PowerFlex 6000G" in model for row in cases for model in row["models"])
 
 
 def test_new_drive_fault_guidance_is_searchable_and_source_attributed():
