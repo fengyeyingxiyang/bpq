@@ -271,6 +271,45 @@ async def retrofit_plan(request: Request, need: str = Form(""), series: str = Fo
     )
 
 
+def _conversation_fallback(entries: list[dict], notes: list[dict], fams: list[dict]) -> str:
+    """Compact local-mode reply that preserves the one-question conversation rhythm."""
+    lines: list[str] = []
+    if entries:
+        e = entries[0]
+        origin = {"case": "本厂已审核案例", "auto": "手册自动提取条目（建议核对原页）"}.get(e.get("origin"), "知识库条目")
+        lines.append(f"**本轮判断**：目前最相关的是 {e.get('series', '')} 系列 {e.get('code', '')} {e.get('name', '')}（{origin}）。这只是优先核对线索，不代表已确认根因。")
+        if e.get("cause"):
+            lines.append(f"**资料记载的可能原因**：{e['cause'][:500]}")
+        if e.get("remedy"):
+            lines.append(f"**资料记载的处理方向**：{e['remedy'][:500]}")
+    else:
+        lines.append("**本轮判断**：当前知识库没有找到能直接对应本次现象的故障条目，下面只给出通用排查方向，不能当作已确认结论。")
+
+    if notes:
+        n = notes[0]
+        where = f" · 第{n['page']}页" if n.get("page") else ""
+        lines.append(f"**相关本厂资料**：{n.get('title', '现场资料')}{where}：{str(n.get('snippet', ''))[:240]}")
+
+    question = ""
+    if fams:
+        f = fams[0]
+        if f.get("title"):
+            lines.append(f"**通用排查经验**（非具体型号手册）：{f['title']}。")
+        causes = f.get("causes") or []
+        if causes:
+            lines.append(f"优先核对：{causes[0].get('c', '')}。判断方法：{causes[0].get('tell', '')}")
+        steps = f.get("steps") or []
+        if steps:
+            lines.append(f"建议先做：{steps[0]}")
+        asks = f.get("ask") or []
+        if asks:
+            question = str(asks[0]).strip()
+    if not question:
+        question = "故障是在启动、加速、恒速还是减速阶段出现的？"
+    lines.append(f"**下一步只确认一件事**：{question}")
+    return "\n\n".join(lines)
+
+
 @public.post("/api/diagnose")
 async def diagnose(
     request: Request,
@@ -406,15 +445,15 @@ async def diagnose(
             log.warning("answer generation failed: %s", exc)
             warnings.append("大模型暂时不可用，已显示库中原文条目。")
     if not answer:
-        if entry_dicts or site_notes or fams:
+        if conversation_mode:
+            answer = _conversation_fallback(entry_dicts, site_notes, fams)
+            if not entry_dicts and not site_notes:
+                mode = "none"
+        elif entry_dicts or site_notes or fams:
             answer = plain_answer(entry_dicts, bool(approx and not codes), site_notes, fams, llm.enabled)
         else:
             mode = "none"
             answer = "库中没有找到对应条目。请核对面板上的代码（注意大小写和数字 1 与字母 l），并选择正确的设备系列。"
-        if conversation_mode:
-            asks = next((f.get("ask", []) for f in fams if f.get("ask")), [])
-            next_question = str(asks[0]).strip() if asks else "故障是在启动、加速、恒速还是减速阶段出现的？"
-            answer += "\n\n**下一步只确认一件事**： " + next_question
 
     missed = usage.record(use_codes or ([code.strip()] if code.strip() else []), series_id or "", note if not use_codes else "", mode != "none")
     if missed and missed == int(notifier.load()["events"]["misses_threshold"]):
