@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import difflib
 import logging
+import math
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -233,17 +234,107 @@ class KnowledgeBase:
         return exact, approx
 
     def search_text(self, query: str, series: str | None = None, limit: int = 5) -> list[Entry]:
-        """Very small keyword search over name/cause/remedy (English words)."""
-        words = [w for w in re.findall(r"[a-z]{3,}", (query or "").lower())]
-        if not words:
+        """Rank fault entries from Chinese or English symptoms, without requiring an exact fault code."""
+        raw = re.sub(r"\s+", "", (query or "").lower())
+        if not raw or limit <= 0:
             return []
-        scored: list[tuple[int, Entry]] = []
+
+        # Everyday workshop wording often differs from the wording used in manuals.
+        synonyms = {
+            "过流": ("过电流", "电流过大"),
+            "过电流": ("过流", "电流过大"),
+            "电流过大": ("过电流", "过流"),
+            "过压": ("过电压", "电压过高"),
+            "过电压": ("过压", "电压过高"),
+            "欠压": ("欠电压", "电压偏低", "电压过低"),
+            "欠电压": ("欠压", "电压偏低", "电压过低"),
+            "电压偏低": ("欠电压", "欠压", "电压过低"),
+            "电压过低": ("欠电压", "欠压", "电压偏低"),
+            "发烫": ("过热", "温度过高"),
+            "发热": ("过热", "温度过高"),
+            "温度高": ("过热", "温度过高"),
+            "过热": ("温度过高", "发热"),
+            "通讯": ("通信", "通信故障"),
+            "通信": ("通讯", "通信故障"),
+            "缺相": ("输入缺相", "输出缺相"),
+            "短路": ("短路故障", "输出短路"),
+        }
+        phrases = [raw]
+        for source, targets in synonyms.items():
+            if source in raw:
+                phrases.extend(targets)
+        phrases = list(dict.fromkeys(phrases))
+
+        stop_phrases = {
+            "设备", "故障", "报警", "出现", "怎么办", "怎么", "请问", "这个", "那个",
+            "启动", "停止", "按钮", "启动按钮", "停止按钮", "急停按钮", "端子", "接线",
+            "电机", "变频器", "输入", "输出", "运行", "检查", "参数", "电源", "正常", "故障代码",
+        }
+        stop_terms = set(stop_phrases)
+        for phrase in stop_phrases:
+            for size in (2, 3):
+                stop_terms.update(phrase[i:i + size] for i in range(len(phrase) - size + 1))
+
+        def tokenize(value: str) -> set[str]:
+            value = re.sub(r"\s+", "", (value or "").lower())
+            found = set(re.findall(r"[a-z0-9]{2,}", value))
+            for run in re.findall(r"[一-鿿]+", value):
+                if len(run) == 2:
+                    found.add(run)
+                elif len(run) > 2:
+                    found.update(run[i:i + 2] for i in range(len(run) - 1))
+                    found.update(run[i:i + 3] for i in range(len(run) - 2))
+            return found - stop_terms
+
+        query_terms = set().union(*(tokenize(p) for p in phrases))
+        if not query_terms:
+            return []
+
+        candidates = []
+        document_terms: list[tuple[Entry, dict[str, set[str]], set[str]]] = []
+        df: dict[str, int] = {}
         for e in self.entries:
             if series and e.series != series:
                 continue
-            hay = f"{e.name} {e.cause} {e.remedy}".lower()
-            score = sum(1 for w in words if w in hay)
-            if score:
-                scored.append((score, e))
-        scored.sort(key=lambda x: -x[0])
-        return [e for _, e in scored[:limit]]
+            fields = {
+                "name": tokenize(e.name),
+                "cause": tokenize(e.cause),
+                "remedy": tokenize(e.remedy),
+            }
+            combined = fields["name"] | fields["cause"] | fields["remedy"]
+            if not combined:
+                continue
+            document_terms.append((e, fields, combined))
+            for term in combined:
+                df[term] = df.get(term, 0) + 1
+
+        total = max(1, len(document_terms))
+        for e, fields, combined in document_terms:
+            score = 0.0
+            matched: set[str] = set()
+            # Names are the strongest signal; causes and remedies provide supporting context.
+            for field, weight in (("name", 3.0), ("cause", 2.0), ("remedy", 1.0)):
+                overlap = query_terms & fields[field]
+                matched.update(overlap)
+                for term in overlap:
+                    # Rare terms are more useful than generic words such as "电机" or "运行".
+                    idf = 1.0 + math.log((total + 1) / (df.get(term, 0) + 1))
+                    term_weight = 1.35 if len(term) >= 3 else 1.0
+                    score += weight * term_weight * idf
+
+            # Give a clear boost when a complete symptom phrase or its known synonym is present.
+            compact_fields = "".join(fields_text for fields_text in (e.name, e.cause, e.remedy)).lower()
+            for phrase in phrases[1:]:
+                if len(phrase) >= 2 and phrase in compact_fields:
+                    score += 4.0
+
+            if matched and score > 0:
+                candidates.append((score, len(matched), e))
+
+        if not candidates:
+            return []
+        candidates.sort(key=lambda item: (-item[0], -item[1], item[2].series, item[2].code))
+        best = candidates[0][0]
+        # Do not pad the result with weak, accidental character overlaps.
+        candidates = [item for item in candidates if item[0] >= max(1.5, best * 0.30)]
+        return [e for _, _, e in candidates[:limit]]
