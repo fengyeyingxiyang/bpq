@@ -24,6 +24,7 @@ from . import autobackup as autobackup_mod
 from . import version
 from .plans import Plans
 from .store import LocalStore
+from .public_cases import seed_public_cases
 from .diagnosis_sessions import DiagnosisSessions
 
 
@@ -59,6 +60,7 @@ flows = Flows(settings.data_dir, Path(settings.local_dir) / "flows.json")
 
 
 store = LocalStore(settings.local_dir)
+seed_public_cases(store, settings.data_dir, bundled_data_dir() if FROZEN else None)
 
 diagnoses = DiagnosisSessions(settings.local_dir)
 
