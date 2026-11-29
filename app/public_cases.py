@@ -12,6 +12,8 @@ def _case_text(case: dict) -> str:
     """Create a concise searchable case note without copying source passages."""
     fields = [
         ("案例编号", case.get("case_id", "")),
+        ("现场适用度", case.get("site_priority", "")),
+        ("适用设备标签", "、".join(case.get("application_tags", []))),
         ("证据等级", case.get("evidence_grade", "")),
         ("证据类型", case.get("finding_status", "")),
         ("故障现象", case.get("symptom", "")),
