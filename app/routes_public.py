@@ -537,13 +537,17 @@ async def diagnose_chat(
         raise HTTPException(409, "这次诊断已经登记维修结果，不能继续追问")
 
     if session:
-        effective_code = code or session.get("code", "")
+        stored_codes = list(dict.fromkeys(
+            ([str(session.get("code", "")).strip()] if str(session.get("code", "")).strip() else [])
+            + [str(x).strip() for x in (session.get("codes") or []) if str(x).strip()]
+        ))
+        effective_code = code or " ".join(stored_codes)
         effective_series = series or session.get("series", "")
         effective_equipment = equipment or session.get("equipment", "")
         prior_messages = session.get("messages", [])[-12:]
         prior_users = [m.get("content", "") for m in prior_messages if m.get("role") == "user"]
         initial_note = session.get("initial_note", "")
-        retrieval_parts = [initial_note] + prior_users[-3:] + ([message] if message else [])
+        retrieval_parts = list(dict.fromkeys([initial_note] + prior_users[-3:] + ([message] if message else [])))
         retrieval_note = "；".join(x.strip() for x in retrieval_parts if x and x.strip())[:1000]
         user_message = message or "请结合前面已经提供的信息继续分析。"
     else:
