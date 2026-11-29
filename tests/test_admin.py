@@ -191,6 +191,7 @@ def test_catalog(client):
         "https://literature.rockwellautomation.com/",
         "https://cert-portal.siemens.com/",
         "https://www.cn-nf.com/",
+        "https://www.wolong.com.cn/",
         "https://www.wechat.siemens.com.cn/",
         "https://www.wolong.com.cn/",
     )
