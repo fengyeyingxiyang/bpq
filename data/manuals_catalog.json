@@ -194,20 +194,6 @@
     "status": "现场在用"
   },
   {
-    "series": "ACS880（原口述 ACA880，待铭牌核实）",
-    "model_status": "型号待核对",
-    "title": "ABB ACS880-01 中文硬件手册（ABB Library，文档号 3AXD50000009104；先核对铭牌是否为 ACS880）",
-    "url": "https://library.e.abb.com/public/72b84152f6f8457da51b7e96265b6453/LinkList_ACS880-01_manuals.html",
-    "status": "型号待核实"
-  },
-  {
-    "series": "ACS880（原口述 ACA880，待铭牌核实）",
-    "model_status": "型号待核对",
-    "title": "ABB ACS880 主控程序固件手册（用于理解控制宏和端子分配；需核对具体控制单元/固件）",
-    "url": "https://library.e.abb.com/public/1ff32601453e432ab73c2d22ce72c1ce/EN_ACS880_FW_manual_S_A4.pdf",
-    "status": "型号待核实"
-  },
-  {
     "series": "ABB其他型号",
     "model_status": "型号待补充",
     "title": "ABB 低压变频器官方文档入口；补全完整型号后再匹配端子图",
@@ -247,5 +233,54 @@
     "status": "现场在用",
     "title": "汇川 MD290 产品样本接线图（官方 Inovance Europe 产品手册；端子布局仅作接线索引）",
     "url": "https://www.inovance.eu/fileadmin/downloads/Brochures/EN/MD290_Br_EN_Spreads_Web_V1.2.0.pdf"
+  },
+  {
+    "series": "ACS880",
+    "model_status": "现场在用（具体子型号待补充）",
+    "title": "ABB ACS880-01 官方手册目录（中文硬件手册 3AXD50000009104；仅适用于确认的ACS880-01）",
+    "url": "https://library.e.abb.com/public/72b84152f6f8457da51b7e96265b6453/LinkList_ACS880-01_manuals.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "ACS880",
+    "model_status": "现场在用（具体子型号待补充）",
+    "title": "ABB ACS880 基本控制程序中文固件手册（3AXD50000009105；控制宏/端子定义须匹配固件）",
+    "url": "https://library.e.abb.com/public/1ff32601453e432ab73c2d22ce72c1ce/EN_ACS880_FW_manual_S_A4.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "PowerFlex 755",
+    "model_status": "现场在用（框架及选件待补充）",
+    "title": "Rockwell Automation PowerFlex 755 官方产品与技术文档入口",
+    "url": "https://www.rockwellautomation.com/en-us/products/hardware/allen-bradley/drives-and-motors/low-voltage-ac-drives/powerflex-750-series-ac-drives.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "PowerFlex 755",
+    "model_status": "现场在用（框架及选件待补充）",
+    "title": "PowerFlex 750-Series AC Drives Programming Manual（官方文档检索入口）",
+    "url": "https://www.rockwellautomation.com/en-us/support/documentation.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "SINAMICS GH180",
+    "model_status": "现场在用（完整MLFB待补充）",
+    "title": "西门子 SINAMICS GH180 高压变频器产品目录（含6kV、6SR5502订货号选型数据）",
+    "url": "https://www.wechat.siemens.com.cn/external/sim_minisite/attachment/ziliao/SINAMICS%E5%AE%8C%E7%BE%8E%E6%97%A0%E8%B0%90%E6%B3%A2GH180%E7%B3%BB%E5%88%97%E9%AB%98%E5%8E%8B%E5%8F%98%E9%A2%91%E5%99%A8.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "AB 6kV中压变频器",
+    "model_status": "具体系列待补充",
+    "title": "AB中压变频器厂家资料入口；待铭牌确认产品系列后匹配手册",
+    "url": "https://www.rockwellautomation.com/en-us/support/documentation.html",
+    "status": "型号待补充"
+  },
+  {
+    "series": "南阳卧龙 6kV中压变频器",
+    "model_status": "具体系列待补充",
+    "title": "南阳卧龙中压变频器厂家资料入口；待铭牌确认产品系列后匹配手册",
+    "url": "https://www.wolong.com.cn/",
+    "status": "型号待补充"
   }
 ]
