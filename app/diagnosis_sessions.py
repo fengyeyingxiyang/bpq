@@ -95,6 +95,7 @@ class DiagnosisSessions:
                 "created": now,
                 "updated": now,
             }
+            self._prune(now)  # keep the store within the cap after inserting this session
             self._save()
             return sid
 
