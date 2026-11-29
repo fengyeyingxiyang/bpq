@@ -49,6 +49,14 @@ def record_case(body: CaseIn, request: Request) -> dict:
     series_id = kb.canonical_series(series_value) if series_value else ""
     known = kb.lookup(code_value, series_id or None)
     name = next((e.name for e in known if e.name), "") or "现场案例"
+    repair_claim = ""
+    if body.session_id:
+        try:
+            _, repair_claim = diagnoses.claim_repair(body.session_id)
+        except KeyError:
+            raise HTTPException(404, "诊断会话不存在或已过期，请重新发起查询")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
     try:
         cause = body.cause.strip()[:900]
         evidence = body.evidence.strip()[:800]
@@ -56,7 +64,21 @@ def record_case(body: CaseIn, request: Request) -> dict:
             cause = (cause + "\n现场测量/核验：" + evidence).strip()
         entry, new = store.add_case({"series": series_id, "code": code_value, "name": name, "cause": cause, "remedy": body.remedy, "reporter": body.reporter}, review=settings.case_review)
     except StoreError as exc:
+        if repair_claim:
+            diagnoses.release_repair(body.session_id, repair_claim)
         raise _bad(exc)
+    except Exception:
+        if repair_claim:
+            diagnoses.release_repair(body.session_id, repair_claim)
+        raise
+    if body.session_id:
+        # Persist completion immediately after the repair entry. Subsequent ancillary
+        # updates must not leave a saved case attached to an apparently active session.
+        diagnoses.complete(body.session_id, {
+            "case_id": entry["id"], "code": entry["code"], "series": entry["series"],
+            "cause": entry["cause"], "evidence": body.evidence.strip()[:1200],
+            "remedy": entry["remedy"], "pending": bool(entry.get("pending")),
+        }, claim_token=repair_claim)
     _refresh_entries()
     if equipment_id:
         try:
@@ -69,12 +91,6 @@ def record_case(body: CaseIn, request: Request) -> dict:
     except KeyError:
         dev_tag = ""
     events.add("case", entry["code"], entry["series"], dev_tag)
-    if body.session_id:
-        diagnoses.complete(body.session_id, {
-            "case_id": entry["id"], "code": entry["code"], "series": entry["series"],
-            "cause": entry["cause"], "evidence": body.evidence.strip()[:1200],
-            "remedy": entry["remedy"], "pending": bool(entry.get("pending")),
-        })
     if entry.get("pending") and new:
         notifier.fire("new_case", "【故障查询】有新的现场案例待审核", f"{entry['series']} {entry['code']}（{dev_tag or '未选设备'}，{entry.get('reporter') or '匿名'}）\n原因：{entry['cause'][:120]}\n处理：{entry['remedy'][:120]}\n请到管理页“故障条目”审核。")
     audit.add(entry.get("reporter") or "现场", "public", _client_ip(request), "POST /cases", f"{'记录' if new else '确认'}案例 {entry['series']} {entry['code']}：{entry['cause'][:60]}")

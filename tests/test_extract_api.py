@@ -321,3 +321,30 @@ def test_conversational_diagnosis_remembers_answers_and_submits_verified_repair(
         if session_id:
             main.diagnoses.delete(session_id)
         main.equip.delete(dev["id"])
+
+
+
+def test_failed_repair_save_releases_session_for_retry(client, monkeypatch):
+    from app.store import StoreError
+
+    sid = main.diagnoses.create(code="TERR", series="ATV320", initial_note="测试维修登记")
+    original = main.store.add_case
+
+    def fail_once(data, review=True):
+        raise StoreError("模拟磁盘写入失败")
+
+    monkeypatch.setattr(main.store, "add_case", fail_once)
+    failed = client.post("/api/cases", json={
+        "session_id": sid, "cause": "测试确认的故障原因", "remedy": "更换故障部件",
+    })
+    assert failed.status_code == 400
+    assert main.diagnoses.get(sid)["status"] == "active"
+
+    monkeypatch.setattr(main.store, "add_case", original)
+    retry = client.post("/api/cases", json={
+        "session_id": sid, "cause": "测试确认的故障原因", "remedy": "更换故障部件",
+    })
+    assert retry.status_code == 200, retry.text
+    assert main.diagnoses.get(sid)["status"] == "resolved"
+    assert main.diagnoses.get(sid)["repair"]["case_id"] == retry.json()["id"]
+    main.diagnoses.delete(sid)
