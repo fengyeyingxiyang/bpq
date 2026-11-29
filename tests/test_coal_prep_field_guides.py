@@ -81,17 +81,23 @@ def test_confirmed_site_drive_fleet_and_model_statuses():
     assert equipment[("汇川", "MD290")] == "现场在用"
     assert equipment[("汇川", "MD520")] == "现场在用"
     assert equipment[("英威腾", "GD200A")] == "现场在用"
-    assert equipment[("ABB", "ACA880（用户口述，待铭牌核实是否ACS880）")] == "型号待核实"
+    assert equipment[("ABB", "ACS880")] == "现场在用"
+    assert equipment[("Rockwell Automation / AB", "PowerFlex 755")] == "现场在用"
+    assert equipment[("AB", "6kV中压变频器（具体系列待补充）")] == "现场在用"
+    assert equipment[("南阳卧龙", "6kV中压变频器（具体系列待补充）")] == "现场在用"
+    assert equipment[("西门子", "SINAMICS GH180（订货号前缀6SR5502，待完整MLFB核对）")] == "现场在用"
     assert equipment[("丹佛斯", "VLT AutomationDrive FC 360")] == "现场在用"
 
 
 def test_drive_terminal_reference_covers_all_confirmed_brand_families():
     flow = _flow_map()["现场在用品牌变频器端子与手册索引"]
     content = json.dumps(flow, ensure_ascii=False)
-    for name in ("ATV610", "ATV630", "ATV71", "ATV930", "ATV312", "MM440", "G120C", "MD290", "MD520", "GD200A", "FC360"):
+    for name in ("ATV610", "ATV630", "ATV71", "ATV930", "ATV312", "MM440", "G120C", "MD290", "MD520", "GD200A", "FC360", "ACS880", "PowerFlex 755", "GH180"):
         assert name in content
-    assert "ACA880" in content
-    assert "不能仅凭口述自动更正为ACS880" in content
+    assert "ACS880" in content
+    assert "PowerFlex 755" in content
+    assert "6SR5502" in content
+    assert "中压" in content
 
 
 
@@ -100,7 +106,9 @@ def test_manual_catalog_matches_installed_and_planned_drive_families():
     families = {item["series"] for item in manuals}
     assert {"ATV610", "ATV630", "ATV71", "ATV930", "ATV312", "MM440", "G120C", "MD290", "MD520", "GD200A", "FC360"}.issubset(families)
     assert any(item.get("status") == "计划安装" and item["series"] == "G120C" for item in manuals)
-    assert any(item["series"].startswith("ACS880") and item.get("status") == "型号待核实" for item in manuals)
+    assert any(item["series"] == "ACS880" and item.get("status") == "现场在用" for item in manuals)
+    assert any(item["series"] == "PowerFlex 755" and item.get("status") == "现场在用" for item in manuals)
+    assert any(item["series"] == "SINAMICS GH180" and "6SR5502" in item["title"] for item in manuals)
     assert any(item["series"] == "FC360" and "中文快速指南" in item["title"] for item in manuals)
 
 
@@ -109,5 +117,65 @@ def test_cross_series_abb_and_danfoss_cases_are_not_ranked_as_site_core():
     cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     abb = [item for item in cases if item["brand"] == "ABB"]
     danfoss = [item for item in cases if item["brand"] == "丹佛斯"]
-    assert abb and all(item["site_priority"] == "品牌对照参考（现场型号未确认）" for item in abb)
-    assert danfoss and all(item["site_priority"] == "品牌对照参考（非现场已确认型号）" for item in danfoss)
+    abb_cross_series = [item for item in abb if item["series"] == "ACS580"]
+    abb_field = [item for item in abb if item["series"] == "ACS880"]
+    danfoss_cross_series = [item for item in danfoss if item["series"] == "FC302"]
+    danfoss_field = [item for item in danfoss if item["series"] == "FC360"]
+    assert abb_cross_series and all(item["site_priority"] == "品牌对照参考（现场型号未确认）" for item in abb_cross_series)
+    assert abb_field and all(item["site_priority"] != "品牌对照参考（现场型号未确认）" for item in abb_field)
+    assert danfoss_cross_series and all(item["site_priority"] == "品牌对照参考（非现场已确认型号）" for item in danfoss_cross_series)
+    assert danfoss_field and all(item["site_priority"] != "品牌对照参考（非现场已确认型号）" for item in danfoss_field)
+
+
+def test_drive_research_index_has_model_specific_sources_and_evidence_grades():
+    path = ROOT / "data" / "research" / "coal_prep_drive_research.json"
+    research = json.loads(path.read_text(encoding="utf-8"))
+    docs = research["manuals"]
+    cases = research["fault_cases"]
+    assert research["evidence_levels"]["A"]
+    assert research["evidence_levels"]["B"]
+    assert research["evidence_levels"]["C"]
+    all_models = {model for row in docs for model in row["models"]}
+    assert any("ATV610" in model for model in all_models)
+    assert "ACS880" in all_models
+    assert "PowerFlex 755" in all_models
+    assert "SINAMICS GH180 6SR5" in all_models
+    assert any("卧龙" in model for model in all_models)
+    assert any("AB 6kV中压" in model for model in all_models)
+    assert all(row["grade"] in {"A", "B", "C"} for row in docs)
+    assert all(row["grade"] in {"A", "B", "C"} for row in cases)
+    assert all(row["source"].startswith("https://") for row in cases)
+    assert any(row["code"] == "A2B3" and "ACS880" in row["models"] for row in cases)
+    assert any(row["code"] == "E002.1" and "MD520" in row["models"] for row in cases)
+    assert any(row["code"] == "F07801" and "G120C" in row["models"] for row in cases)
+    assert any("RMVC" in row["model"] and "公开" in " ".join(row["needed"]) for row in research["collection_gaps"])
+    assert any("AB 6kV" in row["model"] for row in research["collection_gaps"])
+    assert any("PowerFlex 7000" in model for row in cases for model in row["models"])
+    assert any("PowerFlex 6000" in model for row in docs for model in row["models"])
+    assert any("PowerFlex 6000G" in model for row in cases for model in row["models"])
+
+
+def test_new_drive_fault_guidance_is_searchable_and_source_attributed():
+    path = ROOT / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    indexed = {item["case_id"]: item for item in cases}
+    expected = {
+        "atv312-ocf-manufacturer-faq-2026",
+        "atv312-olf-manufacturer-faq-2026",
+        "mm440-f0003-manufacturer-guidance-2026",
+        "g120c-f07801-manufacturer-manual-2026",
+        "gd200a-oc1-invt-manual-2026",
+        "md520-e0021-service-faq-2026",
+        "acs880-a2b3-abb-fw-manual-2026",
+        "pf755-fault-12-13-rockwell-manual-2026",
+        "fc360-live-zero-danfoss-guide-2026",
+        "md290-err06-07-overvoltage-guide",
+        "md520-e0051-bus-overvoltage-reference",
+        "gh180-belt-dual-drive-loadshare-community-2026",
+    }
+    assert expected.issubset(indexed)
+    assert all(indexed[key]["source_url"].startswith("https://") for key in expected)
+    assert indexed["md520-e0021-service-faq-2026"]["evidence_grade"] == "C"
+    assert indexed["gh180-belt-dual-drive-loadshare-community-2026"]["evidence_grade"] == "C"
+    assert indexed["fc360-live-zero-danfoss-guide-2026"]["evidence_grade"] == "A"
+    assert indexed["g120c-f07801-manufacturer-manual-2026"]["site_priority"] == "计划投运参考"

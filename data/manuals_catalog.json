@@ -194,20 +194,6 @@
     "status": "现场在用"
   },
   {
-    "series": "ACS880（原口述 ACA880，待铭牌核实）",
-    "model_status": "型号待核对",
-    "title": "ABB ACS880-01 中文硬件手册（ABB Library，文档号 3AXD50000009104；先核对铭牌是否为 ACS880）",
-    "url": "https://library.e.abb.com/public/72b84152f6f8457da51b7e96265b6453/LinkList_ACS880-01_manuals.html",
-    "status": "型号待核实"
-  },
-  {
-    "series": "ACS880（原口述 ACA880，待铭牌核实）",
-    "model_status": "型号待核对",
-    "title": "ABB ACS880 主控程序固件手册（用于理解控制宏和端子分配；需核对具体控制单元/固件）",
-    "url": "https://library.e.abb.com/public/1ff32601453e432ab73c2d22ce72c1ce/EN_ACS880_FW_manual_S_A4.pdf",
-    "status": "型号待核实"
-  },
-  {
     "series": "ABB其他型号",
     "model_status": "型号待补充",
     "title": "ABB 低压变频器官方文档入口；补全完整型号后再匹配端子图",
@@ -247,5 +233,145 @@
     "status": "现场在用",
     "title": "汇川 MD290 产品样本接线图（官方 Inovance Europe 产品手册；端子布局仅作接线索引）",
     "url": "https://www.inovance.eu/fileadmin/downloads/Brochures/EN/MD290_Br_EN_Spreads_Web_V1.2.0.pdf"
+  },
+  {
+    "series": "ACS880",
+    "model_status": "现场在用（具体子型号待补充）",
+    "title": "ABB ACS880-01 官方手册目录（中文硬件手册 3AXD50000009104；仅适用于确认的ACS880-01）",
+    "url": "https://library.e.abb.com/public/72b84152f6f8457da51b7e96265b6453/LinkList_ACS880-01_manuals.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "ACS880",
+    "model_status": "现场在用（具体子型号待补充）",
+    "title": "ABB ACS880 Primary Control Program Firmware Manual（英文，控制宏/端子定义须匹配固件）",
+    "url": "https://library.e.abb.com/public/1ff32601453e432ab73c2d22ce72c1ce/EN_ACS880_FW_manual_S_A4.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "PowerFlex 755",
+    "model_status": "现场在用（框架及选件待补充）",
+    "title": "Rockwell Automation PowerFlex 755 官方产品与技术文档入口",
+    "url": "https://www.rockwellautomation.com/en-us/products/hardware/allen-bradley/drives-and-motors/low-voltage-ac-drives/powerflex-750-series-ac-drives.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "PowerFlex 755",
+    "model_status": "现场在用（框架及选件待补充）",
+    "title": "PowerFlex 750-Series AC Drives Programming Manual（官方文档检索入口）",
+    "url": "https://www.rockwellautomation.com/en-us/support/documentation.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "SINAMICS GH180",
+    "model_status": "现场在用（完整MLFB待补充）",
+    "title": "西门子 SINAMICS GH180 高压变频器产品目录（含6kV、6SR5502订货号选型数据）",
+    "url": "https://www.wechat.siemens.com.cn/external/sim_minisite/attachment/ziliao/SINAMICS%E5%AE%8C%E7%BE%8E%E6%97%A0%E8%B0%90%E6%B3%A2GH180%E7%B3%BB%E5%88%97%E9%AB%98%E5%8E%8B%E5%8F%98%E9%A2%91%E5%99%A8.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "AB 6kV中压变频器",
+    "model_status": "具体系列待补充",
+    "title": "AB中压变频器厂家资料入口；待铭牌确认产品系列后匹配手册",
+    "url": "https://www.rockwellautomation.com/en-us/support/documentation.html",
+    "status": "型号待补充"
+  },
+  {
+    "series": "南阳卧龙 6kV中压变频器",
+    "model_status": "具体系列待补充",
+    "title": "南阳卧龙中压变频器厂家资料入口；待铭牌确认产品系列后匹配手册",
+    "url": "https://www.wolong.com.cn/",
+    "status": "型号待补充"
+  },
+  {
+    "series": "PowerFlex 755",
+    "model_status": "现场在用（框架及选件待补充）",
+    "title": "PowerFlex 750-Series AC Drives Programming Manual 750-PM001（官方PDF，含故障诊断）",
+    "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/750-pm001_-en-p.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "PowerFlex 755",
+    "model_status": "现场在用（框架及选件待补充）",
+    "title": "PowerFlex 750-Series AC Drives Reference Manual 750-RM002（官方PDF）",
+    "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/750-rm002_-en-p.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "AB中压（候选PowerFlex 7000）",
+    "model_status": "AB现场系列待铭牌确认",
+    "title": "PowerFlex 7000 Medium Voltage AC Drive Troubleshooting Guide 7000-TG002（仅候选系列适用）",
+    "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/tg/7000-tg002_-en-p.pdf",
+    "status": "型号待核实"
+  },
+  {
+    "series": "AB中压（候选PowerFlex 7000）",
+    "model_status": "AB现场系列待铭牌确认",
+    "title": "PowerFlex 7000 Medium Voltage AC Drives官方技术文档中心（含6000/7000资料）",
+    "url": "https://www.rockwellautomation.com/en-us/support/documentation/technical/drives/medium-voltage-ac-drives.html",
+    "status": "型号待核实"
+  },
+  {
+    "series": "SINAMICS GH180",
+    "model_status": "现场在用（完整MLFB及配置待补充）",
+    "title": "Siemens ProductCERT：GH180安全公告（覆盖6SR5订货号家族）",
+    "url": "https://cert-portal.siemens.com/productcert/html/ssa-242353.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "卧龙RMVC系列",
+    "model_status": "现场6kV设备具体型号待铭牌确认",
+    "title": "卧龙RMVC5000/RMVC5100高压变频调速装置官方产品资料",
+    "url": "https://www.cn-nf.com/products/info.html?ctype=51&id=63",
+    "status": "型号待核实"
+  },
+  {
+    "series": "汇川MD520",
+    "model_status": "现场在用",
+    "title": "汇川官方MD520资料下载入口（含快速安装与调试手册）",
+    "url": "https://www.inovance.com/global/support/download-documentation.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "AB中压（候选PowerFlex 6000/7000）",
+    "model_status": "AB现场系列待铭牌确认",
+    "title": "Rockwell PowerFlex 6000/7000 Medium Voltage AC Drives官方文档中心",
+    "url": "https://www.rockwellautomation.com/en-us/support/documentation/technical/drives/medium-voltage-ac-drives.html",
+    "status": "型号待核实"
+  },
+  {
+    "series": "MD290/MD520",
+    "model_status": "现场在用",
+    "title": "汇川官方功能码与故障码查询入口（需输入铭牌完整型号）",
+    "url": "https://www.inovance.com/global/support/code-search.html",
+    "status": "现场在用"
+  },
+  {
+    "series": "FC360",
+    "model_status": "现场在用",
+    "title": "FC360 Diagnostics and Troubleshooting Guide MG06A802（官方PDF，故障码表）",
+    "url": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
+    "status": "现场在用"
+  },
+  {
+    "series": "AB PowerFlex 6000G（候选）",
+    "model_status": "仅候选，待现场铭牌确认",
+    "title": "PowerFlex 6000G Firmware, Parameters, and Troubleshooting Manual 6000-TD004E-EN-P（官方PDF）",
+    "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/td/6000-td004_-en-p.pdf",
+    "status": "型号待核实"
+  },
+  {
+    "series": "AB PowerFlex 6000G（候选）",
+    "model_status": "仅候选，待现场铭牌确认",
+    "title": "PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）",
+    "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/um/6000-um002_-en-p.pdf",
+    "status": "型号待核实"
+  },
+  {
+    "series": "AB PowerFlex 6000G（候选）",
+    "model_status": "仅候选，待现场铭牌确认",
+    "title": "PowerFlex 6000 Medium Voltage VFD Commissioning Manual 6000-IN007B-EN-P（官方PDF）",
+    "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/in/6000-in007_-en-p.pdf",
+    "status": "型号待核实"
   }
 ]

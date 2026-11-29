@@ -187,6 +187,12 @@ def test_catalog(client):
         "https://new.abb.com/",
         "https://assets.danfoss.com/",
         "https://www.danfoss.com/",
+        "https://www.rockwellautomation.com/",
+        "https://literature.rockwellautomation.com/",
+        "https://cert-portal.siemens.com/",
+        "https://www.cn-nf.com/",
+        "https://www.wolong.com.cn/",
+        "https://www.wechat.siemens.com.cn/",
     )
     assert len(cat) >= 6
     assert all(c["url"].startswith(official_prefixes) for c in cat)

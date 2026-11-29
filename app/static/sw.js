@@ -1,8 +1,8 @@
 // Offline shell: the query page, the calculators and the last series/site lists keep working without a connection.
 // Answers (/api/diagnose, /api/plan) need the server; the pages say so when it cannot be reached.
-const CACHE = "fa-shell-v1";
+const CACHE = "fa-shell-v2";
 const SHELL = ["/", "/tools.html", "/calc.js", "/manifest.json", "/icon-192.png"];
-const OFFLINE_OK = ["/api/series", "/api/site", "/api/health"];
+const OFFLINE_OK = ["/api/series", "/api/site", "/api/health", "/api/drive-research"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
