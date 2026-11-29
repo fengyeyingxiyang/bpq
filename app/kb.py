@@ -265,6 +265,16 @@ class KnowledgeBase:
                 phrases.extend(targets)
         phrases = list(dict.fromkeys(phrases))
 
+        stop_phrases = {
+            "设备", "故障", "报警", "出现", "怎么办", "怎么", "请问", "这个", "那个",
+            "启动", "停止", "按钮", "启动按钮", "停止按钮", "急停按钮", "端子", "接线",
+            "电机", "变频器", "输入", "输出", "运行", "检查", "参数", "电源", "正常", "故障代码",
+        }
+        stop_terms = set(stop_phrases)
+        for phrase in stop_phrases:
+            for size in (2, 3):
+                stop_terms.update(phrase[i:i + size] for i in range(len(phrase) - size + 1))
+
         def tokenize(value: str) -> set[str]:
             value = re.sub(r"\s+", "", (value or "").lower())
             found = set(re.findall(r"[a-z0-9]{2,}", value))
@@ -274,15 +284,6 @@ class KnowledgeBase:
                 elif len(run) > 2:
                     found.update(run[i:i + 2] for i in range(len(run) - 1))
                     found.update(run[i:i + 3] for i in range(len(run) - 2))
-            stop_phrases = {
-                "设备", "故障", "报警", "出现", "怎么办", "怎么", "请问", "这个", "那个",
-                "启动", "停止", "按钮", "端子", "接线", "电机", "变频器", "输入", "输出",
-                "运行", "检查", "参数", "电源", "正常", "故障代码",
-            }
-            stop_terms = set(stop_phrases)
-            for phrase in stop_phrases:
-                for size in (2, 3):
-                    stop_terms.update(phrase[i:i + size] for i in range(len(phrase) - size + 1))
             return found - stop_terms
 
         query_terms = set().union(*(tokenize(p) for p in phrases))
