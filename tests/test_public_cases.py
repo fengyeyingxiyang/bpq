@@ -1,0 +1,57 @@
+import json
+
+import pytest
+
+from app.public_cases import load_public_cases, seed_public_cases
+from app.store import LocalStore
+
+
+def _record(case_id="mm440-f0022-test"):
+    return {
+        "case_id": case_id,
+        "brand": "西门子",
+        "series": "MM440",
+        "model": "MICROMASTER 440",
+        "code": "F0022",
+        "title": "运行间歇报F0022，检查I/O板连接",
+        "symptom": "MM440运行一段时间后间歇报F0022，复位后可运行。",
+        "stage": "运行中间歇",
+        "checks": ["检查电机电缆绝缘", "检查I/O板和选件模块安装"],
+        "finding": "案例资料指出可能为I/O板硬件连接接触不良。",
+        "repair": "重新规范安装I/O板并复测。",
+        "verification": "原始资料未提供长期运行数据。",
+        "evidence_grade": "A",
+        "finding_status": "manufacturer_case_guidance",
+        "source_title": "西门子MM4 F0022案例集",
+        "source_url": "https://support.industry.siemens.com/example.pdf",
+        "source_date": "2015-11",
+        "notes": "厂家案例指导，不等同于维修工单。",
+    }
+
+
+def test_load_public_cases_requires_source_and_unique_ids(tmp_path):
+    path = tmp_path / "cases.jsonl"
+    item = _record()
+    path.write_text(json.dumps(item, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert load_public_cases(path)[0]["case_id"] == item["case_id"]
+
+    item["source_url"] = ""
+    path.write_text(json.dumps(item, ensure_ascii=False) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing fields"):
+        load_public_cases(path)
+
+
+def test_seed_public_cases_is_idempotent_and_searchable(tmp_path):
+    data_dir = tmp_path / "data"
+    cases_dir = data_dir / "cases"
+    cases_dir.mkdir(parents=True)
+    path = cases_dir / "public_inverter_cases.jsonl"
+    path.write_text(json.dumps(_record(), ensure_ascii=False) + "\n", encoding="utf-8")
+
+    store = LocalStore(tmp_path / "local")
+    assert seed_public_cases(store, data_dir) == 1
+    assert seed_public_cases(store, data_dir) == 0
+
+    results = store.search(["F0022"], "MM440 I/O板 接触不良 运行间歇", "MM440", limit=5)
+    assert results
+    assert any("mm440-f0022-test" in result.get("snippet", "") for result in results)
