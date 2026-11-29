@@ -39,7 +39,7 @@ def record_case(body: CaseIn, request: Request) -> dict:
     series_value = body.series.strip() or (session.get("series", "") if session else "")
     session_codes = (session.get("codes") or []) if session else []
     code_value = body.code.strip() or (session_codes[0] if session_codes else (session.get("code", "") if session else ""))
-    equipment_id = body.equipment.strip() or (session.get("equipment", "") if session else "")
+    equipment_id = (session.get("equipment", "") if session else "") or body.equipment.strip()
     if not series_value or not code_value:
         raise HTTPException(400, "记录维修经验需要填写设备系列和故障代码；没有识别到代码时可手动补填")
     if settings.case_review and sum(1 for e in store.list_entries() if e.get("pending")) >= MAX_PENDING_CASES:
