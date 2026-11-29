@@ -72,6 +72,10 @@
   summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 6px 0; }
   .entry { font-size: 14px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
   .entry:last-child { border-bottom: 0; }
+  .chatline { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #chatMessage, #repairBox textarea { font-size: 15px; }
+  #chatSend, #repairSave { width: 100%; margin-top: 8px; }
+
   .entry b { font-size: 15px; }
   .tag { font-size: 12px; color: var(--muted); }
   .safety { font-size: 13px; color: var(--warn-text); background: var(--warn-bg); border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
@@ -256,6 +260,8 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var imageBlob = null;
+  var activeSessionId = '';
+  var sessionResolved = false;
   var HKEY = 'fault-history-v1';
 
   function esc(s) {
@@ -397,19 +403,26 @@
       return;
     }
     var fd = new FormData();
-    fd.append('code', code); fd.append('note', note); fd.append('series', $('series').value); if ($('equipment').value) fd.append('equipment', $('equipment').value);
+    fd.append('code', code);
+    fd.append('message', note || (code ? '请分析故障代码 ' + code : '请识别照片并分析故障'));
+    fd.append('series', $('series').value);
+    if ($('equipment').value) fd.append('equipment', $('equipment').value);
     if (imageBlob) fd.append('image', imageBlob, 'photo.jpg');
 
+    activeSessionId = '';
+    sessionResolved = false;
     var btn = $('btnGo'); btn.disabled = true;
-    btn.innerHTML = '<span class="spin"></span>查询中…';
+    btn.innerHTML = '<span class="spin"></span>分析中…';
     show('');
 
-    fetch('/api/diagnose', { method: 'POST', body: fd }).then(function (r) {
+    fetch('/api/diagnose/chat', { method: 'POST', body: fd }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (!r.ok) throw new Error(j.detail || ('请求失败（' + r.status + '）'));
         return j;
       });
     }).then(function (d) {
+      activeSessionId = d.session_id || '';
+      sessionResolved = d.session_status === 'resolved';
       render(d);
       if (d.codes && d.codes.length) addHist(d.codes[0]); else addHist(code);
     }).catch(function (e) {
@@ -428,6 +441,35 @@
       fetch('/api/cases/' + t.getAttribute('data-confirm') + '/confirm', { method: 'POST' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || '失败'); return j; }); })
         .then(function (j) { t.textContent = '已记录，谢谢 · 共 ' + j.hits + ' 人确认'; t.disabled = true; })
         .catch(function (e) { t.textContent = e.message; });
+    } else if (t.id === 'chatSend') {
+      var msgText = $('chatMessage').value.trim();
+      if (!msgText || !activeSessionId) return;
+      sendChatTurn(msgText, t);
+    } else if (t.id === 'repairSave') {
+      var repairBody = {
+        session_id: activeSessionId,
+        series: $('repairSeries').value.trim(),
+        code: $('repairCode').value.trim(),
+        cause: $('repairCause').value.trim(),
+        evidence: $('repairEvidence').value.trim(),
+        remedy: $('repairFix').value.trim(),
+        reporter: $('repairWho').value.trim(),
+        equipment: $('equipment').value
+      };
+      if (!repairBody.cause && !repairBody.remedy) {
+        $('repairMsg').textContent = '请至少填写实际原因或处理办法。'; return;
+      }
+      t.disabled = true; $('repairMsg').textContent = '正在提交…';
+      fetch('/api/cases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(repairBody) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || '保存失败'); return j; }); })
+        .then(function (j) {
+          try { localStorage.setItem('caseWho', repairBody.reporter); } catch (e) {}
+          sessionResolved = true;
+          $('repairMsg').textContent = j.pending ? '已提交，等待管理员审核；审核通过后会成为本厂案例。' : j.new ? '已保存到本厂案例库，并关联设备维修历史。' : '已有相同案例，已增加一次确认。';
+          if ($('chatMessage')) $('chatMessage').disabled = true;
+          if ($('chatSend')) $('chatSend').disabled = true;
+          t.textContent = '维修结果已登记';
+        }).catch(function (e) { t.disabled = false; $('repairMsg').textContent = e.message; });
     } else if (t.id === 'csSave') {
       var who = $('csWho').value.trim();
       fetch('/api/cases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ series: $('csSeries').value, equipment: $('equipment').value, code: $('csCode').value, cause: $('csCause').value, remedy: $('csFix').value, reporter: who }) })
@@ -438,6 +480,30 @@
         }).catch(function (e) { $('csMsg').textContent = e.message; });
     }
   });
+
+  function sendChatTurn(message, button) {
+    var fd = new FormData();
+    fd.append('session_id', activeSessionId);
+    fd.append('message', message);
+    button.disabled = true; button.innerHTML = '<span class="spin"></span>分析中…';
+    fetch('/api/diagnose/chat', { method: 'POST', body: fd }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.detail || ('请求失败（' + r.status + '）'));
+        return j;
+      });
+    }).then(function (d) {
+      activeSessionId = d.session_id || activeSessionId;
+      sessionResolved = d.session_status === 'resolved';
+      render(d);
+    }).catch(function (e) {
+      var msg = $('chatMessage'), send = $('chatSend');
+      if (msg) msg.value = message;
+      if (send) send.disabled = false;
+      var box = $('chatMessage');
+      if (box) box.insertAdjacentHTML('afterend', '<div class="notice err">' + esc(e.message || '网络错误') + '</div>');
+    });
+  }
+
   function render(d) {
     var h = '';
     (d.warnings || []).forEach(function (w) { h += '<div class="notice warn">' + esc(w) + '</div>'; });
@@ -452,6 +518,31 @@
       h += '<p class="tag">照片识别：' + esc(d.image_reading.description) + '</p>';
     }
     h += '<div class="answer">' + md(d.answer) + '</div>';
+    if (d.session_id) {
+      h += '<div class="site"><h3>连续对话排查</h3><div class="tag">程序会保留本次对话，结合前面已经确认的条件继续判断；不会重复询问已回答的问题。</div>';
+      var previous = (d.messages || []).slice(0, -1);
+      previous.forEach(function (m) {
+        h += '<div class="note"><b>' + (m.role === 'user' ? '现场补充' : '上一轮分析') + '</b><div>' + esc(m.content) + '</div></div>';
+      });
+      h += '<label for="chatMessage">补充现场情况（如实测电流、空载是否正常、故障发生在哪个阶段）</label>' +
+        '<textarea id="chatMessage" rows="2" placeholder="直接回答上面的问题，也可以补充新的测量结果"' + (sessionResolved ? ' disabled' : '') + '></textarea>' +
+        '<button type="button" class="primary" id="chatSend"' + (sessionResolved ? ' disabled' : '') + '>继续分析</button>';
+      if (casesOn && d.repair_feedback_enabled && !sessionResolved) {
+        var ser0 = d.series || ((d.entries || [])[0] || {}).series || $('series').value || '';
+        var code0 = (d.codes || [])[0] || $('code').value || '';
+        h += '<details id="repairBox"><summary>故障已解决？登记实际维修结果，让本厂知识库积累经过验证的经验</summary>' +
+          '<div class="entry"><label>设备系列<input id="repairSeries" value="' + esc(ser0) + '"></label>' +
+          '<label>故障代码<input id="repairCode" value="' + esc(code0) + '" placeholder="未识别到时请手动填写"></label>' +
+          '<label>实际故障原因<textarea id="repairCause" rows="2" placeholder="填写最终确认的根本原因"></textarea></label>' +
+          '<label>实测数据 / 核验依据<textarea id="repairEvidence" rows="2" placeholder="如：空载电流 3.2 A；U-V/V-W/W-U 电阻平衡；绝缘测试结果"></textarea></label>' +
+          '<label>采取的处理措施<textarea id="repairFix" rows="2" placeholder="填写更换部件、调整、修复或验证结果"></textarea></label>' +
+          '<label>记录人（可不填）<input id="repairWho" maxlength="20" value="' + esc(lastWho()) + '"></label>' +
+          '<button type="button" class="primary" id="repairSave">提交维修结果（进入本厂案例审核）</button> <span id="repairMsg" class="tag"></span></div></details>';
+      } else if (sessionResolved) {
+        h += '<div class="tag">本次诊断已登记维修结果。</div>';
+      }
+      h += '</div>';
+    }
     if (d.flows && d.flows.length) {
       h += '<div class="site"><h3>按现象一步步排查</h3>' + d.flows.map(function (f) { return '<button type="button" data-openflow="' + esc(f.id) + '" style="display:block;width:100%;text-align:left;margin-top:6px;min-height:44px">' + esc(f.title) + '</button>'; }).join('') + '</div>';
     }
