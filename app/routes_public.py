@@ -81,7 +81,7 @@ def _prepare_image(data: bytes) -> tuple[bytes, str]:
         raise HTTPException(400, "无法识别这张图片，请换一张 JPG/PNG 照片") from exc
 
 
-def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note: str, image_reading: dict | None, fams: list[dict] | None = None) -> str:
+def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note: str, image_reading: dict | None, fams: list[dict] | None = None, equipment_context: dict | None = None) -> str:
     ref = json.dumps(
         [
             {k: e[k] for k in ("series", "code", "name", "cause", "remedy", "reset_label", "origin")}
@@ -94,6 +94,8 @@ def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note
         f"用户查询的故障代码：{', '.join(codes) if codes else '（未识别到）'}",
         f"<reference>\n{ref}\n</reference>",
     ]
+    if equipment_context:
+        parts.append(f"<equipment_context>\\n{json.dumps(equipment_context, ensure_ascii=False, indent=1)}\\n</equipment_context>")
     if notes:
         site = json.dumps(
             [{"title": n["title"], "type": n["kind_label"], "series": n["series"], "page": n["page"], "content": n["snippet"]} for n in notes],
@@ -352,13 +354,16 @@ async def diagnose(
     query_text = " ".join(x for x in [code, note, (image_reading or {}).get("description", "")] if x)
     site_notes = await run_in_threadpool(_site_search, use_codes, entry_dicts, query_text, series_id, 3 if settings.small_model else 5)
     fams = expert.classify(use_codes, entry_dicts, " ".join(x for x in [note, (image_reading or {}).get("description", "")] if x), 1 if settings.small_model else 2)
+    # Approved fault history for the selected machine gives the model useful context
+    # without treating previous repairs as proof of the current cause.
+    device_info = routes_equipment.device_card(equip, store, device) if device else None
 
     # --- compose the answer --------------------------------------------
     mode = "kb"
     answer = ""
     if llm.enabled and (entry_dicts or site_notes or use_codes or fams):
         try:
-            prompt = _build_prompt(use_codes, entry_dicts, site_notes, note, image_reading, fams)
+            prompt = _build_prompt(use_codes, entry_dicts, site_notes, note, image_reading, fams, device_info)
             answer = await llm.chat(SMALL_SYSTEM_PROMPT if settings.small_model else SYSTEM_PROMPT, prompt)
             mode = "kb+llm" if (entry_dicts or site_notes) else "llm-only"
         except LLMError as exc:
@@ -375,11 +380,6 @@ async def diagnose(
     if missed and missed == int(notifier.load()["events"]["misses_threshold"]):
         notifier.fire("misses", "【故障查询】有一条查询反复没查到", f"“{(use_codes or [code or note])[0]}”（系列 {series_id or '未选'}）已被查了 {missed} 次但库里没有结果，请到管理页“故障条目 → 没查到的代码”补充。")
     events.add("query", (use_codes or [code])[0] if (use_codes or code) else "", series_id or "", device["tag"] if device else "", mode != "none")
-    device_info = None
-    if device:
-        device_info = {"id": device["id"], "tag": device["tag"], "name": device["name"], "location": device["location"],
-                       "recent": [{"ts": r["ts"], "code": r["code"], "cause": r["cause"], "remedy": r["remedy"], "reporter": r["reporter"]}
-                                  for r in routes_equipment.recent_visible(equip, store, device["id"], 5)]}
     flow_hits = flows.search(" ".join(x for x in [note, (image_reading or {}).get("description", "")] if x), "", 3) if (note.strip() or image_reading) else []
     return JSONResponse(
         {
