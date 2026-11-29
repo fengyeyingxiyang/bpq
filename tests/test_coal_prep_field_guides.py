@@ -24,7 +24,7 @@ def test_all_builtin_flows_parse_and_new_field_guides_are_searchable():
         "变频器端子启停控制接线：二线制与三线制",
         "4-20mA频率给定接线与信号排查",
         "变频器继电器运行/故障反馈接线到PLC",
-        "常见品牌变频器控制端子速查（按具体型号核对）",
+        "现场在用品牌变频器端子与手册索引",
         "变频器跳闸现场应急处理",
         "变频柜粉尘潮湿环境巡检",
         "清水离心泵日常启动、停机与变频运行",
@@ -62,8 +62,33 @@ def test_non_field_si_emens_examples_are_removed_and_internal_repairs_labeled():
     assert "siemens-mm430-f0003-03" not in ids
     assert "siemens-mm440-f0001-02" not in ids
     assert "siemens-mm440-f0001-06" not in ids
-    assert "siemens-mm430-f0003-03" not in ids
     assert all(item.get("site_priority") for item in cases)
     assert all(item.get("application_tags") for item in cases)
     repair = next(item for item in cases if item["case_id"] == "siemens-mm440-repair-f0022-11kw")
     assert "专业人员检修参考" in repair["notes"]
+
+
+
+def test_confirmed_site_drive_fleet_and_model_statuses():
+    catalog = json.loads((ROOT / "data" / "drive_models_catalog.json").read_text(encoding="utf-8"))
+    equipment = {(item["brand"], item["series"]): item["status"] for item in catalog["equipment"]}
+    assert equipment[("施耐德", "ATV610")] == "现场在用"
+    assert equipment[("施耐德", "ATV630")] == "现场在用"
+    assert equipment[("施耐德", "ATV71")] == "现场在用"
+    assert equipment[("施耐德", "ATV930")] == "现场在用"
+    assert equipment[("施耐德", "ATV312")] == "现场在用"
+    assert equipment[("西门子", "SINAMICS G120C")] == "计划安装"
+    assert equipment[("汇川", "MD290")] == "现场在用"
+    assert equipment[("汇川", "MD520")] == "现场在用"
+    assert equipment[("英威腾", "GD200A")] == "现场在用"
+    assert equipment[("ABB", "ACA880（用户口述，待铭牌核实是否ACS880）")] == "型号待核实"
+    assert equipment[("丹佛斯", "VLT AutomationDrive FC 360")] == "现场在用"
+
+
+def test_drive_terminal_reference_covers_all_confirmed_brand_families():
+    flow = _flow_map()["现场在用品牌变频器端子与手册索引"]
+    content = json.dumps(flow, ensure_ascii=False)
+    for name in ("ATV610", "ATV630", "ATV71", "ATV930", "ATV312", "MM440", "G120C", "MD290", "MD520", "GD200A", "FC360"):
+        assert name in content
+    assert "ACA880" in content
+    assert "不能仅凭口述自动更正为ACS880" in content
