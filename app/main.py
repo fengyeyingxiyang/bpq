@@ -19,14 +19,14 @@ from .llm import LLMError  # noqa: F401
 from .prompts import SMALL_SYSTEM_PROMPT, plain_answer  # noqa: F401
 
 from .deps import (  # noqa: F401  (everything stays importable as main.<name>: tests and tools patch these objects)
-    _SERIES_META, _load_series_meta, accounts, audit, autobackup, candidates, drawings, equip, events, expert, flows, kb, llm, log, notifier, plans, settings, snaps, store, usage,
+    _SERIES_META, _load_series_meta, accounts, audit, autobackup, candidates, diagnoses, drawings, equip, events, expert, flows, kb, llm, log, notifier, plans, settings, snaps, store, usage,
 )
 from .core import (  # noqa: F401
     DEFAULT_SUBTITLE, DEFAULT_TITLE, TextIn, _admin_fail, _bad, _catalog, _check_rate, _client_ip, _fault_logged, _hits, _note, _read_limited, _refresh_entries, _site, _site_path, _to_int,
     admin, public, require_admin,
 )
 from .extract_jobs import ExtractError, MAX_LLM_PAGES, _accept, _extract_sem, _llm_extract, _maybe_auto_extract, _ocr_sem, _run_extract, _run_ocr, _scan_and_extract, _set_job, _start_extract, _start_ocr, _tasks  # noqa: F401  (kept importable as main.<name>)
-from .routes_public import FlowFeedback, _BARE_PARAM_RE, _NOT_PARAMS, _PARAM_RE, _build_prompt, _fault_params, _plan_prompt, _prepare_image, _site_search, diagnose, doc_file, flows_feedback, flows_get, flows_groups, flows_list, health, retrofit_plan, series, site  # noqa: F401  (kept importable as main.<name>)
+from .routes_public import FlowFeedback, _BARE_PARAM_RE, _NOT_PARAMS, _PARAM_RE, _build_prompt, _fault_params, _plan_prompt, _prepare_image, _site_search, diagnose, diagnose_chat, doc_file, flows_feedback, flows_get, flows_groups, flows_list, health, retrofit_plan, series, site  # noqa: F401  (kept importable as main.<name>)
 from .routes_cases import CaseIn, MAX_PENDING_CASES, admin_approve_case, confirm_case, record_case  # noqa: F401  (kept importable as main.<name>)
 from .routes_docs import AcceptIn, CandIn, _clear_extracted, _ingest_files, admin_accept_candidates, admin_candidates, admin_catalog, admin_clear_extracted, admin_create_doc, admin_delete_candidate, admin_delete_doc, admin_discard_candidates, admin_doc, admin_doc_page, admin_doc_page_image, admin_docs, admin_extract, admin_import_jobs, admin_import_url, admin_inbox, admin_ocr, admin_scan_inbox, admin_search_test, admin_update_candidate, admin_update_doc  # noqa: F401  (kept importable as main.<name>)
 from .routes_entries import CSV_COLUMNS, EntryIn, SeriesBrand, SeriesCategory, SeriesMerge, _CSV_ALIASES, admin_add_entry, admin_delete_entry, admin_entries, admin_entries_csv, admin_import_csv, admin_purge_auto_entries, admin_series, admin_series_brand, admin_series_category, admin_series_merge, admin_update_entry  # noqa: F401  (kept importable as main.<name>)
