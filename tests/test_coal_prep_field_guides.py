@@ -81,17 +81,23 @@ def test_confirmed_site_drive_fleet_and_model_statuses():
     assert equipment[("汇川", "MD290")] == "现场在用"
     assert equipment[("汇川", "MD520")] == "现场在用"
     assert equipment[("英威腾", "GD200A")] == "现场在用"
-    assert equipment[("ABB", "ACA880（用户口述，待铭牌核实是否ACS880）")] == "型号待核实"
+    assert equipment[("ABB", "ACS880")] == "现场在用"
+    assert equipment[("Rockwell Automation / AB", "PowerFlex 755")] == "现场在用"
+    assert equipment[("AB", "6kV中压变频器（具体系列待补充）")] == "现场在用"
+    assert equipment[("南阳卧龙", "6kV中压变频器（具体系列待补充）")] == "现场在用"
+    assert equipment[("西门子", "SINAMICS GH180（订货号前缀6SR5502，待完整MLFB核对）")] == "现场在用"
     assert equipment[("丹佛斯", "VLT AutomationDrive FC 360")] == "现场在用"
 
 
 def test_drive_terminal_reference_covers_all_confirmed_brand_families():
     flow = _flow_map()["现场在用品牌变频器端子与手册索引"]
     content = json.dumps(flow, ensure_ascii=False)
-    for name in ("ATV610", "ATV630", "ATV71", "ATV930", "ATV312", "MM440", "G120C", "MD290", "MD520", "GD200A", "FC360"):
+    for name in ("ATV610", "ATV630", "ATV71", "ATV930", "ATV312", "MM440", "G120C", "MD290", "MD520", "GD200A", "FC360", "ACS880", "PowerFlex 755", "GH180"):
         assert name in content
-    assert "ACA880" in content
-    assert "不能仅凭口述自动更正为ACS880" in content
+    assert "ACS880" in content
+    assert "PowerFlex 755" in content
+    assert "6SR5502" in content
+    assert "中压" in content
 
 
 
@@ -100,7 +106,9 @@ def test_manual_catalog_matches_installed_and_planned_drive_families():
     families = {item["series"] for item in manuals}
     assert {"ATV610", "ATV630", "ATV71", "ATV930", "ATV312", "MM440", "G120C", "MD290", "MD520", "GD200A", "FC360"}.issubset(families)
     assert any(item.get("status") == "计划安装" and item["series"] == "G120C" for item in manuals)
-    assert any(item["series"].startswith("ACS880") and item.get("status") == "型号待核实" for item in manuals)
+    assert any(item["series"] == "ACS880" and item.get("status") == "现场在用" for item in manuals)
+    assert any(item["series"] == "PowerFlex 755" and item.get("status") == "现场在用" for item in manuals)
+    assert any(item["series"] == "SINAMICS GH180" and "6SR5502" in item["title"] for item in manuals)
     assert any(item["series"] == "FC360" and "中文快速指南" in item["title"] for item in manuals)
 
 
