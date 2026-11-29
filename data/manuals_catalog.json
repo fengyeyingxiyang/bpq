@@ -352,5 +352,26 @@
     "title": "FC360 Diagnostics and Troubleshooting Guide MG06A802（官方PDF，故障码表）",
     "url": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
     "status": "现场在用"
+  },
+  {
+    "series": "AB PowerFlex 6000G（候选）",
+    "model_status": "仅候选，待现场铭牌确认",
+    "title": "PowerFlex 6000G Firmware, Parameters, and Troubleshooting Manual 6000-TD004E-EN-P（官方PDF）",
+    "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/td/6000-td004_-en-p.pdf",
+    "status": "型号待核实"
+  },
+  {
+    "series": "AB PowerFlex 6000G（候选）",
+    "model_status": "仅候选，待现场铭牌确认",
+    "title": "PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）",
+    "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/um/6000-um002_-en-p.pdf",
+    "status": "型号待核实"
+  },
+  {
+    "series": "AB PowerFlex 6000G（候选）",
+    "model_status": "仅候选，待现场铭牌确认",
+    "title": "PowerFlex 6000 Medium Voltage VFD Commissioning Manual 6000-IN007B-EN-P（官方PDF）",
+    "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/in/6000-in007_-en-p.pdf",
+    "status": "型号待核实"
   }
 ]
