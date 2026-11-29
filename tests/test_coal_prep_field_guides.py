@@ -61,5 +61,9 @@ def test_non_field_si_emens_examples_are_removed_and_internal_repairs_labeled():
     ids = {item["case_id"] for item in cases}
     assert "siemens-mm430-f0003-03" not in ids
     assert "siemens-mm440-f0001-02" not in ids
+    assert "siemens-mm440-f0001-06" not in ids
+    assert "siemens-mm430-f0003-03" not in ids
+    assert all(item.get("site_priority") for item in cases)
+    assert all(item.get("application_tags") for item in cases)
     repair = next(item for item in cases if item["case_id"] == "siemens-mm440-repair-f0022-11kw")
     assert "专业人员检修参考" in repair["notes"]
