@@ -392,6 +392,37 @@
       "grade": "A",
       "kind": "产品身份/安全公告",
       "note": "Siemens ProductCERT明列GH180 MLFB 6SR5...；不是操作手册。"
+    },
+    {
+      "models": [
+        "MD290",
+        "MD520"
+      ],
+      "title": "汇川官方功能码与故障码查询入口",
+      "url": "https://www.inovance.com/global/support/code-search.html",
+      "grade": "A",
+      "kind": "官方在线故障码/参数查询",
+      "note": "必须输入设备铭牌上的具体型号及准确故障码；可查故障级别、机理、原因、检查方法和解决方案。厂家明确说明查询结果仅供参考，最终以实际设备和最新手册为准。"
+    },
+    {
+      "models": [
+        "FC360"
+      ],
+      "title": "VLT AutomationDrive FC 360 Diagnostics and Troubleshooting Guide MG06A802（官方PDF）",
+      "url": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
+      "grade": "A",
+      "kind": "诊断/故障码/排查",
+      "note": "官方诊断指南；包含报警2/3/4/7/8/18/25-28/30-32/34-40等。报警2与端子53/54输入低于电流/电压低限值有关。"
+    },
+    {
+      "models": [
+        "FC360"
+      ],
+      "title": "VLT AutomationDrive FC 360 Quick Guide（官方PDF）",
+      "url": "https://assets.danfoss.com/documents/270461/AQ275643041267en-000201.pdf",
+      "grade": "A",
+      "kind": "启动前检查/基础故障排查",
+      "note": "列出输入短路、负载过大、接线松动、输入电流不平衡等基本检查。"
     }
   ],
   "fault_cases": [
@@ -1002,6 +1033,107 @@
       "grade": "C",
       "source": "https://www.manualslib.com/manual/1607817/siemens-sinamics-perfect-harmony-gh180.html?page=32",
       "note": "公开测试说明书为GH180 6SR41测试配置，不能据此假定6SR5502具体风机数量、阈值或动作延时。"
+    },
+    {
+      "models": [
+        "FC360"
+      ],
+      "code": "2 Live zero error",
+      "symptom": "模拟量频率给定丢失或低于阈值",
+      "possible_causes": [
+        "端子53/54电流或电压低于对应低限值的50%",
+        "4-20mA回路断线或电流源未输出",
+        "端子53/54的硬件开关、参数量程与信号类型不一致",
+        "公共端55接线或PLC AO回路异常"
+      ],
+      "checks": [
+        "先确认实际使用AI端子是53还是54，电流/电压模式开关位置正确",
+        "核对6-12/6-22电流低限或6-10/6-20电压低限参数",
+        "在AI回路串联测量实际电流，分别验证4mA、12mA、20mA",
+        "检查信号线、公共端55、隔离器及PLC模拟量输出"
+      ],
+      "grade": "A",
+      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
+      "note": "对现场4-20mA给定尤其有用；先核对模拟量输入硬件模式，再调整参数，不能直接屏蔽Live Zero保护。"
+    },
+    {
+      "models": [
+        "FC360"
+      ],
+      "code": "4 Mains phase loss",
+      "symptom": "进线缺相或三相电压不平衡",
+      "possible_causes": [
+        "上级熔断器/断路器单相异常",
+        "进线端子松动或接触器触点烧蚀",
+        "电网三相电压不平衡",
+        "驱动器输入整流回路异常"
+      ],
+      "checks": [
+        "测量变频器输入端三相线电压及负载时电流",
+        "分段检查上级熔断器、断路器和接触器",
+        "供电侧正常仍报警时转专业人员检测整流输入回路"
+      ],
+      "grade": "A",
+      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf"
+    },
+    {
+      "models": [
+        "FC360"
+      ],
+      "code": "7 / 8 DC overvoltage / undervoltage",
+      "symptom": "直流母线过压或欠压",
+      "possible_causes": [
+        "过压：减速时间短、负载回馈、制动电阻故障",
+        "欠压：输入电压跌落、缺相、上级接触不良"
+      ],
+      "checks": [
+        "保存报警时刻和直流母线监视值",
+        "过压时区分减速再生与电网偏高，核对斜坡时间及制动回路",
+        "欠压时记录输入三相电压并检查进线回路"
+      ],
+      "grade": "A",
+      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf"
+    },
+    {
+      "models": [
+        "FC360"
+      ],
+      "code": "3 / 30 / 31 / 32 No motor / motor phase loss",
+      "symptom": "电机未连接或U/V/W一相缺失",
+      "possible_causes": [
+        "输出电缆断线/松动",
+        "电机接线盒端子烧损",
+        "输出接触器动作时序或触点异常",
+        "电机绕组异常"
+      ],
+      "checks": [
+        "停电隔离后检查U/V/W接线及电缆连续性",
+        "核对输出接触器控制时序和机械联锁",
+        "按电机检修规程检查电机绕组"
+      ],
+      "grade": "A",
+      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf"
+    },
+    {
+      "models": [
+        "SINAMICS GH180 6SR5"
+      ],
+      "code": "双机带同一皮带启动电流不均",
+      "symptom": "两台GH180拖动同一条皮带时，其中一台启动电流明显偏高",
+      "possible_causes": [
+        "主从控制/转矩分配或下垂控制参数未匹配",
+        "两台驱动与电机参数、启动斜坡不一致",
+        "机械负载分配、联轴器或测速反馈差异"
+      ],
+      "checks": [
+        "保留两台设备启动全过程的电流、转矩、速度和事件趋势",
+        "核对主从/转矩分配控制方案和双方电机铭牌参数",
+        "检查机械联接与测速/编码器反馈（仅在设备实际配置时）",
+        "按该项目专用调试文件由厂家核定Droop/转矩分配参数"
+      ],
+      "grade": "C",
+      "source": "https://www.ad.siemens.com.cn/service/answer/solved_343247_1258.html",
+      "note": "西门子服务社区公开问答，适合用作同类现象线索，不是厂家正式故障通报或可直接照抄的参数方案。"
     }
   ],
   "collection_gaps": [
@@ -1079,6 +1211,12 @@
         "完整MLFB，例如6SR5502-2FD41-5...",
         "功率/电流等级、6kV配置",
         "NXG控制版本、功率单元旁路配置、现场项目版图纸"
+      ]
+    },
+    {
+      "model": "MD290/MD520",
+      "needed": [
+        "先用汇川官方在线故障码查询输入铭牌型号和完整故障码，再保存查询结果及对应版本手册"
       ]
     }
   ],
