@@ -39,3 +39,18 @@ def test_sessions_reject_more_turns_after_resolution(tmp_path):
         assert "已经完成" in str(exc)
     else:
         raise AssertionError("resolved sessions must be immutable")
+
+
+def test_session_store_stays_within_configured_capacity(tmp_path, monkeypatch):
+    import app.diagnosis_sessions as session_module
+
+    monkeypatch.setattr(session_module, "MAX_SESSIONS", 2)
+    sessions = DiagnosisSessions(tmp_path)
+    first = sessions.create(initial_note="first")
+    second = sessions.create(initial_note="second")
+    third = sessions.create(initial_note="third")
+
+    assert sessions.get(first) is None
+    assert sessions.get(second) is not None
+    assert sessions.get(third) is not None
+    assert len(sessions._items) == 2
