@@ -53,7 +53,7 @@ def record_case(body: CaseIn, request: Request) -> dict:
         cause = body.cause.strip()[:1500]
         evidence = body.evidence.strip()[:1200]
         if evidence:
-            cause = (cause + "\\n现场测量/核验：" + evidence).strip()
+            cause = (cause + "\n现场测量/核验：" + evidence).strip()
         entry, new = store.add_case({"series": series_id, "code": code_value, "name": name, "cause": cause, "remedy": body.remedy, "reporter": body.reporter}, review=settings.case_review)
     except StoreError as exc:
         raise _bad(exc)
