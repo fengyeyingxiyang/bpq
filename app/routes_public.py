@@ -20,6 +20,7 @@ from . import version
 from .deps import accounts, diagnoses, equip, events, expert, flows, kb, llm, log, notifier, plans, settings, store, usage
 from .core import _check_rate, _site, public
 from .config import data_file
+from .public_cases import load_public_cases
 
 
 _PARAM_RE = re.compile(r"\[([^\]\[]{2,40})\]\s*([A-Za-z][A-Za-z0-9]{1,6})?")
@@ -168,6 +169,39 @@ def drive_research() -> JSONResponse:
     manuals = research.get("manuals", [])
     cases = research.get("fault_cases", [])
     equipment = fleet.get("equipment", [])
+    try:
+        archive_path = data_file(settings.data_dir, "cases/public_inverter_cases.jsonl")
+        archive_rows = load_public_cases(archive_path)
+    except (OSError, ValueError) as exc:
+        log.warning("public inverter case archive unavailable: %s", exc)
+        raise HTTPException(503, "故障案例库暂不可用，请检查资料文件")
+    archive = []
+    for item in archive_rows:
+        archive.append(
+            {
+                "case_id": item.get("case_id", ""),
+                "brand": item.get("brand", ""),
+                "series": item.get("series", ""),
+                "model": item.get("model", ""),
+                "models": [x for x in (item.get("series", ""), item.get("model", "")) if x],
+                "code": item.get("code", ""),
+                "title": item.get("title", ""),
+                "symptom": item.get("symptom", ""),
+                "possible_causes": [item.get("finding", "")] if item.get("finding") else [],
+                "checks": item.get("checks", []),
+                "finding": item.get("finding", ""),
+                "repair": item.get("repair", ""),
+                "verification": item.get("verification", ""),
+                "grade": item.get("evidence_grade", "C"),
+                "source": item.get("source_url", ""),
+                "source_title": item.get("source_title", ""),
+                "source_date": item.get("source_date", ""),
+                "note": item.get("notes", ""),
+                "site_priority": item.get("site_priority", ""),
+                "application_tags": item.get("application_tags", []),
+                "finding_status": item.get("finding_status", ""),
+            }
+        )
     if not isinstance(manuals, list) or not isinstance(cases, list) or not isinstance(equipment, list):
         raise HTTPException(503, "现场变频器资料库格式不正确")
     return JSONResponse(
@@ -175,9 +209,10 @@ def drive_research() -> JSONResponse:
             "equipment": equipment,
             "manuals": manuals,
             "fault_cases": cases,
+            "case_archive": archive,
             "collection_gaps": research.get("collection_gaps", []),
             "evidence_levels": research.get("evidence_levels", {}),
-            "counts": {"manuals": len(manuals), "fault_cases": len(cases), "models": len(equipment)},
+            "counts": {"manuals": len(manuals), "fault_cases": len(cases), "case_archive": len(archive), "models": len(equipment)},
         },
         headers={"Cache-Control": "no-store"},
     )
