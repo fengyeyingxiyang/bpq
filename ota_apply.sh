@@ -103,6 +103,12 @@ done
 log "Old process stopped or entered zombie state. Inspecting OTA archive."
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/bpq-ota.XXXXXXXX")"
 tar -tzf "$PACKAGE" > "$WORK/archive.list"
+# Only regular files are allowed. A tar symlink/hardlink in payload/ could redirect
+# extraction outside WORK before the later path and checksum checks run.
+if ! tar -tvzf "$PACKAGE" | awk 'substr($0, 1, 1) != "-" { exit 1 }'; then
+  log "OTA archive contains a non-regular entry; refusing extraction."
+  exit 1
+fi
 while IFS= read -r member; do
   case "$member" in
     manifest.json|files.sha256|delete.list|ota_apply.sh) ;;
