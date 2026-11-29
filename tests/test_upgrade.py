@@ -430,3 +430,15 @@ def test_linux_updater_rejects_non_regular_tar_entries_before_extracting(tmp_pat
         capture_output=True, text=True, check=False,
     )
     assert result.returncode != 0
+
+
+def test_linux_updater_validates_archive_before_waiting_for_service_shutdown():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "ota_apply.sh").read_text(encoding="utf-8")
+    archive_validation = source.index('tar -tzf "$PACKAGE"')
+    metadata_validation = source.index('grep -Fq \'"format": "bpq-ota-v2"\'')
+    base_validation = source.index('if [[ -z "$full_update" ]]')
+    process_wait = source.index("while parent_is_running")
+    assert archive_validation < metadata_validation < base_validation < process_wait
