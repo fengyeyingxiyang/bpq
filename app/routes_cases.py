@@ -50,8 +50,8 @@ def record_case(body: CaseIn, request: Request) -> dict:
     known = kb.lookup(code_value, series_id or None)
     name = next((e.name for e in known if e.name), "") or "现场案例"
     try:
-        cause = body.cause.strip()[:1500]
-        evidence = body.evidence.strip()[:1200]
+        cause = body.cause.strip()[:900]
+        evidence = body.evidence.strip()[:800]
         if evidence:
             cause = (cause + "\n现场测量/核验：" + evidence).strip()
         entry, new = store.add_case({"series": series_id, "code": code_value, "name": name, "cause": cause, "remedy": body.remedy, "reporter": body.reporter}, review=settings.case_review)
