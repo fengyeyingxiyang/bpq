@@ -337,8 +337,12 @@ async def diagnose(
 
     use_codes = codes or approx
     entries: list = []
-    for c in use_codes:
-        entries += kb.lookup(c, series_id)
+    codes_missing_in_series: list[str] = []
+    for fault_code in use_codes:
+        hits = kb.lookup(fault_code, series_id)
+        if series_id and not any(entry.series == series_id for entry in hits):
+            codes_missing_in_series.append(fault_code)
+        entries += hits
     if note:
         # Symptoms complement code lookup: a correct code can still have several possible
         # causes, and the user's wording may point to a more relevant entry.
@@ -352,8 +356,12 @@ async def diagnose(
     unique.sort(key=lambda e: (e.origin != "case", -e.hits if e.origin == "case" else 0))  # repair results from this plant come first
     entry_dicts = [e.to_dict() for e in unique[: 4 if settings.small_model else 12]]
 
-    if series_id and entry_dicts and all(e["series"] != series_id for e in entry_dicts):
-        warnings.append(f"所选系列 {series_id} 中没有该代码，已显示其他系列的同名条目。")
+    if codes_missing_in_series:
+        codes_text = "、".join(codes_missing_in_series)
+        warnings.append(
+            f"所选系列 {series_id} 中没有故障码 {codes_text}，已显示其他系列的同名代码条目；"
+            "请先核对铭牌型号，不要直接把其他系列的参数或处理步骤套用过来。"
+        )
 
     # --- site knowledge (admin-entered notes, drawings, PDF manual pages) ---
     query_text = " ".join(x for x in [code, note, (image_reading or {}).get("description", "")] if x)
