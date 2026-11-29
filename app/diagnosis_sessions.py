@@ -17,6 +17,7 @@ SESSION_TTL = 30 * 86400
 MAX_SESSIONS = 1000
 MAX_MESSAGES = 30
 MAX_MESSAGE_CHARS = 1800
+REPAIR_CLAIM_TTL = 5 * 60
 
 
 class DiagnosisSessions:
@@ -111,7 +112,56 @@ class DiagnosisSessions:
                 self._items.pop(session_id, None)
                 self._save()
                 return None
+            # A process crash during submission must not lock the session forever.
+            if (
+                item.get("status") == "repairing"
+                and now - int(item.get("repair_claimed_at", item.get("updated", 0))) > REPAIR_CLAIM_TTL
+            ):
+                self._clear_repair_claim(item)
+                item["updated"] = now
+                self._save()
             return self._copy(item)
+
+    @staticmethod
+    def _clear_repair_claim(item: dict) -> None:
+        item["status"] = "active"
+        item.pop("repair_claim_token", None)
+        item.pop("repair_claimed_at", None)
+
+    def claim_repair(self, session_id: str) -> tuple[dict, str]:
+        """Exclusively reserve one active session while its verified repair result is saved."""
+        now = int(time.time())
+        with self._lock:
+            item = self._items.get(session_id)
+            if not item or now - int(item.get("updated", item.get("created", 0))) > SESSION_TTL:
+                raise KeyError(session_id)
+            if item.get("status") == "repairing":
+                claimed_at = int(item.get("repair_claimed_at", item.get("updated", 0)))
+                if now - claimed_at <= REPAIR_CLAIM_TTL:
+                    raise ValueError("维修结果正在登记，请勿重复提交")
+                self._clear_repair_claim(item)
+            elif item.get("status") != "active":
+                raise ValueError("这次诊断已经登记过维修结果")
+            token = secrets.token_urlsafe(24)
+            item["status"] = "repairing"
+            item["repair_claim_token"] = token
+            item["repair_claimed_at"] = now
+            item["updated"] = now
+            self._save()
+            return self._copy(item), token
+
+    def release_repair(self, session_id: str, claim_token: str) -> bool:
+        """Release a reservation when saving the repair entry itself fails."""
+        with self._lock:
+            item = self._items.get(session_id)
+            if not item or item.get("status") != "repairing":
+                return False
+            if not secrets.compare_digest(str(item.get("repair_claim_token", "")), str(claim_token or "")):
+                return False
+            self._clear_repair_claim(item)
+            item["updated"] = int(time.time())
+            self._save()
+            return True
 
     def add_turn(
         self,
@@ -150,7 +200,7 @@ class DiagnosisSessions:
             self._save()
             return self._copy(item)
 
-    def complete(self, session_id: str, repair: dict) -> dict:
+    def complete(self, session_id: str, repair: dict, *, claim_token: str | None = None) -> dict:
         now = int(time.time())
         with self._lock:
             item = self._items.get(session_id)
@@ -158,7 +208,15 @@ class DiagnosisSessions:
                 raise KeyError(session_id)
             if item.get("status") == "resolved":
                 raise ValueError("这次诊断已经登记过维修结果")
+            if claim_token is not None:
+                current = str(item.get("repair_claim_token", ""))
+                if item.get("status") != "repairing" or not secrets.compare_digest(current, claim_token):
+                    raise ValueError("维修结果登记锁已失效，请刷新后重试")
+            elif item.get("status") == "repairing":
+                raise ValueError("维修结果正在登记，请勿重复提交")
             item["status"] = "resolved"
+            item.pop("repair_claim_token", None)
+            item.pop("repair_claimed_at", None)
             item["repair"] = self._copy(repair)
             item["updated"] = now
             self._save()
