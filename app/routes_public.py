@@ -479,6 +479,42 @@ async def diagnose(
     )
 
 
+@public.get("/api/diagnose/chat/{session_id}")
+def diagnose_chat_state(session_id: str, request: Request) -> JSONResponse:
+    """Resume a conversation in the same browser tab after a page reload."""
+    _check_rate(request)
+    session = diagnoses.get(session_id)
+    if not session:
+        raise HTTPException(404, "诊断会话不存在或已过期，请重新发起查询")
+    device_info = None
+    if session.get("equipment"):
+        try:
+            device = equip.get(session["equipment"])
+            device_info = routes_equipment.device_card(equip, store, device)
+        except KeyError:
+            device_info = None
+    messages = session.get("messages") or []
+    last_answer = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "assistant"), "")
+    return JSONResponse({
+        "session_id": session_id,
+        "messages": messages,
+        "session_status": session.get("status", "active"),
+        "answer": last_answer or "已恢复本次诊断记录，可以继续补充现场情况。",
+        "codes": session.get("codes") or ([session["code"]] if session.get("code") else []),
+        "series": session.get("series", ""),
+        "equipment": device_info,
+        "repair": session.get("repair"),
+        "repair_feedback_enabled": bool(settings.cases_enabled),
+        "safety": SAFETY_NOTE,
+        "entries": [],
+        "notes": [],
+        "expert": [],
+        "flows": [],
+        "warnings": [],
+        "mode": "conversation-resume",
+    })
+
+
 @public.post("/api/diagnose/chat")
 async def diagnose_chat(
     request: Request,
