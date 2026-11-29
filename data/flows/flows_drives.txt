@@ -257,3 +257,31 @@ Q2: 变频器里模拟量输入的类型（电压或电流）、量程和对应�
 A3: 参数或拨码开关设置 | 很多变频器要同时设置参数和跳线（或拨码）才能切换电压和电流，二者都要改；按手册设置并重新标定。
 A4: 零点漂移 | 做模拟量输入的零点和增益校准；设置死区，避免小信号引起的抖动。
 A5: 给定信号来源可能不对 | 核对频率给定来源是不是选了这个端子；有通讯给定、多段速优先的话，要查优先级设置。
+
+# 现场在用品牌变频器端子与手册索引
+类别: 变频器 PLC 低压电器
+分组: 变频器与伺服
+症状: 变频器接线图 端子定义 端子号 DI LI AI 继电器输出 4-20mA启停接线 施耐德 ATV610 ATV630 ATV71 ATV930 ATV312 西门子MM440 G120C 汇川MD290 MD520 英威腾GD200A ABB ACS880 丹佛斯FC360
+安全: 此索引用于找到正确系列的端子说明，不代替具体机型接线图。先拍铭牌、控制板/端子排、功率等级和选件；核对内部/外部24V、源型/漏型、模拟量电压/电流选择、COM公共端和继电器触点额定值。任何不确定端子不得试接电压。
+Q1: 变频器品牌和系列是哪一种？
+- 施耐德 ATV610 / ATV630 -> A1
+- 施耐德 ATV930 -> A2
+- 施耐德 ATV71 / ATV312 -> A3
+- 西门子 MM440 -> A4
+- 西门子 G120C（计划安装） -> A5
+- 汇川 MD290 / MD520 -> A6
+- 英威腾 GD200A -> A7
+- ABB（用户口述 ACA880，型号待铭牌核实） -> A8
+- 丹佛斯 FC360 -> A9
+- 其他ABB/丹佛斯型号或铭牌不清 -> A10
+A1: 施耐德 ATV610 / ATV630 端子索引 | ATV610安装手册 EAV64381 的控制块图给出 P24、0V、DI1-DI6、+24V、10V、AI1/COM/AI2/AI3、AQ1/AQ2、R1/R2/R3。ATV610 AI输入类型和量程按具体版本/端子配置核对；ATV630属于Altivar Process系列，接线图见 EAV64301。不要把ATV610端子默认配置直接套给ATV630。官方资料： https://www.se.com/my/en/download/document/EAV64381/ ；https://www.se.com/us/en/download/document/EAV64301/
+A2: 施耐德 ATV930 端子与参数 | 按ATV930/950安装手册 NHA80932核对功率端子、控制端子、端子板选件和STO；程序参数参考ATV900编程手册NHA80762。ATV930虽与ATV630同属Altivar Process系列，但不能只凭系列相近就认为端子配置完全相同。官方资料：https://www.se.com/us/en/download/document/NHA80932/ ；https://www.se.com/tw/zh/download/document/NHA80762/
+A3: 施耐德 ATV71 / ATV312 端子索引 | 两个系列使用各自的LI逻辑输入/AI模拟输入端子定义和控制方式参数，必须按具体端子图确认二线/三线控制、正反转和给定来源。ATV71按1755843安装手册、1755855编程手册核对；ATV312按BBV46391安装、BBV46388编程手册核对。不要把ATV610的DI1-DI6命名和默认分配照搬过来。资料：https://www.se.com/us/en/download/document/1755843/ ；https://www.se.com/us/en/download/document/1755855/ ；https://www.se.com/tw/zh/download/document/BBV46388/
+A4: 西门子 MICROMASTER MM440 控制端子 | 常见控制端子表：1=+10V，2=0V，3/4=模拟输入1，5-8=数字输入1-4，9=隔离+24V，10/11=模拟输入2，12/13=模拟输出1，14/15=电机温度传感器，16/17=数字输入5/6，18-20=继电器/数字输出1，21/22=输出2，23-25=输出3，26/27=模拟输出2，28=0V，29/30=RS485。不同硬件/参数化方式会改变端子功能，需按铭牌和手册核对。官方接线参考：https://cache.industry.siemens.com/dl/files/072/21742072/att_66723/v1/440_COM_21742072_en_0705.pdf
+A5: 西门子 SINAMICS G120C（计划安装） | G120C端子按外形尺寸、产品版本和通讯版本区分；官方中文精简操作说明覆盖FSD-FSF，端子图涉及X130/X132/X133/X134、DI COM、AI、DO、继电器输出等。安装前应先取得完整订货号，再确定端子图、STO输入、现场总线类型和端子电源接法；不同机架不能混接。官方资料：https://support.industry.siemens.com/cs/attachments/109744756/G120C_FSD_F_cmpct_op_instr_1116_zh-CHS.pdf
+A6: 汇川 MD290 / MD520 端子索引 | MD290常见端子组包括+24V、OP、DI1-DI5、COM、AI1/AI2、GND、AO、继电器和485；AI2电压/电流选择要看J9跳线，DI的NPN/PNP接法也须核对。MD520端子含+10V/GND、+24V/COM、AI1、AI2、DI1-DI5等；AI2电压/电流选择由对应控制板硬件选择和功能码共同决定。不能把MD290的J9接法当成MD520的开关位置。MD290用户手册资料编码19010246，MD520资料编码19011568等，须从汇川官方资料库下载并以版本为准：https://www.inovance.com/global/support/download-documentation.html
+A7: 英威腾 GD200A 端子索引 | 常见控制回路有S1-S8多功能输入、HDI高速输入、AI2/AI3模拟输入、+10V、GND、AO1/AO2、Y1/HDO开集电极输出、RO1/RO2继电器和RS485。端子布局会随功率段和控制板版本变化；J1/J2等跳线用于模拟输出类型选择，具体要查对应机型手册。官方手册：https://www.invt.com/uploads/file1/20220127/GD200A%20Series%20VFD%20Manual_V2.7.pdf
+A8: ABB ACA880 / ACS880 型号待核实 | 目前ABB官方资料检索未确认“ACA880”是你现场设备的准确系列名；可能是ACS880，但不能仅凭口述自动更正。先拍铭牌确认是否ACS880、具体是ACS880-01/-07/-11等、控制单元UCU/BCU型号和控制宏。只有确认ACS880-01且所用Hand/Auto宏时，才能参考固件手册中的XAI、XDI、XRO等默认连接；其他机架/控制单元端子不同。官方手册目录：https://library.e.abb.com/public/72b84152f6f8457da51b7e96265b6453/LinkList_ACS880-01_manuals.html
+A9: 丹佛斯 VLT AutomationDrive FC360 控制端子 | FC360中文快速指南常见控制端子：12=+24V，18=启动DI（默认Start），19=反向DI（默认Reversing），27默认No operation，50=+10V，53/54=模拟输入，55=模拟输入公共端，42/45=模拟输出；端子53可以设置4-20mA电流给定或电压给定。继电器端子排列与机架规格有关，J1-J3与J4-J7的Relay 2触点数也不同。快速指南端子表和示例接线优先于通用图：https://assets.danfoss.com/documents/270636/AQ275643041267zh-CN0201.pdf
+A10: 型号不清时先采集铭牌，不猜端子 | 拍摄完整铭牌（品牌、系列、型号、输入/输出电压、电流、功率、硬件版本/订货号），同时拍控制端子排和端子盖内接线图；记录控制板选件、宏/控制方式、现场24V来源、PLC输出类型和AI信号类型。收到这些信息后再生成端子对端子接线表；未确认前不提供跨系列固定端子号。
+
