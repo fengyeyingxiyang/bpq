@@ -57,6 +57,15 @@ class DiagnosisSessions:
     def _copy(item: dict) -> dict:
         return json.loads(json.dumps(item, ensure_ascii=False))
 
+    def reload(self) -> None:
+        """Reload saved sessions after restoring a local-data backup."""
+        with self._lock:
+            self._items = self._read()
+            before = len(self._items)
+            self._prune(int(time.time()))
+            if len(self._items) != before:
+                self._save()
+
     def _prune(self, now: int) -> None:
         expired = [
             sid for sid, item in self._items.items()
