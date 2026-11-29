@@ -300,9 +300,8 @@ async def diagnose(
 
     codes, approx = kb.extract_codes(code)
     # Fault codes are often embedded in the user's symptom description rather than the dedicated code field.
-    note_codes, note_approx = kb.extract_codes(note)
+    note_codes, _ = kb.extract_codes(note)  # natural-language text may contain model numbers; only accept exact known codes
     codes += [item for item in note_codes if item not in codes]
-    approx += [item for item in note_approx if item not in approx and item not in codes]
 
     # --- read the photo -------------------------------------------------
     if img_bytes:
