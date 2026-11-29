@@ -119,3 +119,29 @@ def test_cross_series_abb_and_danfoss_cases_are_not_ranked_as_site_core():
     danfoss = [item for item in cases if item["brand"] == "丹佛斯"]
     assert abb and all(item["site_priority"] == "品牌对照参考（现场型号未确认）" for item in abb)
     assert danfoss and all(item["site_priority"] == "品牌对照参考（非现场已确认型号）" for item in danfoss)
+
+
+def test_drive_research_index_has_model_specific_sources_and_evidence_grades():
+    path = ROOT / "data" / "research" / "coal_prep_drive_research.json"
+    research = json.loads(path.read_text(encoding="utf-8"))
+    docs = research["manuals"]
+    cases = research["fault_cases"]
+    assert research["evidence_levels"]["A"]
+    assert research["evidence_levels"]["B"]
+    assert research["evidence_levels"]["C"]
+    all_models = {model for row in docs for model in row["models"]}
+    assert any("ATV610" in model for model in all_models)
+    assert "ACS880" in all_models
+    assert "PowerFlex 755" in all_models
+    assert "SINAMICS GH180 6SR5" in all_models
+    assert any("卧龙" in model for model in all_models)
+    assert any("AB 6kV中压" in model for model in all_models)
+    assert all(row["grade"] in {"A", "B", "C"} for row in docs)
+    assert all(row["grade"] in {"A", "B", "C"} for row in cases)
+    assert all(row["source"].startswith("https://") for row in cases)
+    assert any(row["code"] == "A2B3" and "ACS880" in row["models"] for row in cases)
+    assert any(row["code"] == "E002.1" and "MD520" in row["models"] for row in cases)
+    assert any(row["code"] == "F07801" and "G120C" in row["models"] for row in cases)
+    assert any("RMVC" in row["model"] and "公开" in " ".join(row["needed"]) for row in research["collection_gaps"])
+    assert any("AB 6kV" in row["model"] for row in research["collection_gaps"])
+    assert any("PowerFlex 7000" in model for row in cases for model in row["models"])
