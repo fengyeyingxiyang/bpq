@@ -262,6 +262,7 @@
   var imageBlob = null;
   var activeSessionId = '';
   var sessionResolved = false;
+  var SESSION_KEY = 'fault-active-diagnosis-v1';
   var HKEY = 'fault-history-v1';
 
   function esc(s) {
@@ -411,6 +412,7 @@
 
     activeSessionId = '';
     sessionResolved = false;
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
     var btn = $('btnGo'); btn.disabled = true;
     btn.innerHTML = '<span class="spin"></span>分析中…';
     show('');
@@ -423,6 +425,7 @@
     }).then(function (d) {
       activeSessionId = d.session_id || '';
       sessionResolved = d.session_status === 'resolved';
+      try { if (activeSessionId) sessionStorage.setItem(SESSION_KEY, activeSessionId); } catch (e) {}
       render(d);
       if (d.codes && d.codes.length) addHist(d.codes[0]); else addHist(code);
     }).catch(function (e) {
@@ -494,6 +497,7 @@
     }).then(function (d) {
       activeSessionId = d.session_id || activeSessionId;
       sessionResolved = d.session_status === 'resolved';
+      try { if (activeSessionId) sessionStorage.setItem(SESSION_KEY, activeSessionId); } catch (e) {}
       render(d);
     }).catch(function (e) {
       var msg = $('chatMessage'), send = $('chatSend');
@@ -518,8 +522,14 @@
       h += '<p class="tag">照片识别：' + esc(d.image_reading.description) + '</p>';
     }
     h += '<div class="answer">' + md(d.answer) + '</div>';
+    if (d.repair) {
+      h += '<div class="site"><h3>本次维修结果已登记</h3><div class="note"><div>原因：' + esc(d.repair.cause || '未填写') + '</div>' +
+        (d.repair.evidence ? '<div>测量/核验：' + esc(d.repair.evidence) + '</div>' : '') +
+        '<div>处理：' + esc(d.repair.remedy || '未填写') + '</div>' +
+        '<div class="tag">' + (d.repair.pending ? '等待管理员审核，审核通过后进入本厂案例库' : '已进入本厂案例库') + '</div></div></div>';
+    }
     if (d.session_id) {
-      h += '<div class="site"><h3>连续对话排查</h3><div class="tag">程序会保留本次对话，结合前面已经确认的条件继续判断；不会重复询问已回答的问题。</div>';
+      h += '<div class="site"><h3>连续对话排查</h3><div class="tag">本次会话会保存在当前浏览器标签页，刷新页面后可以继续；系统会结合已确认条件继续判断。</div>';
       var previous = (d.messages || []).slice(0, -1);
       previous.forEach(function (m) {
         h += '<div class="note"><b>' + (m.role === 'user' ? '现场补充' : '上一轮分析') + '</b><div>' + esc(m.content) + '</div></div>';
@@ -616,6 +626,25 @@
     if ((d.entries && d.entries.length) || (d.notes && d.notes.length) || (d.expert && d.expert.length)) h += '<div class="safety">' + esc(d.safety) + '</div>';
     show(h);
     $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function restoreSession() {
+    var saved = '';
+    try { saved = sessionStorage.getItem(SESSION_KEY) || ''; } catch (e) {}
+    if (!saved) return;
+    fetch('/api/diagnose/chat/' + encodeURIComponent(saved), { cache: 'no-store' }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.detail || '上次诊断会话已过期');
+        return j;
+      });
+    }).then(function (d) {
+      activeSessionId = d.session_id;
+      sessionResolved = d.session_status === 'resolved';
+      render(d);
+    }).catch(function (e) {
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (x) {}
+      show('<div class="notice warn">无法恢复上次诊断：' + esc(e.message || '会话已过期') + '。可以重新发起查询。</div>');
+    });
   }
 
   // ---- retrofit plans
@@ -930,6 +959,7 @@
   });
 
   renderHist();
+  restoreSession();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
   if (startMode === 'flow') $('modeFlow').onclick(); else if (startMode === 'plan') $('modePlan').onclick();
 })();
