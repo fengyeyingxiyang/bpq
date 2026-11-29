@@ -1,0 +1,1122 @@
+{
+  "title": "选煤厂现场变频器厂家资料与故障案例索引",
+  "revision": "2026-11-29",
+  "scope": "按用户确认的现场品牌和型号建立检索入口。厂家手册/FAQ、服务商资料、社区案例分层；未确认完整机型的中压资料只作为候选参考。",
+  "evidence_levels": {
+    "A": "厂家正式手册、厂家正式产品/技术文档",
+    "B": "厂家技术支持FAQ、厂家服务问答或官方产品资料入口",
+    "C": "第三方手册镜像、维修服务商经验、社区问答或公开项目技术文件；必须由对应机型手册/现场实测复核"
+  },
+  "manuals": [
+    {
+      "models": [
+        "ATV610"
+      ],
+      "title": "ATV610 安装手册 EAV64381",
+      "url": "https://www.se.com/my/en/download/document/EAV64381/",
+      "grade": "A",
+      "kind": "安装/接线",
+      "note": "安装、电源/电机端子、控制端子、环境与降容；按机架和具体型号复核。"
+    },
+    {
+      "models": [
+        "ATV610"
+      ],
+      "title": "ATV610 编程手册 EAV64387 V09",
+      "url": "https://www.se.com/in/en/download/document/EAV64387/",
+      "grade": "A",
+      "kind": "编程/故障诊断",
+      "note": "官方资料页标注2026-05-26、V09，含维护与诊断。"
+    },
+    {
+      "models": [
+        "ATV630"
+      ],
+      "title": "ATV630/650 安装手册 EAV64301 V13",
+      "url": "https://www.se.com/us/en/download/document/EAV64301/",
+      "grade": "A",
+      "kind": "安装/接线",
+      "note": "2025-07-04，控制与动力接线、安装和降容。"
+    },
+    {
+      "models": [
+        "ATV630",
+        "ATV930"
+      ],
+      "title": "Altivar Process 基础编程与故障诊断 FAQ",
+      "url": "https://www.se.com/us/en/faqs/FA306088/",
+      "grade": "B",
+      "kind": "调试案例",
+      "note": "电机铭牌数据、二/三线控制及Simply Start基础调试。"
+    },
+    {
+      "models": [
+        "ATV630",
+        "ATV930"
+      ],
+      "title": "历史故障/警告读取 FAQ",
+      "url": "https://www.se.com/us/en/faqs/FA317080/",
+      "grade": "B",
+      "kind": "故障记录",
+      "note": "Diagnostics / Diag. data查看历史故障和警告。"
+    },
+    {
+      "models": [
+        "ATV630",
+        "ATV930"
+      ],
+      "title": "OCF过流故障 FAQ",
+      "url": "https://www.se.com/us/en/faqs/FA336832/",
+      "grade": "B",
+      "kind": "故障案例",
+      "note": "电机电流超过铭牌值；核对电机控制参数、驱动与负载容量。"
+    },
+    {
+      "models": [
+        "ATV630",
+        "ATV930"
+      ],
+      "title": "OHF过热故障 FAQ",
+      "url": "https://www.se.com/us/en/faqs/FA311478/",
+      "grade": "B",
+      "kind": "故障案例",
+      "note": "驱动器热状态、散热风机及冷却条件检查。"
+    },
+    {
+      "models": [
+        "ATV630",
+        "ATV930"
+      ],
+      "title": "SOF超速故障 FAQ",
+      "url": "https://www.se.com/us/en/faqs/FA345468/",
+      "grade": "B",
+      "kind": "故障案例",
+      "note": "核对铭牌参数、控制类型、编码器反馈及负载稳定性；编码器仅适用于配有编码器的实际应用。"
+    },
+    {
+      "models": [
+        "ATV930"
+      ],
+      "title": "ATV900 编程手册 NHA80757 V14",
+      "url": "https://www.se.com/us/en/download/document/NHA80757/",
+      "grade": "A",
+      "kind": "编程/维护",
+      "note": "官方页标注2026-05-01、V14；ATV930适用，不能据此把端子定义套到ATV630。"
+    },
+    {
+      "models": [
+        "ATV930"
+      ],
+      "title": "ATV930/950 安装手册 NHA80932",
+      "url": "https://www.se.com/us/en/download/document/NHA80932/",
+      "grade": "A",
+      "kind": "安装/接线",
+      "note": "与ATV900编程手册配套使用。"
+    },
+    {
+      "models": [
+        "ATV71"
+      ],
+      "title": "ATV71 安装手册 1755843",
+      "url": "https://www.se.com/us/en/download/document/1755843/",
+      "grade": "A",
+      "kind": "安装/接线",
+      "note": "根据功率段及机架核对端子和电气要求。"
+    },
+    {
+      "models": [
+        "ATV71"
+      ],
+      "title": "ATV71 编程手册 1755855",
+      "url": "https://www.se.com/us/en/download/document/1755855/",
+      "grade": "A",
+      "kind": "编程/故障诊断",
+      "note": "按固件版本核对控制、故障历史和参数。"
+    },
+    {
+      "models": [
+        "ATV71"
+      ],
+      "title": "ATV71 OCF过流故障 FAQ",
+      "url": "https://www.se.com/us/en/faqs/FA252998/",
+      "grade": "B",
+      "kind": "故障案例",
+      "note": "核对电机铭牌参数、高惯量/过载、机械卡阻和运行电流。"
+    },
+    {
+      "models": [
+        "ATV71"
+      ],
+      "title": "ATV61/71 最近故障Modbus寄存器 FAQ",
+      "url": "https://www.se.com/us/en/faqs/FA323446/",
+      "grade": "B",
+      "kind": "诊断/通讯",
+      "note": "包含LFT最近故障寄存器7121及常见错误编码；通讯映射必须匹配固件。"
+    },
+    {
+      "models": [
+        "ATV312"
+      ],
+      "title": "ATV312 中文编程手册 BBV46388",
+      "url": "https://www.se.com/tw/zh/download/document/BBV46388/",
+      "grade": "A",
+      "kind": "编程/故障诊断",
+      "note": "中文编程手册；同时保留安装手册BBV46391。"
+    },
+    {
+      "models": [
+        "ATV312"
+      ],
+      "title": "ATV312 OCF/过流故障 FAQ",
+      "url": "https://www.se.com/us/en/faqs/FA279598/",
+      "grade": "B",
+      "kind": "故障案例",
+      "note": "核对电机铭牌、ITH、低进线电压、负载方向和机械负载。"
+    },
+    {
+      "models": [
+        "ATV312"
+      ],
+      "title": "ATV312 OLF电机过载 FAQ",
+      "url": "https://www.se.com/us/en/faqs/FA242400/",
+      "grade": "B",
+      "kind": "故障案例",
+      "note": "检查电机额定热电流、负载、三相电流平衡及电机热状态。"
+    },
+    {
+      "models": [
+        "ATV312"
+      ],
+      "title": "ATV312 SCF短路故障 FAQ",
+      "url": "https://www.se.com/us/en/faqs/FA172624/",
+      "grade": "B",
+      "kind": "故障案例",
+      "note": "检查电机及电缆相间/对地短路、长电缆、输出滤波/电抗器等；绝缘测试须先断开变频器电子设备。"
+    },
+    {
+      "models": [
+        "MM440"
+      ],
+      "title": "MICROMASTER 440 操作手册",
+      "url": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf",
+      "grade": "A",
+      "kind": "操作/参数/故障诊断",
+      "note": "西门子官方附件；含F0001/F0002/F0003/F0004/F0005/F0011等故障原因与检查。"
+    },
+    {
+      "models": [
+        "MM440"
+      ],
+      "title": "MM4系列F0003欠电压处理说明",
+      "url": "https://support.industry.siemens.com/cs/attachments/109481830/Process_F0003_MM4.pdf",
+      "grade": "A",
+      "kind": "故障案例",
+      "note": "西门子官方技术说明；涉及进线欠压/缺相、冲击负载、整流桥和母线测量。"
+    },
+    {
+      "models": [
+        "G120C"
+      ],
+      "title": "SINAMICS G120C 操作说明书",
+      "url": "https://cache.industry.siemens.com/dl/files/769/109744769/att_912473/v1/G120C_op_instr_1116_en-US.pdf",
+      "grade": "A",
+      "kind": "操作/故障诊断",
+      "note": "西门子官方手册；含F07801过流、F07807短路等诊断表。"
+    },
+    {
+      "models": [
+        "MD290"
+      ],
+      "title": "MD290系列通用变频器简易手册（第三方镜像）",
+      "url": "https://uploadfile.gongkong.com/Upload/gongkong/technicalDataAttachment/202206/13/47da6aa7dc2e41d996a8c0d99457e1f4.pdf",
+      "grade": "C",
+      "kind": "简易手册/故障表",
+      "note": "包含Err06/07/08/09/10/11/12等故障表；请与现场手册版本核对，参数值不作为跨机型通用设定。"
+    },
+    {
+      "models": [
+        "MD520"
+      ],
+      "title": "汇川官方资料下载入口（含MD520快速安装与调试手册）",
+      "url": "https://www.inovance.com/global/support/download-documentation.html",
+      "grade": "A",
+      "kind": "官方手册入口",
+      "note": "官网推荐资料列有MD520快速安装与调试手册；下载时核对资料编号和版本。"
+    },
+    {
+      "models": [
+        "MD520"
+      ],
+      "title": "MD520系列用户手册文本副本（第三方镜像）",
+      "url": "https://www.ruxigk.com/upload/file/20230609213802633.PDF",
+      "grade": "C",
+      "kind": "用户手册/故障表",
+      "note": "可检索E005.1母线过压等信息；参数和处理动作需与汇川官方现行版本复核。"
+    },
+    {
+      "models": [
+        "MD520"
+      ],
+      "title": "MD520 E002.1硬件过流案例（行业服务FAQ）",
+      "url": "https://www.hcbpq.com/faqs/page/2",
+      "grade": "C",
+      "kind": "故障案例",
+      "note": "提及输出接地/相间短路、未做电机辨识、编码器、输出缺相、加减速过快等可能原因；非厂家正式诊断文件。"
+    },
+    {
+      "models": [
+        "GD200A"
+      ],
+      "title": "Goodrive200A VFD Operation Manual V2.9",
+      "url": "https://www.invt.com/uploads/file1/20260415/GD200A-Manual_EN_V2.9.pdf",
+      "grade": "A",
+      "kind": "操作/参数/故障诊断",
+      "note": "INVT官方现行手册，含OC1/OC2/OC3、OV1/OV2/OV3、UV、OL1/OL2等故障跟踪。"
+    },
+    {
+      "models": [
+        "GD200A"
+      ],
+      "title": "GD200A电流传感器故障 FAQ",
+      "url": "https://www.invt.com/faqs/solve-gd200as-current-sensor-failure-issue",
+      "grade": "B",
+      "kind": "故障案例",
+      "note": "厂家答复指出霍尔传感器线未接好、传感器损坏或电流检测电路需检查。"
+    },
+    {
+      "models": [
+        "GD200A"
+      ],
+      "title": "INVT FAQ索引：欠压、缺相、过载",
+      "url": "https://www.invt.com/fr/List/index/e/faqs/cid/34/p/15.html",
+      "grade": "B",
+      "kind": "故障案例",
+      "note": "厂家FAQ集合；欠压检查进线缺相/端子松动/电压波动，过载核对机械负载及三相电流。"
+    },
+    {
+      "models": [
+        "ACS880"
+      ],
+      "title": "ACS880-01 中文硬件手册 3AXD50000009104",
+      "url": "https://library.e.abb.com/public/56b1c9a1c52a45a8825526334ff5bf51/LinkList_ACS880-01_manuals.html",
+      "grade": "A",
+      "kind": "硬件/安装/接线",
+      "note": "仅适用于ACS880-01对应机型；不能直接套用于-04/-07等机型。"
+    },
+    {
+      "models": [
+        "ACS880"
+      ],
+      "title": "ACS880 Primary Control Program Firmware Manual",
+      "url": "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf",
+      "grade": "A",
+      "kind": "参数/故障诊断",
+      "note": "Fault tracing章节列A2B3接地泄漏、A2B4短路、A2BA IGBT过载、A3A1直流母线过压、A3A2直流母线欠压等。不同控制程序/固件需匹配。"
+    },
+    {
+      "models": [
+        "PowerFlex 755"
+      ],
+      "title": "PowerFlex 750-Series AC Drives Programming Manual 750-PM001",
+      "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/750-pm001_-en-p.pdf",
+      "grade": "A",
+      "kind": "编程/故障诊断",
+      "note": "PowerFlex 755标准型适用；故障章节说明故障队列、端口号、主故障/次要报警和故障处理。755T/755TS不等同于标准755。"
+    },
+    {
+      "models": [
+        "PowerFlex 755"
+      ],
+      "title": "PowerFlex 750-Series Reference Manual 750-RM002",
+      "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/750-rm002_-en-p.pdf",
+      "grade": "A",
+      "kind": "参数/应用",
+      "note": "官方参考手册，包含参数与端口/选件结构说明。"
+    },
+    {
+      "models": [
+        "AB 6kV中压（系列待铭牌）"
+      ],
+      "title": "Rockwell Medium Voltage AC Drives官方文档中心",
+      "url": "https://www.rockwellautomation.com/en-us/support/documentation/technical/drives/medium-voltage-ac-drives.html",
+      "grade": "A",
+      "kind": "系列候选资料入口",
+      "note": "列出PowerFlex 6000和PowerFlex 7000；只是候选系列，不代表用户现场AB机型已确认。"
+    },
+    {
+      "models": [
+        "AB PowerFlex 7000（仅候选）"
+      ],
+      "title": "PowerFlex 7000中压变频器故障排查指南 7000-TG002",
+      "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/tg/7000-tg002_-en-p.pdf",
+      "grade": "A",
+      "kind": "中压故障诊断",
+      "note": "仅在铭牌确认PowerFlex 7000后使用；含电机过压、滑差范围、电机堵转、MV测试联锁等故障。"
+    },
+    {
+      "models": [
+        "AB PowerFlex 7000（仅候选）"
+      ],
+      "title": "PowerFlex 7000 B框架ForGe控制用户手册 7000-UM150",
+      "url": "https://literature.rockwellautomation.com/idc/groups/literature/documents/um/7000-um150_-en-p.pdf",
+      "grade": "A",
+      "kind": "中压操作/维护",
+      "note": "只适用于B Frame版本，不能给A/C框架套用。"
+    },
+    {
+      "models": [
+        "南阳卧龙6kV中压（系列待铭牌）"
+      ],
+      "title": "卧龙RMVC系列高压变频调速装置产品资料",
+      "url": "https://www.cn-nf.com/products/info.html?ctype=51&id=63",
+      "grade": "A",
+      "kind": "产品技术资料",
+      "note": "厂家页面列RMVC5000/5100、3kV–35kV、风冷/水冷；仅能作为系列候选，需现场铭牌确认。"
+    },
+    {
+      "models": [
+        "SINAMICS GH180 6SR5"
+      ],
+      "title": "GH180 Type 6SR5风冷机操作手册 A5E39390112（第三方镜像）",
+      "url": "https://deec.vn/wp-content/uploads/2023/10/Air-Cooled_Drives_GH180_Operating_Instruction_Manual.pdf",
+      "grade": "C",
+      "kind": "操作/维护",
+      "note": "公开副本标示Type 6SR5 Air-Cooled、A5E39390112；先由西门子/项目资料核实修订版和配置适用性。"
+    },
+    {
+      "models": [
+        "SINAMICS GH180 6SR5"
+      ],
+      "title": "Siemens ProductCERT GH180产品安全公告（覆盖6SR5 MLFB家族）",
+      "url": "https://cert-portal.siemens.com/productcert/html/ssa-242353.html",
+      "grade": "A",
+      "kind": "产品身份/安全公告",
+      "note": "Siemens ProductCERT明列GH180 MLFB 6SR5...；不是操作手册。"
+    }
+  ],
+  "fault_cases": [
+    {
+      "models": [
+        "ATV312"
+      ],
+      "code": "OCF",
+      "symptom": "过流跳闸",
+      "possible_causes": [
+        "电机铭牌数据或ITH设置不匹配",
+        "机械过载/堵转/方向错误",
+        "进线电压偏低导致电流升高",
+        "电机或电缆相间/对地短路"
+      ],
+      "checks": [
+        "核对drC电机铭牌数据和电机热电流",
+        "检查负载机械阻滞及运行电流",
+        "检查电机电缆绝缘和接线"
+      ],
+      "grade": "B",
+      "source": "https://www.se.com/us/en/faqs/FA279598/",
+      "note": "不要先提高限流或过载保护值掩盖真实机械/电气故障。"
+    },
+    {
+      "models": [
+        "ATV312"
+      ],
+      "code": "OLF",
+      "symptom": "电机过载",
+      "possible_causes": [
+        "电机电流超过ITH热电流设定",
+        "负载过重/堵转",
+        "三相电流不平衡",
+        "电机铭牌参数错误"
+      ],
+      "checks": [
+        "核对ITH与电机铭牌额定电流",
+        "测量三相电流并检查机械负载",
+        "查看电机热状态tHr"
+      ],
+      "grade": "B",
+      "source": "https://www.se.com/us/en/faqs/FA242400/",
+      "note": "厂家FAQ说明热状态达到118%时动作；具体门限仍以实际版本手册为准。"
+    },
+    {
+      "models": [
+        "ATV312"
+      ],
+      "code": "OHF",
+      "symptom": "变频器过热",
+      "possible_causes": [
+        "柜内环境温度高",
+        "风道/散热器堵塞",
+        "风扇不转",
+        "负载或载波条件导致发热"
+      ],
+      "checks": [
+        "检查散热风扇和进出风口",
+        "清理滤网/风道并核对柜内温度",
+        "排除负载持续过重"
+      ],
+      "grade": "B",
+      "source": "https://www.se.com/us/en/faqs/FA338062/",
+      "note": "先消除温升原因，待温度下降再按规程复位。"
+    },
+    {
+      "models": [
+        "ATV312"
+      ],
+      "code": "SCF / O.CF / OC.F",
+      "symptom": "上电或运行时报短路类故障",
+      "possible_causes": [
+        "电机绕组或动力电缆相间短路/接地",
+        "电缆过长导致输出波形问题",
+        "输出端接线盒接错",
+        "驱动器功率器件故障"
+      ],
+      "checks": [
+        "隔离电源后检查电机和电缆绝缘",
+        "按厂家程序把电机线从变频器端断开后进行授权的空载诊断",
+        "检查电机接线盒及输出电抗器/滤波器设计"
+      ],
+      "grade": "B",
+      "source": "https://www.se.com/us/en/faqs/FA172624/",
+      "note": "兆欧表不得直接接在变频器输出端；此类空载试验只能按厂家手册并由合格电气人员实施。"
+    },
+    {
+      "models": [
+        "ATV71"
+      ],
+      "code": "OCF",
+      "symptom": "过流故障",
+      "possible_causes": [
+        "驱动器达到硬件电流限制",
+        "电机参数不匹配",
+        "高惯量或负载过大",
+        "机械卡阻"
+      ],
+      "checks": [
+        "核对电机频率/电压/电流/转速参数",
+        "监测运行电流",
+        "检查机械传动和启动惯量"
+      ],
+      "grade": "B",
+      "source": "https://www.se.com/us/en/faqs/FA252998/",
+      "note": "型号覆盖ATV61/ATV71；仅作为ATV71诊断条目使用。"
+    },
+    {
+      "models": [
+        "ATV630",
+        "ATV930"
+      ],
+      "code": "OCF",
+      "symptom": "过流故障",
+      "possible_causes": [
+        "电机长时间超过铭牌满载电流",
+        "电机参数错误",
+        "变频器/电机/负载容量不匹配"
+      ],
+      "checks": [
+        "核对电机铭牌和Motor Control参数",
+        "对比运行电流与铭牌额定电流",
+        "检查负载是否超选型"
+      ],
+      "grade": "B",
+      "source": "https://www.se.com/us/en/faqs/FA336832/",
+      "note": "不要用提高电流限值作为第一处理办法。"
+    },
+    {
+      "models": [
+        "ATV630",
+        "ATV930"
+      ],
+      "code": "OHF",
+      "symptom": "变频器热故障",
+      "possible_causes": [
+        "风机/风道散热异常",
+        "柜体环境温度高",
+        "热状态持续升高"
+      ],
+      "checks": [
+        "查看THD热状态",
+        "检查风机管理设置、风机运转和滤网",
+        "核对环境温度及安装间距"
+      ],
+      "grade": "B",
+      "source": "https://www.se.com/us/en/faqs/FA311478/",
+      "note": "厂家FAQ描述热状态达到动作门限；以具体版本手册为准。"
+    },
+    {
+      "models": [
+        "ATV630",
+        "ATV930"
+      ],
+      "code": "SoF",
+      "symptom": "加速期间超速故障",
+      "possible_causes": [
+        "电机铭牌数据不准确",
+        "控制类型/电机控制参数不合适",
+        "负载不稳定",
+        "带编码器应用的编码器反馈异常",
+        "输出侧接触器未正确闭合"
+      ],
+      "checks": [
+        "核对nPr/unS/nCr/FrS/nSP",
+        "检查负载稳定性及驱动/电机容量",
+        "仅在使用编码器时检查编码器接线和反馈"
+      ],
+      "grade": "B",
+      "source": "https://www.se.com/us/en/faqs/FA345468/",
+      "note": "不要对无编码器的普通风机泵类设备默认引入编码器检查。"
+    },
+    {
+      "models": [
+        "MM440"
+      ],
+      "code": "F0001",
+      "symptom": "过电流",
+      "possible_causes": [
+        "电机功率/驱动容量不匹配",
+        "电机线短路或接地",
+        "电机参数错误",
+        "负载堵转/过重",
+        "加速时间太短或提升设置过高"
+      ],
+      "checks": [
+        "核对P0307与P0206",
+        "断电后检查电缆/电机绝缘",
+        "核对电机参数并检查负载",
+        "根据惯量核查加速时间"
+      ],
+      "grade": "A",
+      "source": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf"
+    },
+    {
+      "models": [
+        "MM440"
+      ],
+      "code": "F0002",
+      "symptom": "直流母线过电压",
+      "possible_causes": [
+        "进线电压过高",
+        "快速减速或负载反拖再生",
+        "制动功率/制动回路不足"
+      ],
+      "checks": [
+        "核对进线电压",
+        "核查减速时间和再生负载",
+        "核查制动单元/电阻规格"
+      ],
+      "grade": "A",
+      "source": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf"
+    },
+    {
+      "models": [
+        "MM440"
+      ],
+      "code": "F0003",
+      "symptom": "直流母线欠电压",
+      "possible_causes": [
+        "进线电压低/瞬时跌落/缺相",
+        "冲击性负载",
+        "整流桥或直流回路异常"
+      ],
+      "checks": [
+        "故障时记录三相进线电压",
+        "检查进线熔断器、接头和接触器",
+        "测量三相输入电流平衡并对照r0026诊断"
+      ],
+      "grade": "A",
+      "source": "https://support.industry.siemens.com/cs/attachments/109481830/Process_F0003_MM4.pdf"
+    },
+    {
+      "models": [
+        "MM440"
+      ],
+      "code": "F0004 / F0005 / F0011",
+      "symptom": "变频器过热/逆变器I2t/电机过热",
+      "possible_causes": [
+        "风扇或风道异常",
+        "负载率/工作制超限",
+        "电机长期低速高负荷或电机参数不正确"
+      ],
+      "checks": [
+        "检查风扇与通风空间",
+        "核对驱动容量和工作制",
+        "核对电机热保护参数及低速冷却条件"
+      ],
+      "grade": "A",
+      "source": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf"
+    },
+    {
+      "models": [
+        "G120C"
+      ],
+      "code": "F07801",
+      "symptom": "电机过电流",
+      "possible_causes": [
+        "电流限值或控制参数不合适",
+        "加速时间太短/负载过重",
+        "电机或电机电缆短路/接地",
+        "电机星三角接法或铭牌数据不匹配"
+      ],
+      "checks": [
+        "核对电机铭牌和功率单元匹配",
+        "检查电机与电缆相间/对地故障",
+        "检查加速时间和负载",
+        "确认电机接线方式"
+      ],
+      "grade": "A",
+      "source": "https://cache.industry.siemens.com/dl/files/769/109744769/att_912473/v1/G120C_op_instr_1116_en-US.pdf"
+    },
+    {
+      "models": [
+        "G120C"
+      ],
+      "code": "F07807",
+      "symptom": "检测到短路",
+      "possible_causes": [
+        "变频器至电机输出端相间短路",
+        "线路接错或电机端接线异常"
+      ],
+      "checks": [
+        "断电隔离后检查U/V/W电缆与电机端子盒",
+        "核对变频器输出和电机电缆没有互相错接"
+      ],
+      "grade": "A",
+      "source": "https://cache.industry.siemens.com/dl/files/769/109744769/att_912473/v1/G120C_op_instr_1116_en-US.pdf"
+    },
+    {
+      "models": [
+        "MD290"
+      ],
+      "code": "Err06 / Err07",
+      "symptom": "减速过电压/恒速过电压",
+      "possible_causes": [
+        "减速时间过短",
+        "负载反拖或再生能量较大",
+        "制动单元/电阻缺失或不匹配"
+      ],
+      "checks": [
+        "确认故障发生在减速、恒速还是外力反拖",
+        "核对制动单元和电阻选型",
+        "按本机手册评估减速时间"
+      ],
+      "grade": "C",
+      "source": "https://uploadfile.gongkong.com/Upload/gongkong/technicalDataAttachment/202206/13/47da6aa7dc2e41d996a8c0d99457e1f4.pdf"
+    },
+    {
+      "models": [
+        "MD290"
+      ],
+      "code": "Err09 / Err10 / Err11 / Err12",
+      "symptom": "欠压/变频器过载/电机过载/输入缺相",
+      "possible_causes": [
+        "电网瞬时停电或欠压",
+        "负载堵转/容量偏小",
+        "电机保护电流设置不正确",
+        "输入电源或外围线路缺相"
+      ],
+      "checks": [
+        "记录进线电压和缺相情况",
+        "检查负载及电机铭牌数据",
+        "检查整流回路仅在确认外部电源正常后由维修人员进一步诊断"
+      ],
+      "grade": "C",
+      "source": "https://uploadfile.gongkong.com/Upload/gongkong/technicalDataAttachment/202206/13/47da6aa7dc2e41d996a8c0d99457e1f4.pdf"
+    },
+    {
+      "models": [
+        "MD520"
+      ],
+      "code": "E002.1",
+      "symptom": "硬件过流",
+      "possible_causes": [
+        "输出接地或相间短路",
+        "输出缺相/接触器状态异常",
+        "矢量控制电机辨识不正确",
+        "编码器反馈故障（仅适用编码器控制）",
+        "加减速时间太短或电流检测异常"
+      ],
+      "checks": [
+        "检查电机电缆相间/对地绝缘",
+        "核对输出接触器状态和端子紧固",
+        "核对电机铭牌参数及辨识结果",
+        "查看变频器故障历史和电流数据"
+      ],
+      "grade": "C",
+      "source": "https://www.hcbpq.com/faqs/page/2",
+      "note": "第三方服务FAQ，不是汇川官方最终结论；编码器原因只在实际配置编码器时成立。"
+    },
+    {
+      "models": [
+        "MD520"
+      ],
+      "code": "E005.1",
+      "symptom": "母线过压",
+      "possible_causes": [
+        "电机减速再生",
+        "输出短路/接地",
+        "制动回路不足",
+        "外力拖动或同步机飞车场景"
+      ],
+      "checks": [
+        "区分减速、恒速和停机时发生",
+        "检查电机/电缆绝缘及机械反拖",
+        "按MD520专用手册核对制动和过压抑制参数"
+      ],
+      "grade": "C",
+      "source": "https://www.ruxigk.com/upload/file/20230609213802633.PDF",
+      "note": "第三方镜像/手册副本；参数号必须由现场MD520正式版本确认。"
+    },
+    {
+      "models": [
+        "GD200A"
+      ],
+      "code": "OC1 / OC2 / OC3",
+      "symptom": "加速/减速/恒速过电流",
+      "possible_causes": [
+        "加减速时间太短",
+        "低进线电压或变频器选型偏小",
+        "负载突变/机械卡滞",
+        "电机或输出电缆短路、接地、缺相",
+        "强电磁干扰"
+      ],
+      "checks": [
+        "区分加速、减速和恒速发生时刻",
+        "检查进线电压和负载机械状态",
+        "停电后检查电机及电缆绝缘、接线",
+        "核对驱动选型和相关参数"
+      ],
+      "grade": "A",
+      "source": "https://www.invt.com/uploads/file1/20260415/GD200A-Manual_EN_V2.9.pdf"
+    },
+    {
+      "models": [
+        "GD200A"
+      ],
+      "code": "OV1 / OV2 / OV3",
+      "symptom": "加速/减速/恒速过电压",
+      "possible_causes": [
+        "电源电压异常",
+        "减速再生能量大或减速时间过短",
+        "制动部件缺失/制动功能设置不正确"
+      ],
+      "checks": [
+        "测量输入电源",
+        "核对负载是否反拖和减速时间",
+        "核对制动单元与电阻规格及参数"
+      ],
+      "grade": "A",
+      "source": "https://www.invt.com/uploads/file1/20260415/GD200A-Manual_EN_V2.9.pdf"
+    },
+    {
+      "models": [
+        "GD200A"
+      ],
+      "code": "UV / OL1 / OL2",
+      "symptom": "母线欠压/电机过载/变频器过载",
+      "possible_causes": [
+        "电网电压低或输入缺相",
+        "电机额定电流参数错误",
+        "机械负载重或堵转",
+        "加速时间太短/工作制超载"
+      ],
+      "checks": [
+        "测量三相输入电压和输入接头",
+        "核对电机额定电流和热保护",
+        "检查负载机械状态及驱动容量"
+      ],
+      "grade": "A",
+      "source": "https://www.invt.com/uploads/file1/20260415/GD200A-Manual_EN_V2.9.pdf"
+    },
+    {
+      "models": [
+        "ACS880"
+      ],
+      "code": "A2B3",
+      "symptom": "接地泄漏/负载不平衡警告（可配置为接地故障）",
+      "possible_causes": [
+        "电机或电机电缆对地绝缘问题",
+        "输出回路存在不允许的功率因数补偿电容/浪涌吸收器",
+        "电流不平衡"
+      ],
+      "checks": [
+        "断开驱动器后按电机及电缆规程测试绝缘",
+        "核查输出回路有无电容器/浪涌吸收器",
+        "保留事件辅助码和驱动器数据"
+      ],
+      "grade": "A",
+      "source": "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf"
+    },
+    {
+      "models": [
+        "ACS880"
+      ],
+      "code": "A2B4",
+      "symptom": "电机或电机电缆短路警告",
+      "possible_causes": [
+        "电机动力线或电机内部短路",
+        "电缆接线错误"
+      ],
+      "checks": [
+        "断电放电并隔离驱动器后检查电机和电缆接线",
+        "确认电机电缆中没有并接功率因数补偿电容或浪涌吸收器"
+      ],
+      "grade": "A",
+      "source": "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf"
+    },
+    {
+      "models": [
+        "ACS880"
+      ],
+      "code": "A2BA",
+      "symptom": "IGBT过载/结温过高警告",
+      "possible_causes": [
+        "电机电缆短路",
+        "环境温度高或风量不足",
+        "风机故障/散热片积尘",
+        "电机与驱动容量不匹配"
+      ],
+      "checks": [
+        "检查电机电缆",
+        "检查环境温度、风机和风道",
+        "停电放电后检查散热器积尘",
+        "核对电机功率与驱动容量"
+      ],
+      "grade": "A",
+      "source": "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf"
+    },
+    {
+      "models": [
+        "ACS880"
+      ],
+      "code": "A3A1 / A3A2 / A3AA",
+      "symptom": "直流母线过压/欠压/未充电",
+      "possible_causes": [
+        "供电电压设置或实际电网异常",
+        "预充电/直流回路异常",
+        "母线未升至运行电压"
+      ],
+      "checks": [
+        "核对供电电压设置与铭牌",
+        "测量并记录进线电压及母线状态",
+        "依据具体机架硬件手册检查预充电回路"
+      ],
+      "grade": "A",
+      "source": "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf"
+    },
+    {
+      "models": [
+        "PowerFlex 755"
+      ],
+      "code": "3 / 4 / 5 / 7 / 8 / 12 / 13 / 17 / 21",
+      "symptom": "电源丢失/欠压/过压/电机过载/散热器过温/硬件过流/接地故障/输入缺相/输出缺相",
+      "possible_causes": [
+        "供电电压异常",
+        "减速再生或高惯量负载",
+        "负载过大/电机参数错误",
+        "电机/电缆短路接地或缺相",
+        "风机/滤网堵塞"
+      ],
+      "checks": [
+        "从HIM和Fault Queue读取故障文本、端口号和故障时间",
+        "核对实际框架、固件和I/O/通信选件",
+        "检查进线、输出线路、机械负载和冷却系统"
+      ],
+      "grade": "A",
+      "source": "https://literature.rockwellautomation.com/idc/groups/literature/documents/pm/750-pm001_-en-p.pdf",
+      "note": "仅适用于标准PowerFlex 755/750系列架构，755T/755TS等TotalFORCE系列故障表不同。"
+    },
+    {
+      "models": [
+        "PowerFlex 7000（仅候选）"
+      ],
+      "code": "97 / 103 / 106 / 164 / 165",
+      "symptom": "电机过电压/电机堵转/滑差范围错误/带中压进行Gate或System Test",
+      "possible_causes": [
+        "电机参数/磁链和反馈设置不正确",
+        "负载突变或启动转矩不足",
+        "电机额定转速误填为同步转速",
+        "中压未隔离却执行测试"
+      ],
+      "checks": [
+        "核对电机铭牌、滑差和负载条件",
+        "检查VSB反馈和测试条件",
+        "中压测试必须先按该框架手册完成隔离、验电和上锁挂牌"
+      ],
+      "grade": "A",
+      "source": "https://literature.rockwellautomation.com/idc/groups/literature/documents/tg/7000-tg002_-en-p.pdf",
+      "note": "AB现场系列未确认，仅作为PowerFlex 7000候选家族示例，不得应用到未知AB机型。"
+    },
+    {
+      "models": [
+        "SINAMICS GH180 6SR5"
+      ],
+      "code": "24V Out-of-Tolerance / SOP Issued MV Input Trip",
+      "symptom": "单元控制电压异常并伴随中压输入跳闸",
+      "possible_causes": [
+        "单元控制电源/保险或控制板异常被社区答复提及",
+        "SOP issued MV input trip可能是上游/底层故障的汇总跳闸信号"
+      ],
+      "checks": [
+        "先按事件时间顺序读取Fault Log/Event Log",
+        "定位最早发生的单元级故障，不以SOP总跳闸作为根因",
+        "用对应6SR5项目专用说明书和西门子服务确认"
+      ],
+      "grade": "C",
+      "source": "https://www.ad.siemens.com.cn/service/answer/solve_351155_1099.html",
+      "note": "西门子支持社区问答，回复并非官方正式故障通报，原因仅作排查线索。"
+    },
+    {
+      "models": [
+        "SINAMICS GH180 6SR5"
+      ],
+      "code": "HMI/主机通讯中断",
+      "symptom": "送中压电时人机界面与变频器主机通讯间歇中断",
+      "possible_causes": [
+        "通信线路屏蔽/接地不合理",
+        "强弱电混走或间距不足导致干扰"
+      ],
+      "checks": [
+        "核对通讯屏蔽层与接地连接",
+        "检查强弱电分槽/间距和布线路径",
+        "同时查看控制电源和故障日志"
+      ],
+      "grade": "C",
+      "source": "https://www.ad.siemens.com.cn/service/answer/solved_329182_1087.html",
+      "note": "西门子技术支持社区问答，答复由社区用户提供，需现场验证。"
+    },
+    {
+      "models": [
+        "SINAMICS GH180 6SR5"
+      ],
+      "code": "Cooling Fail VFD / MV Trip",
+      "symptom": "风机或冷却系统故障后变频器跳中压输入",
+      "possible_causes": [
+        "柜体/功率单元风机故障",
+        "冷却风路中断",
+        "冗余风机未按设计投入"
+      ],
+      "checks": [
+        "查风机电源、运行反馈和冷却系统报警顺序",
+        "检查风道/滤网/风机状态",
+        "按具体机架说明书确认允许运行条件"
+      ],
+      "grade": "C",
+      "source": "https://api.c2369d-siemensag1-p1-public.model-t.cc.commerce.ondemand.com/medias/TestDescription-Converter-en-6SR41-en-US.pdf?context=bWFzdGVyfGVudHJ5LXBhZ2VzfDE3Njc3NXxhcHBsaWNhdGlvbi9wZGYf",
+      "note": "公开测试说明书为GH180 6SR41测试配置，不能据此假定6SR5502具体风机数量、阈值或动作延时。"
+    },
+    {
+      "models": [
+        "南阳卧龙RMVC5000/RMVC5100（待现场核型）"
+      ],
+      "code": "待现场案例采集",
+      "symptom": "尚未发现可确认对应用户现场RMVC型号的公开厂家故障案例",
+      "possible_causes": [],
+      "checks": [
+        "先采集铭牌系列、容量、电压等级和冷却方式",
+        "导出控制器故障历史及功率单元/冷却系统报警",
+        "向厂家索取本型号维护手册、故障码表和现场服务记录"
+      ],
+      "grade": "A",
+      "source": "https://www.cn-nf.com/products/info.html?ctype=51&id=63",
+      "note": "不拿其他厂家的级联单元故障码冒充卧龙现场案例。"
+    },
+    {
+      "models": [
+        "AB 6kV中压（系列待铭牌）"
+      ],
+      "code": "待现场案例采集",
+      "symptom": "现场只确认AB品牌及6kV等级，尚未确认PowerFlex 6000还是7000等系列",
+      "possible_causes": [],
+      "checks": [
+        "拍摄整柜铭牌、控制单元铭牌和电压/电流/容量",
+        "先确认6000/7000系列、框架、控制版本和整流拓扑",
+        "再将该系列故障代码/维护手册入库"
+      ],
+      "grade": "A",
+      "source": "https://www.rockwellautomation.com/en-us/support/documentation/technical/drives/medium-voltage-ac-drives.html",
+      "note": "候选文档不能提前当作现场设备故障案例。"
+    }
+  ],
+  "collection_gaps": [
+    {
+      "model": "ATV610/630/930/71/312",
+      "needed": [
+        "现场机型完整型号和额定电流",
+        "固件版本",
+        "端子/选件照片",
+        "已发生过的报警截图和时间线"
+      ]
+    },
+    {
+      "model": "MM440/G120C",
+      "needed": [
+        "订货号/机架尺寸",
+        "固件版本",
+        "电机铭牌",
+        "故障历史及P参数记录"
+      ]
+    },
+    {
+      "model": "MD290/MD520",
+      "needed": [
+        "控制板版本和跳线/拨码位置",
+        "故障码完整小数位",
+        "电机控制模式和辨识状态",
+        "官方手册版本"
+      ]
+    },
+    {
+      "model": "GD200A",
+      "needed": [
+        "完整型号、功率段和控制板版本",
+        "故障码及P07历史记录",
+        "外部电机电缆/接触器配置"
+      ]
+    },
+    {
+      "model": "ACS880",
+      "needed": [
+        "ACS880-01/-04/-07等子型号",
+        "框架R/控制单元UCU或BCU",
+        "控制宏、固件版本和选件"
+      ]
+    },
+    {
+      "model": "PowerFlex 755",
+      "needed": [
+        "完整Catalog Number",
+        "Frame、输入电压和额定电流",
+        "主控制板/端口模块/网络卡选件和固件"
+      ]
+    },
+    {
+      "model": "AB 6kV",
+      "needed": [
+        "完整产品系列、Catalog Number、输入电压和功率",
+        "整流拓扑/旁路方式/控制平台"
+      ]
+    },
+    {
+      "model": "南阳卧龙6kV",
+      "needed": [
+        "RMVC系列及完整型号",
+        "额定容量、输入输出电压、风冷/水冷",
+        "功率单元结构、控制系统版本"
+      ]
+    },
+    {
+      "model": "西门子6SR5502",
+      "needed": [
+        "完整MLFB，例如6SR5502-2FD41-5...",
+        "功率/电流等级、6kV配置",
+        "NXG控制版本、功率单元旁路配置、现场项目版图纸"
+      ]
+    }
+  ],
+  "safety_rules": [
+    "所有资料先按准确系列/子型号/框架/控制单元/固件过滤，再向用户展示端子和参数。",
+    "故障案例必须标注证据等级；第三方维修文章、社区答复不能提升为厂家结论。",
+    "6kV中压设备的隔离、验电、接地、放电、门联锁和功率单元检修必须引用对应整机手册及现场高压作业制度。",
+    "不得反复复位、旁路保护、短接联锁或把中压设备的维修步骤写成岗位人员带电操作步骤。",
+    "没有证据的卧龙和AB现场故障，不虚构故障码或维修过程；先收集现场日志和厂家服务记录。"
+  ]
+}
