@@ -236,3 +236,88 @@ def test_diagnose_extracts_codes_from_notes_and_combines_symptom_matches(client)
         "code": "T001", "series": "TEST_DRIVE", "note": "启动时一加速就过流",
     }).json()
     assert {e["code"] for e in combined["entries"]} >= {"T001", "T002"}
+
+
+def test_conversational_diagnosis_remembers_answers_and_submits_verified_repair(client, monkeypatch):
+    entry = client.post("/api/admin/entries", headers=H, json={
+        "series": "ATV320", "code": "T001", "name": "输入过电压",
+        "cause": "输入电源电压过高或波动", "remedy": "检查输入电源和供电稳定性",
+    })
+    assert entry.status_code == 200, entry.text
+
+    dev = main.equip.add({"tag": "TEST-P101", "name": "测试变频器", "series": "ATV320", "brand": "施耐德", "location": "测试区"})
+    calls = []
+
+    async def fake_chat(system, user, image=None, mime="image/jpeg", max_tokens=None):
+        calls.append((system, user))
+        return "本轮判断：需要结合启动条件进一步区分电源和负载因素。\\n已确认：设备系列为 ATV320。\\n下一步只确认一件事：空载启动是否正常？"
+
+    monkeypatch.setattr(main.llm, "chat", fake_chat)
+    monkeypatch.setattr(type(main.llm), "enabled", property(lambda self: True))
+
+    session_id = ""
+    try:
+        first = client.post("/api/diagnose/chat", data={
+            "code": "T001",
+            "series": "ATV320",
+            "equipment": dev["id"],
+            "message": "启动时出现 T001，设备带负载运行一会儿就停机。",
+        })
+        assert first.status_code == 200, first.text
+        one = first.json()
+        session_id = one["session_id"]
+        assert one["session_status"] == "active"
+        assert len(one["messages"]) == 2
+        assert one["equipment"]["tag"] == "TEST-P101"
+
+        second = client.post("/api/diagnose/chat", data={
+            "session_id": session_id,
+            "message": "空载启动正常，带负载后输入电压会明显波动。",
+        })
+        assert second.status_code == 200, second.text
+        two = second.json()
+        assert two["session_id"] == session_id
+        assert len(two["messages"]) == 4
+        assert "conversation_history" in calls[-1][1]
+        assert "空载启动正常" in calls[-1][1]
+        assert "启动时出现 T001" in calls[-1][1]
+        assert "TEST-P101" in calls[-1][1]
+
+        # The same browser tab can recover this conversation after refreshing the page.
+        resumed = client.get(f"/api/diagnose/chat/{session_id}")
+        assert resumed.status_code == 200, resumed.text
+        assert len(resumed.json()["messages"]) == 4
+        assert resumed.json()["session_status"] == "active"
+
+        repair = client.post("/api/cases", json={
+            "session_id": session_id,
+            "cause": "供电接触器触点烧蚀，负载增加时压降明显",
+            "evidence": "空载线电压 400 V；带负载降至 318 V；更换接触器后复测稳定",
+            "remedy": "更换接触器并复测带载运行正常",
+            "reporter": "测试维修员",
+        })
+        assert repair.status_code == 200, repair.text
+        saved = repair.json()
+        assert saved["pending"] is True
+        case = main.store.get_entry(saved["id"])
+        assert case["case"] and case["pending"]
+        assert "现场测量/核验" in case["cause"]
+        assert "318 V" in case["cause"]
+        assert main.diagnoses.get(session_id)["status"] == "resolved"
+        completed = client.get(f"/api/diagnose/chat/{session_id}")
+        assert completed.status_code == 200
+        assert completed.json()["session_status"] == "resolved"
+        assert completed.json()["repair"]["pending"] is True
+        assert "318 V" in completed.json()["repair"]["evidence"]
+        history = main.equip.history(dev["id"])
+        assert any(row.get("case_id") == saved["id"] for row in history)
+
+        # A completed session must not accept another diagnostic turn or a second repair submission.
+        again = client.post("/api/diagnose/chat", data={"session_id": session_id, "message": "再问一下"})
+        assert again.status_code == 409
+        duplicate = client.post("/api/cases", json={"session_id": session_id, "cause": "原因", "remedy": "处理"})
+        assert duplicate.status_code == 409
+    finally:
+        if session_id:
+            main.diagnoses.delete(session_id)
+        main.equip.delete(dev["id"])
