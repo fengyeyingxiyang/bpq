@@ -1002,38 +1002,6 @@
       "grade": "C",
       "source": "https://www.manualslib.com/manual/1607817/siemens-sinamics-perfect-harmony-gh180.html?page=32",
       "note": "公开测试说明书为GH180 6SR41测试配置，不能据此假定6SR5502具体风机数量、阈值或动作延时。"
-    },
-    {
-      "models": [
-        "南阳卧龙RMVC5000/RMVC5100（待现场核型）"
-      ],
-      "code": "待现场案例采集",
-      "symptom": "尚未发现可确认对应用户现场RMVC型号的公开厂家故障案例",
-      "possible_causes": [],
-      "checks": [
-        "先采集铭牌系列、容量、电压等级和冷却方式",
-        "导出控制器故障历史及功率单元/冷却系统报警",
-        "向厂家索取本型号维护手册、故障码表和现场服务记录"
-      ],
-      "grade": "A",
-      "source": "https://www.cn-nf.com/products/info.html?ctype=51&id=63",
-      "note": "不拿其他厂家的级联单元故障码冒充卧龙现场案例。"
-    },
-    {
-      "models": [
-        "AB 6kV中压（系列待铭牌）"
-      ],
-      "code": "待现场案例采集",
-      "symptom": "现场只确认AB品牌及6kV等级，尚未确认PowerFlex 6000还是7000等系列",
-      "possible_causes": [],
-      "checks": [
-        "拍摄整柜铭牌、控制单元铭牌和电压/电流/容量",
-        "先确认6000/7000系列、框架、控制版本和整流拓扑",
-        "再将该系列故障代码/维护手册入库"
-      ],
-      "grade": "A",
-      "source": "https://www.rockwellautomation.com/en-us/support/documentation/technical/drives/medium-voltage-ac-drives.html",
-      "note": "候选文档不能提前当作现场设备故障案例。"
     }
   ],
   "collection_gaps": [
@@ -1092,7 +1060,8 @@
       "model": "AB 6kV",
       "needed": [
         "完整产品系列、Catalog Number、输入电压和功率",
-        "整流拓扑/旁路方式/控制平台"
+        "整流拓扑/旁路方式/控制平台",
+        "当前公开检索只找到PowerFlex 6000/7000系列资料，未确认现场型号，暂不归入现场故障案例"
       ]
     },
     {
@@ -1100,7 +1069,8 @@
       "needed": [
         "RMVC系列及完整型号",
         "额定容量、输入输出电压、风冷/水冷",
-        "功率单元结构、控制系统版本"
+        "功率单元结构、控制系统版本",
+        "当前公开检索未获得能够确认对应现场型号的故障案例；不以其他厂家案例替代"
       ]
     },
     {
