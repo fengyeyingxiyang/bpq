@@ -336,13 +336,14 @@ async def diagnose(
                     series_id = kb.resolve_series(str(image_reading.get("brand_series", "")))
 
     use_codes = codes or approx
-    entries: list = []
+    code_entries: list = []
     codes_missing_in_series: list[str] = []
     for fault_code in use_codes:
         hits = kb.lookup(fault_code, series_id)
         if series_id and not any(entry.series == series_id for entry in hits):
             codes_missing_in_series.append(fault_code)
-        entries += hits
+        code_entries += hits
+    entries = list(code_entries)
     if note:
         # Symptoms complement code lookup: a correct code can still have several possible
         # causes, and the user's wording may point to a more relevant entry.
@@ -365,7 +366,8 @@ async def diagnose(
 
     # --- site knowledge (admin-entered notes, drawings, PDF manual pages) ---
     query_text = " ".join(x for x in [code, note, (image_reading or {}).get("description", "")] if x)
-    site_notes = await run_in_threadpool(_site_search, use_codes, entry_dicts, query_text, series_id, 3 if settings.small_model else 5)
+    site_code_entries = [entry.to_dict() for entry in code_entries[: 4 if settings.small_model else 12]]
+    site_notes = await run_in_threadpool(_site_search, use_codes, site_code_entries, query_text, series_id, 3 if settings.small_model else 5)
     fams = expert.classify(use_codes, entry_dicts, " ".join(x for x in [note, (image_reading or {}).get("description", "")] if x), 1 if settings.small_model else 2)
     # Approved fault history for the selected machine gives the model useful context
     # without treating previous repairs as proof of the current cause.
