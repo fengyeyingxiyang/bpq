@@ -86,12 +86,15 @@ def test_drive_research_api(client):
     assert data["counts"]["models"] >= 10
     assert data["counts"]["manuals"] >= 40
     assert data["counts"]["fault_cases"] >= 30
+    assert data["counts"]["case_archive"] >= 60
     models = {(x["brand"], x["series"]): x["status"] for x in data["equipment"]}
     assert models[("ABB", "ACS880")] == "现场在用"
     assert models[("Rockwell Automation / AB", "PowerFlex 755")] == "现场在用"
     assert any("6SR5502" in x["series"] for x in data["equipment"])
     assert any("PowerFlex 755" in " ".join(x["models"]) for x in data["manuals"])
     assert any(x["code"] == "E002.1" and "MD520" in x["models"] for x in data["fault_cases"])
+    assert any(x["case_id"] == "fc360-live-zero-danfoss-guide-2026" for x in data["case_archive"])
+    assert any(x["series"] == "MM440" and x["code"] == "F0022" for x in data["case_archive"])
     assert all(x["grade"] in {"A", "B", "C"} for x in data["manuals"] + data["fault_cases"])
     assert all(x["url"].startswith("https://") for x in data["manuals"])
     assert all(x["source"].startswith("https://") for x in data["fault_cases"])
@@ -103,3 +106,9 @@ def test_main_menu_exposes_field_diagnosis_and_symptom_flows(client):
     assert 'id="modeFlow"' in html
     assert 'id="driveForm"' in html
     assert "/api/drive-research" in html
+
+
+def test_sw_caches_field_research_api_and_bumps_shell_version(client):
+    sw = client.get("/sw.js").text
+    assert 'fa-shell-v2' in sw
+    assert '"/api/drive-research"' in sw
