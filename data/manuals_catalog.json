@@ -244,7 +244,7 @@
   {
     "series": "ACS880",
     "model_status": "现场在用（具体子型号待补充）",
-    "title": "ABB ACS880 基本控制程序中文固件手册（3AXD50000009105；控制宏/端子定义须匹配固件）",
+    "title": "ABB ACS880 Primary Control Program Firmware Manual（英文，控制宏/端子定义须匹配固件）",
     "url": "https://library.e.abb.com/public/1ff32601453e432ab73c2d22ce72c1ce/EN_ACS880_FW_manual_S_A4.pdf",
     "status": "现场在用"
   },
@@ -319,20 +319,6 @@
     "status": "现场在用"
   },
   {
-    "series": "SINAMICS GH180",
-    "model_status": "现场在用（完整MLFB及配置待补充）",
-    "title": "西门子支持问答：GH180人机界面与主机通讯中断案例（社区答复，参考级）",
-    "url": "https://www.ad.siemens.com.cn/service/answer/solved_329182_1087.html",
-    "status": "现场在用"
-  },
-  {
-    "series": "SINAMICS GH180",
-    "model_status": "现场在用（完整MLFB及配置待补充）",
-    "title": "GH180 Type 6SR5操作手册 A5E39390112（第三方镜像，需核对项目版本）",
-    "url": "https://deec.vn/wp-content/uploads/2023/10/Air-Cooled_Drives_GH180_Operating_Instruction_Manual.pdf",
-    "status": "现场在用"
-  },
-  {
     "series": "卧龙RMVC系列",
     "model_status": "现场6kV设备具体型号待铭牌确认",
     "title": "卧龙RMVC5000/RMVC5100高压变频调速装置官方产品资料",
@@ -345,5 +331,12 @@
     "title": "汇川官方MD520资料下载入口（含快速安装与调试手册）",
     "url": "https://www.inovance.com/global/support/download-documentation.html",
     "status": "现场在用"
+  },
+  {
+    "series": "AB中压（候选PowerFlex 6000/7000）",
+    "model_status": "AB现场系列待铭牌确认",
+    "title": "Rockwell PowerFlex 6000/7000 Medium Voltage AC Drives官方文档中心",
+    "url": "https://www.rockwellautomation.com/en-us/support/documentation/technical/drives/medium-voltage-ac-drives.html",
+    "status": "型号待核实"
   }
 ]
