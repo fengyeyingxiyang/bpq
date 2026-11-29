@@ -20,21 +20,6 @@
     "url": "https://download.se.com/doc/EAV64393/ATV610-Programming-Manual-CN-EAV64393-09.pdf"
   },
   {
-    "series": "ATV900",
-    "title": "ATV900 编程手册（中文）NHA80762",
-    "url": "https://download.se.com/doc/NHA80762/ATV900-Programming-Manual-CN-NHA80762-14.pdf"
-  },
-  {
-    "series": "ATV900",
-    "title": "ATV900 Programming Manual（英文）NHA80757",
-    "url": "https://download.se.com/doc/NHA80757/ATV900-Programming-Manual-EN-NHA80757-14.pdf"
-  },
-  {
-    "series": "ATV600",
-    "title": "ATV600 编程手册（中文）EAV64324",
-    "url": "https://download.se.com/doc/EAV64324/ATV600-Programming-Manual-CN-EAV64324-14.pdf"
-  },
-  {
     "series": "ATV71",
     "title": "ATV71 编程手册（中文）1755859",
     "url": "https://download.se.com/doc/1755859/1755859.pdf"
@@ -87,12 +72,12 @@
   {
     "series": "ACS580",
     "title": "ACS580-01 中文快速安装和启动指南（ABB 官方，含默认I/O接线）",
-    "url": "https://library.e.abb.com/public/7bff91f281474ac5ab76f1766ea7d90f/ZH_ACS580-01_QISG_A_B5.pdf"
+    "url": "https://library.e.abb.com/public/2cc9a33f30ed474aa61b0d4ef76a5044/Link_List-ACS580-01.html"
   },
   {
     "series": "ACS580",
     "title": "ACS580 标准控制程序固件手册（ABB 官方中文，3AXD50000016430）",
-    "url": "https://library.e.abb.com/public/2aca7fc08722463ca4969d62ae69893e/3AXD50000016430_ZH_ACS580_FW_H_A5.pdf"
+    "url": "https://library.e.abb.com/public/2cc9a33f30ed474aa61b0d4ef76a5044/Link_List-ACS580-01.html"
   },
   {
     "series": "FC302",
@@ -107,11 +92,6 @@
   {
     "series": "MD520",
     "title": "MD520 通用变频器快速安装与调试手册（汇川官方文档下载入口，按文档号19011568检索）",
-    "url": "https://www.inovance.com/global/support/download-documentation.html"
-  },
-  {
-    "series": "MD520",
-    "title": "MD520 系列产品及技术文档（汇川官方入口）",
     "url": "https://www.inovance.com/global/support/download-documentation.html"
   },
   {
