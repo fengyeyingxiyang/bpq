@@ -95,7 +95,7 @@ def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note
         f"<reference>\n{ref}\n</reference>",
     ]
     if equipment_context:
-        parts.append(f"<equipment_context>\\n{json.dumps(equipment_context, ensure_ascii=False, indent=1)}\\n</equipment_context>")
+        parts.append(f"<equipment_context>\n{json.dumps(equipment_context, ensure_ascii=False, indent=1)}\n</equipment_context>")
     if notes:
         site = json.dumps(
             [{"title": n["title"], "type": n["kind_label"], "series": n["series"], "page": n["page"], "content": n["snippet"]} for n in notes],
