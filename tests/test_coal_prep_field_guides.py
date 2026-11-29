@@ -169,6 +169,8 @@ def test_new_drive_fault_guidance_is_searchable_and_source_attributed():
         "acs880-a2b3-abb-fw-manual-2026",
         "pf755-fault-12-13-rockwell-manual-2026",
         "fc360-live-zero-danfoss-guide-2026",
+        "md290-err06-07-overvoltage-guide",
+        "md520-e0051-bus-overvoltage-reference",
         "gh180-belt-dual-drive-loadshare-community-2026",
     }
     assert expected.issubset(indexed)
