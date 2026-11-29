@@ -527,7 +527,7 @@
       h += '<label for="chatMessage">补充现场情况（如实测电流、空载是否正常、故障发生在哪个阶段）</label>' +
         '<textarea id="chatMessage" rows="2" placeholder="直接回答上面的问题，也可以补充新的测量结果"' + (sessionResolved ? ' disabled' : '') + '></textarea>' +
         '<button type="button" class="primary" id="chatSend"' + (sessionResolved ? ' disabled' : '') + '>继续分析</button>';
-      if (casesOn && d.repair_feedback_enabled && !sessionResolved) {
+      if (d.repair_feedback_enabled && !sessionResolved) {
         var ser0 = d.series || ((d.entries || [])[0] || {}).series || $('series').value || '';
         var code0 = (d.codes || [])[0] || $('code').value || '';
         h += '<details id="repairBox"><summary>故障已解决？登记实际维修结果，让本厂知识库积累经过验证的经验</summary>' +
@@ -564,7 +564,7 @@
       });
       h += '</div>';
     }
-    if (casesOn && d.codes && d.codes.length) {
+    if (casesOn && !d.session_id && d.codes && d.codes.length) {
       var ser = d.series || ((d.entries || [])[0] || {}).series || $('series').value || '';
       h += '<details class="site" id="caseBox"><summary>修好了？记录这次的实际原因和处理办法</summary>' +
         '<div class="entry"><label>系列（可改）<input id="csSeries" value="' + esc(ser) + '"></label>' +
