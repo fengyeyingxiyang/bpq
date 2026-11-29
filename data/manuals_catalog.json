@@ -1,47 +1,127 @@
 [
- {
-  "series": "ATV320",
-  "title": "ATV320 编程手册（中文）NVE41300",
-  "url": "https://download.se.com/doc/NVE41300/ATV320_Programming_manual_CN_NVE41300_05.pdf"
- },
- {
-  "series": "ATV312",
-  "title": "ATV312 编程手册（中文）",
-  "url": "https://download.se.com/doc/BBV46388/ATV312_programming_manual_CN_BBV46388_04.pdf"
- },
- {
-  "series": "ATV340",
-  "title": "ATV340 编程手册（中文）NVE61649",
-  "url": "https://download.se.com/doc/NVE61649/ATV340-Programming-Manual-CN-NVE61649-11.pdf"
- },
- {
-  "series": "ATV610",
-  "title": "ATV610 编程手册（中文）EAV64393",
-  "url": "https://download.se.com/doc/EAV64393/ATV610-Programming-Manual-CN-EAV64393-09.pdf"
- },
- {
-  "series": "ATV900",
-  "title": "ATV900 编程手册（中文）NHA80762",
-  "url": "https://download.se.com/doc/NHA80762/ATV900-Programming-Manual-CN-NHA80762-14.pdf"
- },
- {
-  "series": "ATV900",
-  "title": "ATV900 Programming Manual（英文）NHA80757",
-  "url": "https://download.se.com/doc/NHA80757/ATV900-Programming-Manual-EN-NHA80757-14.pdf"
- },
- {
-  "series": "ATV600",
-  "title": "ATV600 编程手册（中文）EAV64324",
-  "url": "https://download.se.com/doc/EAV64324/ATV600-Programming-Manual-CN-EAV64324-14.pdf"
- },
- {
-  "series": "ATV71",
-  "title": "ATV71 编程手册（中文）1755859",
-  "url": "https://download.se.com/doc/1755859/1755859.pdf"
- },
- {
-  "series": "ATV12",
-  "title": "ATV12 用户手册（英文）BBV28581",
-  "url": "https://download.schneider-electric.com/doc/BBV28581/ATV12_user_manual_EN_BBV28581_05.pdf"
- }
+  {
+    "series": "ATV320",
+    "title": "ATV320 编程手册（中文）NVE41300",
+    "url": "https://download.se.com/doc/NVE41300/ATV320_Programming_manual_CN_NVE41300_05.pdf"
+  },
+  {
+    "series": "ATV312",
+    "title": "ATV312 编程手册（中文）",
+    "url": "https://download.se.com/doc/BBV46388/ATV312_programming_manual_CN_BBV46388_04.pdf"
+  },
+  {
+    "series": "ATV340",
+    "title": "ATV340 编程手册（中文）NVE61649",
+    "url": "https://download.se.com/doc/NVE61649/ATV340-Programming-Manual-CN-NVE61649-11.pdf"
+  },
+  {
+    "series": "ATV610",
+    "title": "ATV610 编程手册（中文）EAV64393",
+    "url": "https://download.se.com/doc/EAV64393/ATV610-Programming-Manual-CN-EAV64393-09.pdf"
+  },
+  {
+    "series": "ATV900",
+    "title": "ATV900 编程手册（中文）NHA80762",
+    "url": "https://download.se.com/doc/NHA80762/ATV900-Programming-Manual-CN-NHA80762-14.pdf"
+  },
+  {
+    "series": "ATV900",
+    "title": "ATV900 Programming Manual（英文）NHA80757",
+    "url": "https://download.se.com/doc/NHA80757/ATV900-Programming-Manual-EN-NHA80757-14.pdf"
+  },
+  {
+    "series": "ATV600",
+    "title": "ATV600 编程手册（中文）EAV64324",
+    "url": "https://download.se.com/doc/EAV64324/ATV600-Programming-Manual-CN-EAV64324-14.pdf"
+  },
+  {
+    "series": "ATV71",
+    "title": "ATV71 编程手册（中文）1755859",
+    "url": "https://download.se.com/doc/1755859/1755859.pdf"
+  },
+  {
+    "series": "ATV12",
+    "title": "ATV12 用户手册（英文）BBV28581",
+    "url": "https://download.schneider-electric.com/doc/BBV28581/ATV12_user_manual_EN_BBV28581_05.pdf"
+  },
+  {
+    "series": "ATV600",
+    "title": "ATV600 中文编程手册（官方 V12，EAV64324）",
+    "url": "https://www.se.com/tw/zh/download/document/EAV64324/"
+  },
+  {
+    "series": "ATV600",
+    "title": "ATV600 英文编程手册（官方 V14，EAV64318，2026-05）",
+    "url": "https://www.se.com/us/en/download/document/EAV64318/"
+  },
+  {
+    "series": "ATV900",
+    "title": "ATV900 中文编程手册（官方 V12，NHA80762）",
+    "url": "https://www.se.com/tw/zh/download/document/NHA80762/"
+  },
+  {
+    "series": "ATV900",
+    "title": "ATV900 英文编程手册（官方 V14，NHA80757，2026-05）",
+    "url": "https://www.se.com/us/en/download/document/NHA80757/"
+  },
+  {
+    "series": "ATV600/ATV900",
+    "title": "ATV600/ATV900 与 ATV61/ATV71 基本控制接线差异（施耐德官方 FAQ）",
+    "url": "https://www.se.com/us/en/faqs/FA349639/"
+  },
+  {
+    "series": "ATV600/ATV900",
+    "title": "Altivar Process 4-20mA 模拟量输入接线与设置（施耐德官方 FAQ）",
+    "url": "https://www.se.com/us/en/faqs/FA308256/"
+  },
+  {
+    "series": "ATV71",
+    "title": "ATV71 二线制正反转控制接线与参数（施耐德官方 FAQ）",
+    "url": "https://www.schneider-electric.cn/zh/faqs/FA418197/"
+  },
+  {
+    "series": "ATV71",
+    "title": "ATV71 端子功能配置和控制方式（施耐德官方 FAQ）",
+    "url": "https://www.schneider-electric.cn/zh/faqs/FA327094/"
+  },
+  {
+    "series": "ACS580",
+    "title": "ACS580-01 中文快速安装和启动指南（ABB 官方，含默认I/O接线）",
+    "url": "https://library.e.abb.com/public/7bff91f281474ac5ab76f1766ea7d90f/ZH_ACS580-01_QISG_A_B5.pdf"
+  },
+  {
+    "series": "ACS580",
+    "title": "ACS580 标准控制程序固件手册（ABB 官方中文，3AXD50000016430）",
+    "url": "https://library.e.abb.com/public/2aca7fc08722463ca4969d62ae69893e/3AXD50000016430_ZH_ACS580_FW_H_A5.pdf"
+  },
+  {
+    "series": "FC302",
+    "title": "VLT AutomationDrive FC 302 中文设计指南（丹佛斯官方）",
+    "url": "https://assets.danfoss.com/documents/272280/AJ286655760917zh-CN0002.pdf"
+  },
+  {
+    "series": "FC302",
+    "title": "VLT AutomationDrive FC 302 中文操作指南（丹佛斯官方）",
+    "url": "https://assets.danfoss.com/documents/274067/AQ275652476278zh-CN0002.pdf"
+  },
+  {
+    "series": "MD520",
+    "title": "MD520 通用变频器快速安装与调试手册（汇川官方文档下载入口，按文档号19011568检索）",
+    "url": "https://www.inovance.com/global/support/download-documentation.html"
+  },
+  {
+    "series": "MD520",
+    "title": "MD520 系列产品及技术文档（汇川官方入口）",
+    "url": "https://www.inovance.com/global/support/download-documentation.html"
+  },
+  {
+    "series": "GD200A",
+    "title": "GD200A 系列变频器用户手册 V2.7（英威腾官方PDF）",
+    "url": "https://www.invt.com/uploads/file1/20220127/GD200A%20Series%20VFD%20Manual_V2.7.pdf"
+  },
+  {
+    "series": "MM440",
+    "title": "MICROMASTER 440 操作说明书 V2.1（西门子官方文档库PDF）",
+    "url": "https://cache.industry.siemens.com/dl/files/529/24294529/att_77518/v1/MM440_Operating_Instructions_V2-1.pdf"
+  }
 ]
