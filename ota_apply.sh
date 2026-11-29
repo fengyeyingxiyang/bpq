@@ -88,19 +88,6 @@ log "Linux updater entered. PID=$$ ParentPid=$PARENT_PID Package=$PACKAGE Instal
 [[ -f "$PACKAGE" && -x "$TARGET" ]] || { log "Package or installed executable is missing."; exit 1; }
 command -v tar >/dev/null
 command -v sha256sum >/dev/null
-parent_is_running() {
-  kill -0 "$PARENT_PID" 2>/dev/null || return 1
-  # An orphaned zombie is no longer serving HTTP, even though kill -0 still sees its PID.
-  local state
-  state="$(ps -o stat= -p "$PARENT_PID" 2>/dev/null | awk '{print substr($1, 1, 1)}' || true)"
-  [[ "$state" != "Z" && "$state" != "X" ]]
-}
-deadline=$((SECONDS + 120))
-while parent_is_running; do
-  (( SECONDS < deadline )) || { log "Old process did not exit in 120 seconds (state=$(ps -o stat= -p "$PARENT_PID" 2>/dev/null || echo unknown))."; exit 1; }
-  sleep 0.3
-done
-log "Old process stopped or entered zombie state. Inspecting OTA archive."
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/bpq-ota.XXXXXXXX")"
 tar -tzf "$PACKAGE" > "$WORK/archive.list"
 # Only regular files are allowed. A tar symlink/hardlink in payload/ could redirect
@@ -153,6 +140,19 @@ if [[ -z "$full_update" ]]; then
   [[ -n "$expected_base" && "$current_base" == "$expected_base" ]] || { log "Base commit mismatch (installed=$current_base required=$expected_base)."; exit 1; }
 fi
 
+parent_is_running() {
+  kill -0 "$PARENT_PID" 2>/dev/null || return 1
+  # An orphaned zombie is no longer serving HTTP, even though kill -0 still sees its PID.
+  local state
+  state="$(ps -o stat= -p "$PARENT_PID" 2>/dev/null | awk '{print substr($1, 1, 1)}' || true)"
+  [[ "$state" != "Z" && "$state" != "X" ]]
+}
+deadline=$((SECONDS + 120))
+while parent_is_running; do
+  (( SECONDS < deadline )) || { log "Old process did not exit in 120 seconds (state=$(ps -o stat= -p "$PARENT_PID" 2>/dev/null || echo unknown))."; exit 1; }
+  sleep 0.3
+done
+log "Old process stopped or entered zombie state. Inspecting OTA archive."
 TOUCHED=("${CHANGED[@]}" "${DELETED[@]}")
 BACKUP_ROOT="$INSTALL_DIR/.update-backup/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$BACKUP_ROOT"
