@@ -84,3 +84,38 @@ def test_extract_codes_numeric_dotted_dashed(tmp_path):
     assert kb.extract_codes("f-001")[0] == ["F-001"]
     assert kb.extract_codes("F07801 报警")[0] == ["F07801"]
     assert kb.extract_codes("2311")[0] == [] and kb.extract_codes("2311")[1] == []  # no fuzzy match on numbers
+
+
+def test_search_text_finds_chinese_symptoms_and_common_workshop_synonyms(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\\n"
+        "OCF|输出过电流|加速时间太短或负载惯量过大|检查机械负载并适当延长加速时间|\\n"
+        "OHF|变频器过热|散热通道堵塞或环境温度过高|清理风道并检查风扇|\\n"
+        "USF|欠电压|输入电压偏低或输入缺相|检查电源电压和进线|\\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.search_text("启动时一加速就过流")[0].code == "OCF"
+    assert kb.search_text("电机发烫，温度高")[0].code == "OHF"
+    assert kb.search_text("电压偏低")[0].code == "USF"
+    assert kb.search_text("completely unrelated words xyz") == []
+
+
+def test_search_text_respects_series_filter_for_chinese_queries(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "one.psv").write_text(
+        "# series: DRIVE_A\\nOCF|输出过电流|加速时电流过大|检查负载|\\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "two.psv").write_text(
+        "# series: DRIVE_B\\nOCF|输出过电流|电机短路或接地|检查电缆|\\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    hits = kb.search_text("输出过流", series="DRIVE_B")
+    assert hits and {entry.series for entry in hits} == {"DRIVE_B"}
