@@ -406,3 +406,39 @@ def test_github_artifact_full_installer_is_not_mistaken_for_an_ota(tmp_path):
     destination = tmp_path / "package.zip"
     with pytest.raises(OTAValidationError, match="完整安装包，不是 OTA"):
         _unwrap_github_artifact_ota(container, destination, "windows-x64")
+
+
+def test_linux_updater_rejects_non_regular_tar_entries_before_extracting(tmp_path):
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    helper = (root / "ota_apply.sh").read_text(encoding="utf-8")
+    guard = 'tar -tvzf "$PACKAGE" | awk \'substr($0, 1, 1) != "-" { exit 1 }\''
+    assert guard in helper
+
+    archive = tmp_path / "malicious.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        link = tarfile.TarInfo("payload/_internal/redirect")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "/tmp/outside"
+        tar.addfile(link)
+    result = subprocess.run(
+        ["bash", "-o", "pipefail", "-c",
+         'tar -tvzf "$1" | awk \'substr($0, 1, 1) != "-" { exit 1 }\'',
+         "test", str(archive)],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+
+
+def test_linux_updater_validates_archive_before_waiting_for_service_shutdown():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "ota_apply.sh").read_text(encoding="utf-8")
+    archive_validation = source.index('tar -tzf "$PACKAGE"')
+    metadata_validation = source.index('grep -Fq \'"format": "bpq-ota-v2"\'')
+    base_validation = source.index('if [[ -z "$full_update" ]]')
+    process_wait = source.index("while parent_is_running")
+    assert archive_validation < metadata_validation < base_validation < process_wait
