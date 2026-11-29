@@ -212,3 +212,27 @@ def test_guess_brand():
 
     assert guess_brand("ACS580") == "ABB" and guess_brand("ATV320") == "施耐德" and guess_brand("FC-302") == "丹佛斯"
     assert guess_brand("Siemens") == "西门子" and guess_brand("") == "" and guess_brand("普通变频器") == ""
+
+
+def test_diagnose_extracts_codes_from_notes_and_combines_symptom_matches(client):
+    # The code field and the free-text symptom are independent evidence sources.
+    a = client.post("/api/admin/entries", headers=H, json={
+        "series": "TEST_DRIVE", "code": "T001", "name": "输入过电压",
+        "cause": "电网电压过高", "remedy": "检查输入电源",
+    })
+    b = client.post("/api/admin/entries", headers=H, json={
+        "series": "TEST_DRIVE", "code": "T002", "name": "输出过电流",
+        "cause": "加速时间太短或负载惯量过大", "remedy": "检查机械负载",
+    })
+    assert a.status_code == 200 and b.status_code == 200
+
+    # A code embedded in the user's description should be recognized even without the code field.
+    from_note = client.post("/api/diagnose", data={"note": "设备显示 T001，应该怎么办？"}).json()
+    assert "T001" in from_note["codes"]
+    assert any(e["code"] == "T001" for e in from_note["entries"])
+
+    # A symptom may reveal a second relevant entry even when another exact code was entered.
+    combined = client.post("/api/diagnose", data={
+        "code": "T001", "series": "TEST_DRIVE", "note": "启动时一加速就过流",
+    }).json()
+    assert {e["code"] for e in combined["entries"]} >= {"T001", "T002"}
