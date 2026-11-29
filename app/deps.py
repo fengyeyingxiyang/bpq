@@ -24,6 +24,7 @@ from . import autobackup as autobackup_mod
 from . import version
 from .plans import Plans
 from .store import LocalStore
+from .diagnosis_sessions import DiagnosisSessions
 
 
 
@@ -58,6 +59,8 @@ flows = Flows(settings.data_dir, Path(settings.local_dir) / "flows.json")
 
 
 store = LocalStore(settings.local_dir)
+
+diagnoses = DiagnosisSessions(settings.local_dir)
 
 
 candidates = Candidates(settings.local_dir)
