@@ -66,7 +66,7 @@ def test_case_index_includes_field_relevance_and_equipment_tags(tmp_path):
     cases_dir = data_dir / "cases"
     cases_dir.mkdir(parents=True)
     path = cases_dir / "public_inverter_cases.jsonl"
-    path.write_text(json.dumps(item, ensure_ascii=False) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(item, ensure_ascii=False) + "\n", encoding="utf-8")
 
     store = LocalStore(tmp_path / "local")
     assert seed_public_cases(store, data_dir) == 1
