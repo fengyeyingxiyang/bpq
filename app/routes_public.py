@@ -112,14 +112,20 @@ def _site_search(codes: list[str], entries: list[dict], text: str, series_id: st
             else "已标注系列，使用前核对设备型号" if item.get("series")
             else "通用资料，不能据此确定型号参数"
         )
-        item["_ranking_score"] = float(item.get("score", 0)) + (12 if series_match else 0) + (6 if brand_match else 0)
+        # Keep the document's retrieval score as the primary signal. Brand/model
+        # applicability is a tie-breaker only: a weak page from the matching
+        # series must not outrank a much stronger exact-code/symptom match.
+        item["_applicability_rank"] = 0 if series_match else (1 if brand_match else 2)
         item["_source_rank"] = source_rank.get(item.get("kind"), 4)
         scoped_results.append(item)
-    # Relevance and model applicability decide ordering; source authority is a
-    # tie-breaker, not an unconditional override of a much better fault match.
-    scoped_results.sort(key=lambda item: (-item["_ranking_score"], item["_source_rank"]))
+    # Evidence relevance first, then device applicability, then source authority.
+    scoped_results.sort(key=lambda item: (
+        -float(item.get("score", 0)),
+        item["_applicability_rank"],
+        item["_source_rank"],
+    ))
     for item in scoped_results:
-        item.pop("_ranking_score", None)
+        item.pop("_applicability_rank", None)
         item.pop("_source_rank", None)
     return scoped_results[:limit]
 
