@@ -138,6 +138,40 @@ def test_site_search_ranks_code_candidate_brand_and_series(monkeypatch):
     assert hits[0]["applicability_label"].startswith("与故障代码候选系列一致")
 
 
+def test_split_codes_expands_alternate_slash_codes_without_noise():
+    from app.store import split_codes
+
+    assert split_codes("A2B3 / 2330") == ["A2B3", "2330"]
+    assert split_codes(["OPF1/OPF2", "F0022"]) == ["OPF1", "OPF2", "F0022"]
+
+
+def test_case_evidence_level_controls_case_search_boost(tmp_path):
+    from app.store import LocalStore
+
+    store = LocalStore(tmp_path)
+    store.create_doc(
+        title="通用故障手册", kind="manual", series="ACS880",
+        codes=["2330"], text="2330 接地故障，检查电机电缆对地绝缘。",
+    )
+    store.create_doc(
+        title="第三方转载案例", kind="case", series="ACS880",
+        codes=["2330"],
+        text="证据等级：C\n来源网站性质：第三方网站托管/转载（非官方来源域名）\n"
+             "2330 接地故障，检查电机电缆对地绝缘。",
+    )
+    hits = store.search(["2330"], "接地故障 电机电缆 对地绝缘", "ACS880")
+    assert hits[0]["title"] == "通用故障手册"
+
+    store.create_doc(
+        title="厂家正式案例", kind="case", series="ACS880",
+        codes=["2330"],
+        text="证据等级：A\n来源网站性质：厂家官方域名（仍需核对文档型号及版本）\n"
+             "2330 接地故障，检查电机电缆对地绝缘。",
+    )
+    hits = store.search(["2330"], "接地故障 电机电缆 对地绝缘", "ACS880")
+    assert hits[0]["title"] == "厂家正式案例"
+
+
 def test_site_search_does_not_let_model_boost_overturn_stronger_evidence(monkeypatch):
     from app import routes_public
 
