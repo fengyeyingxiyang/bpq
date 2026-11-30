@@ -75,7 +75,9 @@ def split_codes(raw: str | list[str] | None) -> list[str]:
         return []
     if isinstance(raw, list):
         raw = " ".join(str(x) for x in raw)
-    parts = re.split(r"[,，;；、\s]+", raw.strip())
+    # A slash separates alternate display forms such as "A2B3 / 2330".
+    # Store the actual codes, not a standalone slash token.
+    parts = re.split(r"[,，;；、/／\s]+", raw.strip())
     seen, out = set(), []
     for p in parts:
         p = p.strip()
@@ -770,8 +772,20 @@ class LocalStore:
                     continue
                 if series and doc_series and norm(doc_series) == norm(series):
                     score += 3
-                if doc["kind"] in local_kinds:
-                    score += 4  # what this plant recorded outranks the generic manual
+                if doc["kind"] == "case":
+                    # Local, ungraded plant cases retain their site-specific
+                    # priority. Public cases are ranked by their source evidence.
+                    case_meta = doc.get("text", "")
+                    if "来源网站性质：第三方网站" in case_meta or "来源网站性质：社区资料" in case_meta:
+                        score -= 20
+                    elif "证据等级：A" in case_meta and "来源网站性质：厂家官方域名" in case_meta:
+                        score += 3
+                    elif "证据等级：B" in case_meta and "来源网站性质：厂家官方域名" in case_meta:
+                        score += 1
+                    elif "证据等级：" not in case_meta:
+                        score += 4
+                elif doc["kind"] in local_kinds:
+                    score += 4  # local wiring/drawings/notes provide site-specific context
                 key = (it["doc_id"], it["page"] if it["page"] is not None else "doc")
                 best[key] = (score, {
                     "item": it,

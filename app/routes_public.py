@@ -512,7 +512,9 @@ async def diagnose(
 
     codes, approx = kb.extract_codes(code, series_id)
     # Fault codes are often embedded in the user's symptom description rather than the dedicated code field.
-    note_codes, _ = kb.extract_codes(note, series_id)  # natural-language text may contain model numbers; only accept exact known codes
+    note_codes, _ = kb.extract_codes(
+        note, series_id, allow_bare_numbers=False
+    )  # avoid treating years/voltages/frequencies in symptoms as numeric fault codes
     codes += [item for item in note_codes if item not in codes]
 
     # --- read the photo -------------------------------------------------

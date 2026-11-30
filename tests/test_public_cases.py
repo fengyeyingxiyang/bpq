@@ -61,6 +61,16 @@ def test_load_public_cases_requires_source_and_unique_ids(tmp_path):
         load_public_cases(path)
 
 
+def test_load_public_cases_rejects_high_grade_third_party_source(tmp_path):
+    path = tmp_path / "cases.jsonl"
+    item = _record()
+    item["source_url"] = "https://device.report/manual.pdf"
+    item["evidence_grade"] = "A"
+    path.write_text(json.dumps(item, ensure_ascii=False) + chr(10), encoding="utf-8")
+    with pytest.raises(ValueError, match="must use evidence_grade C"):
+        load_public_cases(path)
+
+
 def test_source_host_classification_does_not_trust_third_party_mirrors(tmp_path):
     from app.public_cases import _source_authority
 

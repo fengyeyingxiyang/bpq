@@ -206,7 +206,9 @@ class KnowledgeBase:
                 return hit
         return list(found)
 
-    def extract_codes(self, text: str, series: str | None = None) -> tuple[list[str], list[str]]:
+    def extract_codes(
+        self, text: str, series: str | None = None, *, allow_bare_numbers: bool = True
+    ) -> tuple[list[str], list[str]]:
         """Find exact/fuzzy codes, optionally constrained to one selected series.
 
         A code known globally but absent from the selected series is not reinterpreted
@@ -219,8 +221,20 @@ class KnowledgeBase:
             key for key, entries in self._index.items()
             if not series or any(entry.series == series for entry in entries)
         ]
-        for token in _TOKEN_RE.findall(text or ""):
+        source_text = text or ""
+        for match in _TOKEN_RE.finditer(source_text):
+            token = match.group(0)
             n = norm(token)
+            if n.isdigit() and not allow_bare_numbers:
+                prefix = source_text[max(0, match.start() - 20):match.start()]
+                # Require an explicit code/alarm label immediately before the
+                # number; "故障发生12分钟" is ordinary symptom text, not code 12.
+                if not re.search(
+                    r"(?:故障代码|故障码|报警代码|报警码|故障|报警|fault(?:\s+code)?|alarm(?:\s+code)?|error(?:\s+code)?|code)\s*[:：#-]?\s*$",
+                    prefix,
+                    re.I,
+                ):
+                    continue
             if n in seen:
                 continue
             seen.add(n)
