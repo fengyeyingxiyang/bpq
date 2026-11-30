@@ -66,7 +66,7 @@ def test_load_public_cases_rejects_high_grade_third_party_source(tmp_path):
     item = _record()
     item["source_url"] = "https://device.report/manual.pdf"
     item["evidence_grade"] = "A"
-    path.write_text(json.dumps(item, ensure_ascii=False) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(item, ensure_ascii=False) + chr(10), encoding="utf-8")
     with pytest.raises(ValueError, match="must use evidence_grade C"):
         load_public_cases(path)
 
