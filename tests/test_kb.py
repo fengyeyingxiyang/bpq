@@ -14,7 +14,7 @@ def kb():
 
 def test_series_loaded(kb):
     assert {"ATV12", "ATV61", "ATV600"} <= set(kb.series)
-    assert all(s["count"] > 0 for s in kb.series.values())
+    assert all(s["count"] > 0 for s in kb.series.values() if s.get("source") != "现场型号目录 / 公开案例库")
 
 
 def test_no_malformed_rows():
@@ -22,6 +22,22 @@ def test_no_malformed_rows():
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.strip() and not line.startswith("#"):
                 assert len(line.split("|")) == 5, f"{path.name}: {line[:60]}"
+
+
+def test_field_catalog_models_are_selectable_and_resolvable(kb):
+    assert kb.resolve_series("ACS880-01") == "ACS880"
+    assert kb.resolve_series("MM440") == "MM440"
+    assert kb.resolve_series("MICROMASTER MM440") == "MM440"
+    assert kb.resolve_series("G120C") == "G120C"
+    assert kb.resolve_series("PowerFlex 755") == "PowerFlex 755"
+    assert kb.resolve_series("FC360") == "FC360"
+
+    listed = {item["id"]: item for item in kb.series_list()}
+    assert {"ACS880", "MM440", "G120C", "PowerFlex 755", "FC360"} <= set(listed)
+    assert listed["MM440"]["case_count"] >= 1
+    assert listed["ACS880"]["case_count"] >= 1
+    # Catalog-only series do not pretend to have manual fault-code entries.
+    assert listed["ACS880"]["count"] == 0
 
 
 def test_lookup_case_insensitive(kb):
