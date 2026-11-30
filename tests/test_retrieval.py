@@ -117,7 +117,7 @@ def test_site_search_ranks_code_candidate_brand_and_series(monkeypatch):
     class FakeStore:
         def search(self, *args, **kwargs):
             return [
-                {"title": "西门子 MM440 手册", "kind": "manual", "series": "MM440", "score": 42, "page": 1, "snippet": "F0022"},
+                {"title": "西门子 MM440 手册", "kind": "manual", "series": "MM440", "score": 30, "page": 1, "snippet": "F0022"},
                 {"title": "ABB ACS880 手册", "kind": "manual", "series": "ACS880", "score": 30, "page": 2, "snippet": "F0022"},
             ]
 
@@ -136,6 +136,30 @@ def test_site_search_ranks_code_candidate_brand_and_series(monkeypatch):
     hits = routes_public._site_search(["F0022"], candidates, "F0022", None, 5)
     assert hits[0]["series"] == "ACS880"
     assert hits[0]["applicability_label"].startswith("与故障代码候选系列一致")
+
+
+def test_site_search_does_not_let_model_boost_overturn_stronger_evidence(monkeypatch):
+    from app import routes_public
+
+    class FakeStore:
+        def search(self, *args, **kwargs):
+            return [
+                {"title": "另一系列的精确故障页", "kind": "manual", "series": "MM440", "score": 60, "page": 1, "snippet": "精确代码和症状"},
+                {"title": "候选系列的弱相关页", "kind": "manual", "series": "ACS880", "score": 20, "page": 2, "snippet": "仅提到型号"},
+            ]
+
+    class FakeKB:
+        def series_list(self):
+            return [
+                {"id": "MM440", "title": "西门子 MM440", "brand": "西门子"},
+                {"id": "ACS880", "title": "ABB ACS880", "brand": "ABB"},
+            ]
+
+    monkeypatch.setattr(routes_public, "store", FakeStore())
+    monkeypatch.setattr(routes_public, "kb", FakeKB())
+    candidates = [{"series": "ACS880", "brand": "ABB", "code": "F0022"}]
+    hits = routes_public._site_search(["F0022"], candidates, "F0022 过流", None, 5)
+    assert hits[0]["series"] == "MM440"
 
 
 def test_selected_series_excludes_documents_without_model_scope(store):
@@ -279,6 +303,17 @@ def test_chinese_symptom_phrase_order_improves_relevance(store):
     })
     hits = store.search([], "电机启动后立即报过电流故障", "ATV600")
     assert hits and hits[0]["page"] == 2
+
+
+def test_kb_search_rewards_literal_chinese_symptom_phrase(tmp_path):
+    from app.kb import Entry, KnowledgeBase
+
+    kb = KnowledgeBase(tmp_path)
+    generic = Entry("ATV320", "OCF", "过电流", "运行时电流升高", "检查负载", "", "")
+    exact = Entry("ATV320", "OLF", "电机过载", "启动时报过流，随后停机", "检查机械卡阻", "", "")
+    kb.entries = [generic, exact]
+    hits = kb.search_text("启动时报过流")
+    assert hits and hits[0] is exact
 
 
 def test_chinese_symptom_search_still_matches_partial_phrases(store):
