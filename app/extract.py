@@ -63,30 +63,48 @@ def guess_brand(text: str) -> str:
 
 
 def detect_brand_series(filename: str, pages: list[dict]) -> tuple[str, str]:
-    """Best guess (brand, series) from the file name (weight 5) and the first pages; '' when unsure."""
-    head = " ".join(p["text"] for p in pages[:6])[:12000]
-    low_name, low_head = filename.lower(), head.lower()
-    best, best_score = "", 0
+    """Best guess (brand, series); ambiguous multi-model documents stay unscoped."""
+    head = " ".join(p.get("text", "") for p in pages[:6])[:12000]
+    sources = ((filename or "", 5), (head, 1))
+
+    # Acronyms such as ABB must be whole tokens: matching "abb" inside an
+    # unrelated filename is not sufficient evidence to classify a manual.
+    brand_scores: Counter = Counter()
     for brand, (keys, _) in BRANDS.items():
-        score = sum(5 * low_name.count(k) + min(low_head.count(k), 6) for k in keys)
-        if score > best_score:
-            best, best_score = brand, score
-    if best_score < 2:
-        best = ""
-    series = ""
-    brands = [best] if best else list(BRANDS)
-    for brand in brands:
-        counts: Counter = Counter()
-        for rx in BRANDS[brand][1]:
-            for src, w in ((filename, 5), (head, 1)):
-                for m in re.finditer(rx, src, re.I):
-                    counts[re.sub(r"[\s\-]+", "", m.group(0)).upper()] += w
-        if counts:
-            series = counts.most_common(1)[0][0]
-            if not best:
-                best = brand
-            break
-    return best, series
+        for key in keys:
+            rx = re.compile(rf"(?<![A-Za-z0-9]){re.escape(key)}(?![A-Za-z0-9])", re.I)
+            for source, weight in sources:
+                brand_scores[brand] += min(len(rx.findall(source)), 6) * weight
+
+    model_scores: Counter = Counter()
+    for brand, (_, patterns) in BRANDS.items():
+        for rx in patterns:
+            for source, weight in sources:
+                for match in re.finditer(rx, source, re.I):
+                    model = re.sub(r"[\s\-]+", "", match.group(0)).upper()
+                    if model:
+                        model_scores[(brand, model)] += weight
+
+    best_brand = ""
+    if brand_scores:
+        top_brand_score = max(brand_scores.values())
+        top_brands = [brand for brand, score in brand_scores.items() if score == top_brand_score]
+        if top_brand_score >= 2 and len(top_brands) == 1:
+            best_brand = top_brands[0]
+
+    if not model_scores:
+        return best_brand, ""
+    top_model_score = max(model_scores.values())
+    top_models = [key for key, score in model_scores.items() if score == top_model_score]
+    if len(top_models) != 1:
+        # Multiple equally-supported product families in one document: do not
+        # assign the entire manual to whichever brand happens to be listed first.
+        return best_brand, ""
+
+    model_brand, model_series = top_models[0]
+    # A uniquely identified model is stronger evidence than incidental cover
+    # text mentioning other manufacturers.
+    return model_brand, model_series
 
 
 # --------------------------------------------------------------------------- locating fault tables
