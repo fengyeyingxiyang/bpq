@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -112,3 +113,24 @@ def test_case_index_includes_field_relevance_and_equipment_tags(tmp_path):
     assert results
     assert any("核心常见故障" in result.get("snippet", "") for result in results)
     assert any("渣浆泵" in result.get("snippet", "") for result in results)
+
+
+
+def test_bundled_case_evidence_grades_follow_declared_source_levels():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = load_public_cases(path)
+    faq_statuses = {
+        "manufacturer_faq_diagnostic",
+        "manufacturer_faq_guidance",
+        "manufacturer_service_diagnostic",
+        "manufacturer_firmware_bulletin",
+        "manufacturer_communication_reference",
+        "manufacturer_safety_diagnostic",
+        "manufacturer_application_note",
+        "manufacturer_diagnostic_reference",
+    }
+    for case in cases:
+        if case["source_authority"] in {"third_party_host", "community"}:
+            assert case["evidence_grade"] == "C", case["case_id"]
+        elif case["finding_status"] in faq_statuses:
+            assert case["evidence_grade"] == "B", case["case_id"]
