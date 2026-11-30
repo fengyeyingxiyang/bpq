@@ -49,6 +49,18 @@ def test_extract_codes_from_chinese_text(kb):
     assert exact == ["OCF"]
 
 
+def test_numeric_codes_in_symptom_text_require_an_explicit_code_label(tmp_path):
+    (tmp_path / "x.psv").write_text(
+        "# series: X1\\n2310|过电流|a|b|\\n12|接地故障|a|b|\\n", encoding="utf-8"
+    )
+    kb = KnowledgeBase(tmp_path)
+    assert kb.extract_codes("2310")[0] == ["2310"]
+    exact, _ = kb.extract_codes("电机运行50Hz，持续12分钟后出现过流", allow_bare_numbers=False)
+    assert exact == []
+    exact, _ = kb.extract_codes("故障码：2310", allow_bare_numbers=False)
+    assert exact == ["2310"]
+
+
 def test_extract_codes_fuzzy(kb):
     exact, approx = kb.extract_codes("OCFF")
     assert not exact and approx == ["OCF"]
