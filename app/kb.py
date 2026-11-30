@@ -348,8 +348,12 @@ class KnowledgeBase:
                     term_weight = 1.35 if len(term) >= 3 else 1.0
                     score += weight * term_weight * idf
 
-            # Give a clear boost when a complete symptom phrase or its known synonym is present.
+            # Reward exact workshop wording when it appears as a contiguous phrase.
+            # Previously only generated synonyms received this bonus, while the
+            # user's literal phrase was omitted from phrases[1:].
             compact_fields = "".join(fields_text for fields_text in (e.name, e.cause, e.remedy)).lower()
+            if len(raw) >= 2 and raw in compact_fields:
+                score += 8.0
             for phrase in phrases[1:]:
                 if len(phrase) >= 2 and phrase in compact_fields:
                     score += 4.0
