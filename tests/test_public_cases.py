@@ -220,3 +220,15 @@ def test_distinct_public_fault_codes_are_not_merged_in_searchable_case_text():
     assert cases["pf755-fault-13-ground-fault-manual-2026"]["evidence_grade"] == "A"
     assert cases["md290-err06-deceleration-overvoltage-guide"]["evidence_grade"] == "C"
     assert cases["md290-err07-constant-speed-overvoltage-guide"]["evidence_grade"] == "C"
+
+
+def test_atv_cnf_modbus_timeout_is_not_applied_to_other_fieldbuses():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+    for case_id in ("schneider-atv600-cnf-01", "schneider-atv900-cnf-01"):
+        case = cases[case_id]
+        searchable = " ".join([case["title"], case["symptom"], *case["checks"], case["finding"], case["repair"], case["notes"]])
+        assert "tto" in searchable
+        assert "仅" in searchable
+        assert "其他协议" in searchable or "非Modbus" in searchable
+        assert "不能" in searchable
