@@ -232,6 +232,16 @@ class KnowledgeBase:
                 continue
             if len(n) < 3 or n.isdigit():
                 continue  # never fuzzy-match numbers: 2311 is not a typo of 2310
+            # A duplicated adjacent character is a common typing slip (OCFF -> OCF).
+            # Prefer this deterministic correction before fuzzy ranking; it cannot
+            # choose between two different catalogue codes.
+            collapsed = re.sub(r"(.)\\1+", r"\\1", n)
+            if collapsed != n and collapsed in keys and collapsed not in seen:
+                scoped = [entry for entry in self._index[collapsed] if not series or entry.series == series]
+                if scoped:
+                    seen.add(collapsed)
+                    approx.append(scoped[0].code)
+                continue
             ranked = sorted(
                 ((difflib.SequenceMatcher(None, n, key).ratio(), key) for key in keys),
                 key=lambda item: (-item[0], item[1]),
