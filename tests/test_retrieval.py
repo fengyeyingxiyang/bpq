@@ -331,8 +331,8 @@ def test_source_rank_breaks_ties_when_symptom_relevance_is_equal(monkeypatch):
         entries = [manual, case]
 
         def search_text(self, note, series, limit):
-            return [manual, case]
+            return []
 
     monkeypatch.setattr(routes_public, "kb", FakeKB())
-    ranked = routes_public._rank_code_entries([case, manual], "电缆对地短路", None)
+    ranked = routes_public._rank_code_entries([case, manual], "无匹配症状", None)
     assert ranked == [manual, case]
