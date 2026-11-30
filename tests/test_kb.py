@@ -76,7 +76,128 @@ def test_norm():
     assert norm("COM.E") == "come"
 
 
+def test_resolve_series_does_not_guess_when_multiple_models_are_present(kb):
+    # Nested family aliases are resolved to the most specific model.
+    assert kb.resolve_series("ATV610HD15N4") == "ATV610"
+    # Two distinct models in one input are ambiguous; the caller must ask/keep unscoped.
+    assert kb.resolve_series("ATV610 / ATV900") is None
+    assert kb.resolve_series("ATV320 or ATV610") is None
+
+
 def test_atv900_series_and_codes():
+    from app.kb import KnowledgeBase
+    kb = KnowledgeBase("data")
+    assert kb.resolve_series("ATV930C13N4C") == "ATV900"
+    assert kb.resolve_series("ATV630HD15N4") == "ATV600"
+    assert kb.lookup("BUF", "ATV900")[0].series == "ATV900"
+    assert kb.lookup("INFD", "ATV900")[0].cause
+    assert all(e.series != "ATV600" for e in kb.lookup("BUF", "ATV600"))  # falls back to other series
+
+
+def test_extract_codes_numeric_dotted_dashed(tmp_path):
+    from app.kb import KnowledgeBase
+    (tmp_path / "x.psv").write_text(
+        "# series: X1\n2310|过电流|a|b|\nE.OC1|加速过流|a|b|\nF-001|故障1|a|b|\nF07801|电机过流|a|b|\n", encoding="utf-8")
+    kb = KnowledgeBase(tmp_path)
+    assert kb.extract_codes("2310")[0] == ["2310"]
+    assert kb.extract_codes("E.OC1")[0] == ["E.OC1"]
+    assert kb.extract_codes("f-001")[0] == ["F-001"]
+    assert kb.extract_codes("F07801 报警")[0] == ["F07801"]
+    assert kb.extract_codes("2311")[0] == [] and kb.extract_codes("2311")[1] == []  # no fuzzy match on numbers
+
+
+def test_search_text_finds_chinese_symptoms_and_common_workshop_synonyms(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "OCF|输出过电流|加速时间太短或负载惯量过大|检查机械负载并适当延长加速时间|\n"
+        "OHF|变频器过热|散热通道堵塞或环境温度过高|清理风道并检查风扇|\n"
+        "USF|欠电压|输入电压偏低或输入缺相|检查电源电压和进线|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.search_text("启动时一加速就过流")[0].code == "OCF"
+    assert kb.search_text("电机发烫，温度高")[0].code == "OHF"
+    assert kb.search_text("电压偏低")[0].code == "USF"
+    assert kb.search_text("completely unrelated words xyz") == []
+
+
+def test_search_text_respects_series_filter_for_chinese_queries(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "one.psv").write_text(
+        "# series: DRIVE_A\nOCF|输出过电流|加速时电流过大|检查负载|\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "two.psv").write_text(
+        "# series: DRIVE_B\nOCF|输出过电流|电机短路或接地|检查电缆|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    hits = kb.search_text("输出过流", series="DRIVE_B")
+    assert hits and {entry.series for entry in hits} == {"DRIVE_B"}
+
+
+def test_strict_lookup_never_falls_back_to_another_series(tmp_path):
+    (tmp_path / "one.psv").write_text(
+        "# series: DRIVE_A\nOCF|输出过电流|加速时电流过大|检查负载|\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "two.psv").write_text(
+        "# series: DRIVE_B\nOBF|直流母线过压|减速时间过短|检查制动回路|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.lookup("OBF", "DRIVE_A")  # legacy lookup remains backward compatible
+    assert kb.lookup("OBF", "DRIVE_A", strict=True) == []
+    assert kb.lookup("OBF", "DRIVE_B", strict=True)[0].series == "DRIVE_B"
+
+
+def test_extract_codes_respects_selected_series(tmp_path):
+    (tmp_path / "one.psv").write_text(
+        "# series: DRIVE_A\nOCF|输出过电流|加速时电流过大|检查负载|\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "two.psv").write_text(
+        "# series: DRIVE_B\nOBF|直流母线过压|减速时间过短|检查制动回路|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.extract_codes("OBF", "DRIVE_A") == (["OBF"], [])
+    assert kb.extract_codes("OBF", "DRIVE_B") == (["OBF"], [])
+    assert kb.extract_codes("OCFF", "DRIVE_A") == ([], ["OCF"])
+
+
+def test_extract_codes_does_not_guess_between_similar_fault_codes(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "OCF11|输出过电流一级|负载过大|检查负载|\n"
+        "OCF12|输出过电流二级|电机短路|检查电机|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    # Both candidates differ from the input by one character; do not guess.
+    assert kb.extract_codes("OCF13") == ([], [])
+
+
+def test_extract_codes_still_corrects_a_clear_single_typo(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\nOCF|输出过电流|负载过大|检查负载|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.extract_codes("OCFF") == ([], ["OCF"])
     from app.kb import KnowledgeBase
     kb = KnowledgeBase("data")
     assert kb.resolve_series("ATV930C13N4C") == "ATV900"
