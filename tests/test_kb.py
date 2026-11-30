@@ -81,7 +81,7 @@ def test_resolve_series_does_not_guess_when_multiple_models_are_present(kb):
     assert kb.resolve_series("ATV610HD15N4") == "ATV610"
     # Two distinct models in one input are ambiguous; the caller must ask/keep unscoped.
     assert kb.resolve_series("ATV610 / ATV900") is None
-    assert kb.resolve_series("ATV320 or ACS880") is None
+    assert kb.resolve_series("ATV320 or ATV610") is None
 
 
 def test_atv900_series_and_codes():
