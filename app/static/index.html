@@ -389,7 +389,7 @@
       var b = s.brand || '其他';
       if (!groups[b]) { groups[b] = document.createElement('optgroup'); groups[b].label = b; order.push(b); }
       var o = document.createElement('option');
-      o.value = s.id; o.textContent = s.title + '（' + s.count + ' 条）';
+      o.value = s.id; o.textContent = s.title + '（故障条目 ' + s.count + (s.case_count ? ' / 案例 ' + s.case_count : '') + '）';
       groups[b].appendChild(o);
     });
     order.forEach(function (b) { $('series').appendChild(groups[b]); });
