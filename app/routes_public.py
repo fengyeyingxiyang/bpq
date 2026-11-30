@@ -412,9 +412,9 @@ async def diagnose(
     if not code and not img_bytes and not note:
         raise HTTPException(400, "请输入故障代码或上传照片")
 
-    codes, approx = kb.extract_codes(code)
+    codes, approx = kb.extract_codes(code, series_id)
     # Fault codes are often embedded in the user's symptom description rather than the dedicated code field.
-    note_codes, _ = kb.extract_codes(note)  # natural-language text may contain model numbers; only accept exact known codes
+    note_codes, _ = kb.extract_codes(note, series_id)  # natural-language text may contain model numbers; only accept exact known codes
     codes += [item for item in note_codes if item not in codes]
 
     # --- read the photo -------------------------------------------------
@@ -426,7 +426,7 @@ async def diagnose(
                 except Exception as exc:
                     log.warning("photo OCR failed: %s", exc)
                     text = ""
-                found, near = kb.extract_codes(text)
+                found, near = kb.extract_codes(text, series_id)
                 got_any = bool(found or near)
                 codes += [c for c in found if c not in codes]
                 approx += [c for c in near if c not in approx and c not in codes]
@@ -443,7 +443,7 @@ async def diagnose(
                 log.warning("image reading failed: %s", exc)
                 warnings.append("照片识别失败，请手动输入故障代码。")
             if image_reading:
-                found, near = kb.extract_codes(" ".join(str(c) for c in image_reading.get("codes", [])))
+                found, near = kb.extract_codes(" ".join(str(c) for c in image_reading.get("codes", [])), series_id)
                 codes += [c for c in found if c not in codes]
                 approx += [c for c in near if c not in approx and c not in codes]
                 if not series_id:
@@ -453,7 +453,7 @@ async def diagnose(
     code_entries: list = []
     codes_missing_in_series: list[str] = []
     for fault_code in use_codes:
-        hits = kb.lookup(fault_code, series_id)
+        hits = kb.lookup(fault_code, series_id, strict=bool(series_id))
         if series_id and not any(entry.series == series_id for entry in hits):
             codes_missing_in_series.append(fault_code)
         code_entries += hits
@@ -468,14 +468,15 @@ async def diagnose(
         if key not in seen:
             seen.add(key)
             unique.append(e)
-    unique.sort(key=lambda e: (e.origin != "case", -e.hits if e.origin == "case" else 0))  # repair results from this plant come first
+    # Keep exact-code hits ahead of symptom-only matches. The code_entries were
+    # appended first; globally promoting every case used to bury exact model/code hits.
     entry_dicts = [e.to_dict() for e in unique[: 4 if settings.small_model else 12]]
 
     if codes_missing_in_series:
         codes_text = "、".join(codes_missing_in_series)
         warnings.append(
-            f"所选系列 {series_id} 中没有故障码 {codes_text}，已显示其他系列的同名代码条目；"
-            "请先核对铭牌型号，不要直接把其他系列的参数或处理步骤套用过来。"
+            f"所选系列 {series_id} 中没有故障码 {codes_text} 的匹配条目；"
+            "为避免误用其他系列的参数和维修步骤，已停止跨系列自动匹配。请核对铭牌型号或取消系列筛选后再查。"
         )
 
     # --- site knowledge (admin-entered notes, drawings, PDF manual pages) ---
