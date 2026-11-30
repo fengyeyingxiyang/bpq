@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import difflib
 import json
+from collections import Counter
 import logging
 import math
 import re
