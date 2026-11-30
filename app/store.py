@@ -743,7 +743,7 @@ class LocalStore:
                 score += min(4 * name_param_hits, 12)
                 overlap = [t for t in qterms if t in it["terms"]]
                 if cjk_phrases:
-                    compact_body = re.sub(r"\\s+", "", body.lower())
+                    compact_body = re.sub(r"\s+", "", body.lower())
                     phrase_bonus = 0.0
                     for phrase in cjk_phrases:
                         if phrase in compact_body:
