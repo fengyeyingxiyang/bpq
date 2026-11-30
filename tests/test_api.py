@@ -40,6 +40,19 @@ def test_diagnose_code(client):
     assert "OCF" in j["answer"]
 
 
+def test_diagnose_searches_public_case_for_catalog_only_series(client):
+    r = client.post("/api/diagnose", data={"code": "F0022", "series": "MM440"})
+    j = r.json()
+    assert r.status_code == 200
+    assert j["series"] == "MM440"
+    assert j["codes"] == ["F0022"]
+    assert j["entries"] == []  # no MM440 PSV fault table is bundled
+    assert any(
+        item["series"] == "MM440" and "F0022" in item["snippet"]
+        for item in j["notes"]
+    )
+
+
 def test_diagnose_infers_series_from_explicit_model_in_note(client):
     r = client.post(
         "/api/diagnose",
