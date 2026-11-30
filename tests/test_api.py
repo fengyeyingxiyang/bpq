@@ -151,5 +151,5 @@ def test_main_menu_exposes_field_diagnosis_and_symptom_flows(client):
 
 def test_sw_caches_field_research_api_and_bumps_shell_version(client):
     sw = client.get("/sw.js").text
-    assert 'fa-shell-v2' in sw
+    assert 'fa-shell-v3' in sw
     assert '"/api/drive-research"' in sw
