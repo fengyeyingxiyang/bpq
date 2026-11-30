@@ -51,7 +51,7 @@ def test_extract_codes_from_chinese_text(kb):
 
 def test_numeric_codes_in_symptom_text_require_an_explicit_code_label(tmp_path):
     (tmp_path / "x.psv").write_text(
-        "# series: X1\\n2310|过电流|a|b|\\n12|接地故障|a|b|\\n", encoding="utf-8"
+        "# series: X1\n2310|过电流|a|b|\n12|接地故障|a|b|\n", encoding="utf-8"
     )
     kb = KnowledgeBase(tmp_path)
     assert kb.extract_codes("2310")[0] == ["2310"]
