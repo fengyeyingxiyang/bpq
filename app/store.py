@@ -782,12 +782,16 @@ class LocalStore:
                     official = "来源网站性质：厂家官方域名" in case_meta
                     grade_a = "证据等级：A" in case_meta
                     grade_b = "证据等级：B" in case_meta
-                    if official and grade_a:
+                    if "证据等级：" not in case_meta:
+                        # Locally recorded plant cases have no public-source
+                        # grade; retain their site-specific value.
+                        score += 4
+                    elif official and grade_a:
                         score += 3
                     elif official and grade_b:
                         score += 1
                     elif "来源网站性质：社区资料" in case_meta or "来源网站性质：第三方网站" in case_meta:
-                        score -= 3
+                        score -= 10
                 key = (it["doc_id"], it["page"] if it["page"] is not None else "doc")
                 best[key] = (score, {
                     "item": it,
