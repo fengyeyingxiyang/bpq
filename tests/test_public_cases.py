@@ -132,6 +132,23 @@ def test_case_index_includes_field_relevance_and_equipment_tags(tmp_path):
 
 
 
+
+def test_priority_drive_series_cases_keep_brand_model_and_code_scope():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = load_public_cases(path)
+    target_series = {"ACS880", "PowerFlex 755", "MD520", "MM440", "SINAMICS GH180 6SR5"}
+    selected = [case for case in cases if case["series"] in target_series]
+    assert {case["series"] for case in selected} == target_series
+    from app.public_cases import _case_text
+
+    for case in selected:
+        searchable = _case_text(case)
+        assert f"品牌：{case['brand']}" in searchable
+        assert f"系列：{case['series']}" in searchable
+        assert f"具体型号：{case['model']}" in searchable
+        assert f"故障代码：{case['code']}" in searchable
+
+
 def test_bundled_case_evidence_grades_follow_declared_source_levels():
     path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
     cases = load_public_cases(path)
