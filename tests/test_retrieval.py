@@ -156,6 +156,36 @@ def test_search_test_endpoint():
         assert c.post("/api/admin/search-test", data={"code": "OCF"}).status_code == 401
 
 
+def test_search_test_endpoint_hard_scopes_selected_series(monkeypatch):
+    from app import routes_docs
+
+    class FakeKB:
+        def resolve_series(self, value):
+            return "ATV320" if value == "ATV320" else None
+
+        def extract_codes(self, value, selected_series=None):
+            assert selected_series == "ATV320"
+            return ["OCF"], []
+
+        def lookup(self, code, selected_series=None, strict=False):
+            assert code == "OCF"
+            assert selected_series == "ATV320"
+            assert strict is True
+            return []
+
+    monkeypatch.setattr(routes_docs, "kb", FakeKB())
+    monkeypatch.setattr(routes_docs, "_site_search", lambda *args: [])
+
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/api/admin/search-test",
+            headers=H,
+            data={"code": "OCF", "series": "ATV320"},
+        )
+    assert response.status_code == 200
+    assert response.json()["entries"] == []
+
+
 def test_exact_fault_code_heading_outranks_incidental_mention(store):
     add_manual(store, "工厂综合物料资料", "OTHER", {
         1: "通用物料说明：某些记录中出现 OBF 字样，但不涉及变频器故障。",
