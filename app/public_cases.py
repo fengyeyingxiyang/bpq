@@ -85,6 +85,14 @@ def load_public_cases(path: str | Path) -> list[dict]:
             host, authority, authority_label = _source_authority(item["source_url"])
         except ValueError as exc:
             raise ValueError(f"{path}:{line_no}: {exc}") from exc
+        # Third-party mirrors and community posts can be useful leads, but
+        # their hosting domain cannot support A/B evidence grading. Keep them
+        # at grade C until the claim is independently verified from an official
+        # manufacturer source.
+        if authority != "manufacturer_domain" and item["evidence_grade"] != "C":
+            raise ValueError(
+                f"{path}:{line_no}: community/third-party sources must use evidence_grade C"
+            )
         item["source_host"] = host
         item["source_authority"] = authority
         item["source_authority_label"] = authority_label
