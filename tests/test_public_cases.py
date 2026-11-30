@@ -134,3 +134,25 @@ def test_bundled_case_evidence_grades_follow_declared_source_levels():
             assert case["evidence_grade"] == "C", case["case_id"]
         elif case["finding_status"] in faq_statuses:
             assert case["evidence_grade"] == "B", case["case_id"]
+
+
+def test_public_cases_keep_alarm_codes_aligned_with_original_sources():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+
+    # The repair-shop article documents F0001 during bench diagnosis; it does
+    # not report F0022 as the original field alarm.
+    repair = cases["siemens-mm440-repair-f0001-11kw"]
+    assert repair["code"] == "F0001"
+    assert "F0022" not in repair["code"]
+
+    # Danfoss Alarm 14 is supported by an official FC 301/FC 302 guide.
+    danfoss = cases["danfoss-fc302-alarm14-manual"]
+    assert danfoss["evidence_grade"] == "A"
+    assert danfoss["source_authority"] == "manufacturer_domain"
+    assert "assets.danfoss.com" in danfoss["source_url"]
+
+    # ABB documents A2B3 as a warning; parameter 31.20 can make it trip as 2330.
+    abb = cases["acs880-a2b3-abb-fw-manual-2026"]
+    assert abb["code"] == "A2B3 / 2330"
+    assert "31.20" in abb["notes"]
