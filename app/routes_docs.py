@@ -268,11 +268,14 @@ def admin_inbox() -> dict:
 async def admin_search_test(code: str = Form(""), text: str = Form(""), series: str = Form("")) -> dict:
     """Run the same retrieval a real query would, and show what the model would be given."""
     series_id = kb.resolve_series(series) if series.strip() else None
-    codes, approx = kb.extract_codes(code)
+    # Match the public diagnosis path: selected models constrain both code
+    # extraction (including fuzzy candidates) and exact lookup. Never fall back
+    # to another series merely because this series has no matching entry.
+    codes, approx = kb.extract_codes(code, series_id)
     use = codes or approx
     entries = []
     for c in use:
-        entries += kb.lookup(c, series_id)
+        entries += kb.lookup(c, series_id, strict=bool(series_id))
     entry_dicts = [e.to_dict() for e in entries[:6]]
     hits = await run_in_threadpool(_site_search, use, entry_dicts, text, series_id, 8)
     return {
