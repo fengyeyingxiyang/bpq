@@ -185,7 +185,7 @@ class KnowledgeBase:
                     canonical = raw_series
                     # Product names in the fleet catalog often include a family
                     # prefix; normalize only well-known, unambiguous identifiers.
-                    for pattern in (r"MM\\s?\\d{3}", r"G1[12]0C?", r"ACS\\s?\\d{3,4}", r"FC\\s?\\d{3}", r"MD\\d{3}[A-Z]?", r"GD\\d{2,3}[A-Z]?"):
+                    for pattern in (r"MM\s?\d{3}", r"G1[12]0C?", r"ACS\s?\d{3,4}", r"FC\s?\d{3}", r"MD\\d{3}[A-Z]?", r"GD\\d{2,3}[A-Z]?"):
                         match = re.search(pattern, raw_series, re.I)
                         if match:
                             canonical = re.sub(r"[\\s-]+", "", match.group(0)).upper()
@@ -211,7 +211,7 @@ class KnowledgeBase:
             out[canonical].setdefault("aliases", [])
             out[canonical]["aliases"].append(raw_series)
             # Add a short family identifier extracted from the catalog label.
-            for pattern in (r"MM\\s?\\d{3}", r"G1[12]0C?", r"ACS\\s?\\d{3,4}", r"FC\\s?\\d{3}", r"MD\\d{3}[A-Z]?", r"GD\\d{2,3}[A-Z]?", r"PowerFlex\\s?\\d{2,3}"):
+            for pattern in (r"MM\s?\d{3}", r"G1[12]0C?", r"ACS\s?\d{3,4}", r"FC\s?\d{3}", r"MD\\d{3}[A-Z]?", r"GD\\d{2,3}[A-Z]?", r"PowerFlex\s?\d{2,3}"):
                 match = re.search(pattern, raw_series, re.I)
                 if match:
                     out[canonical]["aliases"].append(match.group(0))
