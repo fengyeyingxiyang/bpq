@@ -83,6 +83,13 @@ def test_brand_acronym_must_be_a_whole_token():
     assert ex.detect_brand_series("crabbed_notes.pdf", pages("grabber operation"))[0] == ""
 
 
+def test_detect_siemens_g120c_and_gh180_exact_families():
+    assert ex.detect_brand_series("SINAMICS_G120C_manual.pdf", [])[0:2] == ("西门子", "G120C")
+    assert ex.detect_brand_series("SINAMICS_GH180_6SR5_manual.pdf", [])[0:2] == (
+        "西门子", "SINAMICSGH1806SR5"
+    )
+
+
 def test_locate_and_parse_schneider_cn():
     style, pg = ex.locate_pages(SCHNEIDER_CN)
     assert style == "alpha" and set(pg) >= {2, 3}
