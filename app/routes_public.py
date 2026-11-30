@@ -535,6 +535,7 @@ async def diagnose(
             "flows": flow_hits,
             "codes": use_codes,
             "approximate": bool(approx and not codes),
+            "approximate_codes": approx if not codes else [],
             "series": series_id,
             "image_reading": image_reading,
             "answer": answer,
