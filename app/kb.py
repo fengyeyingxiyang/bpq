@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import difflib
+import json
 import logging
 import math
 import re
@@ -87,6 +88,8 @@ class KnowledgeBase:
         self.entries: list[Entry] = []
         self._index: dict[str, list[Entry]] = {}
         self._alias: dict[str, str] = {}
+        self._ambiguous_aliases: set[str] = set()
+        self._catalog_series: dict[str, dict] = {}
         self.load()
 
     # ------------------------------------------------------------------ load
@@ -97,6 +100,7 @@ class KnowledgeBase:
         files.update({p.name: p for p in self.data_dir.glob("*.psv")})  # an external file overrides the bundled one
         for name in sorted(files):
             self._load_file(files[name])
+        self._catalog_series = self._load_catalog_series()
         self._rebuild()
         log.info("knowledge base: %d series, %d entries", len(self.series), len(self.entries))
 
@@ -113,11 +117,132 @@ class KnowledgeBase:
         """Existing series id for the text, or the text itself (upper-case) for a new series."""
         return self.resolve_series(text) or (text or "").strip().upper()[:40]
 
+    def _catalog_path(self, relative: str) -> Path | None:
+        for root in (self.data_dir, self.fallback_dir):
+            if root is None:
+                continue
+            candidate = root / relative
+            if candidate.is_file():
+                return candidate
+        return None
+
+    def _load_catalog_series(self) -> dict[str, dict]:
+        """Load model aliases and public-case counts without pretending they are manual fault entries."""
+        catalog_path = self._catalog_path("drive_models_catalog.json")
+        if catalog_path is None:
+            return {}
+        try:
+            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            log.warning("drive model catalog unavailable: %s", exc)
+            return {}
+
+        case_counts: Counter = Counter()
+        case_series: set[str] = set()
+        cases_path = self._catalog_path("cases/public_inverter_cases.jsonl")
+        if cases_path:
+            try:
+                for raw in cases_path.read_text(encoding="utf-8").splitlines():
+                    if not raw.strip():
+                        continue
+                    item = json.loads(raw)
+                    series = str(item.get("series", "")).strip()
+                    if series:
+                        case_counts[series] += 1
+                        case_series.add(series)
+            except (OSError, ValueError) as exc:
+                log.warning("public case counts unavailable for model selector: %s", exc)
+
+        out: dict[str, dict] = {}
+        for item in catalog.get("equipment", []):
+            if not isinstance(item, dict):
+                continue
+            brand = str(item.get("brand", "")).strip()
+            raw_series = str(item.get("series", "")).strip()
+            if not raw_series or any(marker in raw_series for marker in ("其他型号", "待补充", "具体系列待")):
+                continue
+            raw_norm = norm(raw_series)
+
+            # Reuse the canonical series used by searchable public cases where
+            # a longer catalog label describes the same family (e.g. MICROMASTER MM440).
+            matched_cases = {
+                case_series for case_series in case_series
+                if norm(case_series) in raw_norm or raw_norm in norm(case_series)
+                or ("gh180" in raw_norm and "gh180" in norm(case_series))
+            }
+            if len(matched_cases) == 1:
+                canonical = next(iter(matched_cases))
+            else:
+                base_matches = [
+                    (alias, sid) for alias, sid in self._base_alias.items()
+                    if alias and alias in raw_norm
+                ]
+                if base_matches:
+                    longest = max(len(alias) for alias, _ in base_matches)
+                    ids = {sid for alias, sid in base_matches if len(alias) == longest}
+                    canonical = next(iter(ids)) if len(ids) == 1 else raw_series
+                else:
+                    canonical = raw_series
+                    # Product names in the fleet catalog often include a family
+                    # prefix; normalize only well-known, unambiguous identifiers.
+                    for pattern in (r"MM\\s?\\d{3}", r"G1[12]0C?", r"ACS\\s?\\d{3,4}", r"FC\\s?\\d{3}", r"MD\\d{3}[A-Z]?", r"GD\\d{2,3}[A-Z]?"):
+                        match = re.search(pattern, raw_series, re.I)
+                        if match:
+                            canonical = re.sub(r"[\\s-]+", "", match.group(0)).upper()
+                            break
+
+            count = case_counts.get(canonical, 0)
+            existing = out.get(canonical) or self._base_series.get(canonical)
+            if existing:
+                info = dict(existing)
+                info["case_count"] = count
+                out[canonical] = info
+            else:
+                out[canonical] = {
+                    "id": canonical,
+                    "title": f"{brand} {canonical}".strip(),
+                    "source": "现场型号目录 / 公开案例库",
+                    "brand": brand,
+                    "count": 0,
+                    "case_count": count,
+                    "category": "变频器",
+                }
+            out[canonical]["case_count"] = max(out[canonical].get("case_count", 0), count)
+            out[canonical].setdefault("aliases", [])
+            out[canonical]["aliases"].append(raw_series)
+            # Add a short family identifier extracted from the catalog label.
+            for pattern in (r"MM\\s?\\d{3}", r"G1[12]0C?", r"ACS\\s?\\d{3,4}", r"FC\\s?\\d{3}", r"MD\\d{3}[A-Z]?", r"GD\\d{2,3}[A-Z]?", r"PowerFlex\\s?\\d{2,3}"):
+                match = re.search(pattern, raw_series, re.I)
+                if match:
+                    out[canonical]["aliases"].append(match.group(0))
+        return out
+
+    def _register_alias(self, alias: str, series_id: str) -> None:
+        key = norm(alias)
+        if not key or key in self._ambiguous_aliases:
+            return
+        existing = self._alias.get(key)
+        if existing and existing != series_id:
+            self._alias.pop(key, None)
+            self._ambiguous_aliases.add(key)
+        else:
+            self._alias[key] = series_id
+
     def _rebuild(self) -> None:
         self.series = {k: dict(v) for k, v in self._base_series.items()}
         self._alias = dict(self._base_alias)
+        self._ambiguous_aliases = set()
         self.entries, self._index = [], {}
         from .extract import guess_brand  # late import: extract imports this module
+
+        for sid, catalog_info in self._catalog_series.items():
+            info = dict(catalog_info)
+            info.pop("aliases", None)
+            if sid not in self.series:
+                self.series[sid] = info
+            for alias in catalog_info.get("aliases", []):
+                self._register_alias(alias, sid)
+            self._register_alias(sid, sid)
 
         for e in self._local:
             if e.series not in self.series:
@@ -127,17 +252,18 @@ class KnowledgeBase:
                     "source": "现场录入 / 手册自动提取",
                     "brand": "",
                     "count": 0,
+                    "case_count": 0,
                 }
-                self._alias[norm(e.series)] = e.series
+                self._register_alias(e.series, e.series)
             info = self.series[e.series]
             if not info["brand"] and info["source"].startswith("现场录入"):
-                # the first entry with a brand names it; otherwise guess it from the model name (ACS580 -> ABB)
                 brand = e.brand or guess_brand(e.series)
                 if brand:
                     info["brand"] = brand
                     info["title"] = f"{brand} {e.series}"
         for sid, info in self.series.items():
             info["category"] = self._meta.get(sid) or info.get("category") or guess_category(f"{sid} {info.get('title', '')}")
+            info.setdefault("case_count", 0)
         for e in self._local + self._base_entries:
             self.entries.append(e)
             self._index.setdefault(norm(e.code), []).append(e)
@@ -187,12 +313,14 @@ class KnowledgeBase:
         n = norm(text or "")
         if not n:
             return None
+        if n in self._ambiguous_aliases:
+            return None
         if n in self._alias:
             return self._alias[n]
         # A model string may contain a shorter family alias (ATV61 inside ATV610).
         # Prefer the most specific aliases, but do not silently choose one when the
         # input explicitly contains two different models (e.g. "ATV610 / ATV900").
-        hits = [(alias, sid) for alias, sid in self._alias.items() if alias and alias in n]
+        hits = [(alias, sid) for alias, sid in self._alias.items() if alias and alias not in self._ambiguous_aliases and alias in n]
         if not hits:
             return None
         specific = [
