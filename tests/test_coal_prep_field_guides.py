@@ -177,7 +177,8 @@ def test_new_drive_fault_guidance_is_searchable_and_source_attributed():
     }
     assert expected.issubset(indexed)
     assert all(indexed[key]["source_url"].startswith("https://") for key in expected)
-    assert indexed["md520-e0021-service-faq-2026"]["evidence_grade"] == "C"
+    assert indexed["md520-e0021-service-faq-2026"]["evidence_grade"] == "A"
+    assert indexed["md520-e0051-bus-overvoltage-reference"]["evidence_grade"] == "A"
     assert indexed["gh180-belt-dual-drive-loadshare-community-2026"]["evidence_grade"] == "C"
     assert indexed["fc360-live-zero-danfoss-guide-2026"]["evidence_grade"] == "A"
     assert indexed["pf755-fault-12-hardware-overcurrent-manual-2026"]["evidence_grade"] == "A"

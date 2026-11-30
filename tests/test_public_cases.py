@@ -244,3 +244,23 @@ def test_atv_cnf_cases_distinguish_embedded_interfaces_from_option_cards():
         assert "选件卡" in searchable
         assert "tto" in searchable
         assert "不能" in searchable
+
+
+def test_inovance_md520_cases_use_official_commissioning_guide():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+    for case_id, code in (
+        ("md520-e0021-service-faq-2026", "E002.1"),
+        ("md520-e0051-bus-overvoltage-reference", "E005.1"),
+    ):
+        case = cases[case_id]
+        assert case["code"] == code
+        assert case["evidence_grade"] == "A"
+        assert case["finding_status"] == "manufacturer_manual_guidance"
+        assert case["source_authority"] == "manufacturer_domain"
+        assert "inovance.eu/fileadmin/downloads/Manuals/EN/MD520/" in case["source_url"]
+        assert "19011715" in case["source_url"]
+
+    from app.public_cases import _source_authority
+    assert _source_authority("https://www.inovance.com/support/manual.pdf")[1] == "manufacturer_domain"
+    assert _source_authority("https://www.inovance.eu/manual.pdf")[1] == "manufacturer_domain"

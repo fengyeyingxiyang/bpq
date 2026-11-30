@@ -12,7 +12,7 @@ log = logging.getLogger("public_cases")
 # the hosting domain, not the truth of the document's contents.
 _MANUFACTURER_HOST_SUFFIXES = (
     "se.com", "schneider-electric.cn", "industry.siemens.com",
-    "invt.com", "abb.com", "rockwellautomation.com", "danfoss.com",
+    "invt.com", "inovance.com", "inovance.eu", "abb.com", "rockwellautomation.com", "danfoss.com",
 )
 _COMMUNITY_HOST_SUFFIXES = ("ad.siemens.com.cn",)
 
