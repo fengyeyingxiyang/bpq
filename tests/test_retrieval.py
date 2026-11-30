@@ -288,3 +288,51 @@ def test_chinese_symptom_search_still_matches_partial_phrases(store):
     })
     hits = store.search([], "启动时报电流过大", "PowerFlex 755")
     assert hits and hits[0]["page"] == 1
+
+
+
+def test_symptom_relevance_beats_source_rank_for_duplicate_fault_codes(monkeypatch):
+    from app import routes_public
+    from app.kb import Entry
+
+    generic_manual = Entry(
+        "ACS880", "2330", "接地故障", "一般接地故障说明", "检查输出回路",
+        "", "", id="duplicate-id", origin="manual", brand="ABB",
+    )
+    matching_case = Entry(
+        "PowerFlex 755", "2330", "接地故障", "电机电缆对地绝缘异常",
+        "隔离后检查电缆绝缘", "", "", id="duplicate-id", origin="case",
+        brand="AB", hits=3,
+    )
+
+    class FakeKB:
+        entries = [generic_manual, matching_case]
+
+        def search_text(self, note, series, limit):
+            return [matching_case]
+
+    monkeypatch.setattr(routes_public, "kb", FakeKB())
+    ranked = routes_public._rank_code_entries(
+        [generic_manual, matching_case], "电机电缆对地绝缘异常", None,
+    )
+    assert ranked == [matching_case, generic_manual]
+
+
+def test_source_rank_breaks_ties_when_symptom_relevance_is_equal(monkeypatch):
+    from app import routes_public
+    from app.kb import Entry
+
+    manual = Entry("ACS880", "2330", "接地故障", "电缆对地短路", "检查绝缘",
+                   "", "", id="manual", origin="manual", brand="ABB")
+    case = Entry("PowerFlex 755", "2330", "接地故障", "电缆对地短路", "检查绝缘",
+                 "", "", id="case", origin="case", brand="AB")
+
+    class FakeKB:
+        entries = [manual, case]
+
+        def search_text(self, note, series, limit):
+            return []
+
+    monkeypatch.setattr(routes_public, "kb", FakeKB())
+    ranked = routes_public._rank_code_entries([case, manual], "无匹配症状", None)
+    assert ranked == [manual, case]

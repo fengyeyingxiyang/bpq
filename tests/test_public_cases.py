@@ -311,3 +311,35 @@ def test_abb_acs580_2330_manual_case_declares_firmware_scope():
     assert "ASCKX version 2.14" in case["notes"]
     assert "ASCK2" in case["notes"] and "ASCK4" in case["notes"]
     assert "核对现场固件版本" in case["notes"]
+
+
+
+def test_cross_brand_fault_code_collisions_keep_original_device_identity():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+
+    # Numeric event identifiers are not globally unique: keep the manufacturer,
+    # product family and source-defined wording attached to each code.
+    pf12 = cases["pf755-fault-12-hardware-overcurrent-manual-2026"]
+    pf13 = cases["pf755-fault-13-ground-fault-manual-2026"]
+    assert (pf12["brand"], pf12["series"], pf12["code"]) == ("AB", "PowerFlex 755", "12")
+    assert (pf13["brand"], pf13["series"], pf13["code"]) == ("AB", "PowerFlex 755", "13")
+    assert "HW OverCurrent" in pf12["symptom"]
+    assert "Ground Fault" in pf13["symptom"]
+
+    md_overcurrent = cases["md520-e0021-service-faq-2026"]
+    md_overvoltage = cases["md520-e0051-bus-overvoltage-reference"]
+    assert (md_overcurrent["brand"], md_overcurrent["series"], md_overcurrent["code"]) == ("汇川", "MD520", "E002.1")
+    assert (md_overvoltage["brand"], md_overvoltage["series"], md_overvoltage["code"]) == ("汇川", "MD520", "E005.1")
+
+    abb = cases["acs880-a2b3-abb-fw-manual-2026"]
+    assert (abb["brand"], abb["series"], abb["code"]) == ("ABB", "ACS880", "A2B3 / 2330")
+    assert "31.20" in abb["notes"] and "预警" in abb["notes"] and "跳闸故障代码为2330" in abb["notes"]
+
+    # GH180's issue is a symptom phrase, not a numeric alarm code. It must not
+    # be normalized into an unrelated numeric code by generic code matching.
+    gh180 = cases["gh180-belt-dual-drive-loadshare-community-2026"]
+    assert gh180["series"] == "SINAMICS GH180 6SR5"
+    assert gh180["code"] == "启动电流分配不均"
+    assert gh180["evidence_grade"] == "C"
+    assert "不能直接判定根因" in gh180["finding"]
