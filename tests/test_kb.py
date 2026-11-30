@@ -123,11 +123,11 @@ def test_search_text_respects_series_filter_for_chinese_queries(tmp_path):
 
 def test_strict_lookup_never_falls_back_to_another_series(tmp_path):
     (tmp_path / "one.psv").write_text(
-        "# series: DRIVE_A\\nOCF|输出过电流|加速时电流过大|检查负载|\\n",
+        "# series: DRIVE_A\nOCF|输出过电流|加速时电流过大|检查负载|\n",
         encoding="utf-8",
     )
     (tmp_path / "two.psv").write_text(
-        "# series: DRIVE_B\\nOBF|直流母线过压|减速时间过短|检查制动回路|\\n",
+        "# series: DRIVE_B\nOBF|直流母线过压|减速时间过短|检查制动回路|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
@@ -139,11 +139,11 @@ def test_strict_lookup_never_falls_back_to_another_series(tmp_path):
 
 def test_extract_codes_respects_selected_series(tmp_path):
     (tmp_path / "one.psv").write_text(
-        "# series: DRIVE_A\\nOCF|输出过电流|加速时电流过大|检查负载|\\n",
+        "# series: DRIVE_A\nOCF|输出过电流|加速时电流过大|检查负载|\n",
         encoding="utf-8",
     )
     (tmp_path / "two.psv").write_text(
-        "# series: DRIVE_B\\nOBF|直流母线过压|减速时间过短|检查制动回路|\\n",
+        "# series: DRIVE_B\nOBF|直流母线过压|减速时间过短|检查制动回路|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
