@@ -172,3 +172,21 @@ def test_invt_gd200a_eth1_and_eth2_are_separate_source_defined_cases():
     assert "功率设定" in eth2["finding"]
     assert eth1["source_url"] == eth2["source_url"]
     assert eth1["evidence_grade"] == eth2["evidence_grade"] == "A"
+
+
+def test_siemens_mm4_support_faqs_are_grade_b_not_manual_grade_a():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+    faq_ids = {
+        "siemens-mm440-f0022-01", "siemens-mm440-f0022-02",
+        "siemens-mm440-f0022-03", "siemens-mm440-f0022-04",
+        "siemens-mm440-f0022-05", "siemens-mm440-f0022-06",
+        "siemens-mm440-f0003-01", "siemens-mm440-f0003-02",
+        "siemens-mm440-f0001-03", "siemens-mm440-f0001-04",
+        "siemens-mm440-f0001-05", "mm440-f0003-manufacturer-guidance-2026",
+    }
+    assert all(cases[case_id]["evidence_grade"] == "B" for case_id in faq_ids)
+    assert all(cases[case_id]["finding_status"] == "manufacturer_faq_guidance" for case_id in faq_ids)
+
+    # The separately sourced MM440 parameter manual remains a grade-A document.
+    assert cases["siemens-mm440-f0002-01"]["evidence_grade"] == "A"
