@@ -30,6 +30,22 @@ def _record(case_id="mm440-f0022-test"):
     }
 
 
+
+def test_case_search_index_includes_brand_series_model_and_fault_code(tmp_path):
+    from app.public_cases import _case_text
+
+    item = _record()
+    item.update({
+        "brand": "西门子",
+        "series": "MM440",
+        "model": "MICROMASTER 440 11kW",
+        "code": "F0003",
+    })
+    searchable = _case_text(item)
+    for expected in ("品牌：西门子", "系列：MM440", "具体型号：MICROMASTER 440 11kW", "故障代码：F0003"):
+        assert expected in searchable
+
+
 def test_load_public_cases_requires_source_and_unique_ids(tmp_path):
     path = tmp_path / "cases.jsonl"
     item = _record()
@@ -114,6 +130,23 @@ def test_case_index_includes_field_relevance_and_equipment_tags(tmp_path):
     assert any("核心常见故障" in result.get("snippet", "") for result in results)
     assert any("渣浆泵" in result.get("snippet", "") for result in results)
 
+
+
+
+def test_priority_drive_series_cases_keep_brand_model_and_code_scope():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = load_public_cases(path)
+    target_series = {"ACS880", "PowerFlex 755", "MD520", "MM440", "SINAMICS GH180 6SR5"}
+    selected = [case for case in cases if case["series"] in target_series]
+    assert {case["series"] for case in selected} == target_series
+    from app.public_cases import _case_text
+
+    for case in selected:
+        searchable = _case_text(case)
+        assert f"品牌：{case['brand']}" in searchable
+        assert f"系列：{case['series']}" in searchable
+        assert f"具体型号：{case['model']}" in searchable
+        assert f"故障代码：{case['code']}" in searchable
 
 
 def test_bundled_case_evidence_grades_follow_declared_source_levels():
