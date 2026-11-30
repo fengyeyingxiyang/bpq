@@ -457,6 +457,9 @@ async def diagnose(
         if series_id and not any(entry.series == series_id for entry in hits):
             codes_missing_in_series.append(fault_code)
         code_entries += hits
+    # Within exact-code hits, keep approved on-site repair cases first; never
+    # let a case matched only by symptom text outrank an exact code/model match.
+    code_entries.sort(key=lambda e: (e.origin != "case", -e.hits if e.origin == "case" else 0))
     entries = list(code_entries)
     if note:
         # Symptoms complement code lookup: a correct code can still have several possible
