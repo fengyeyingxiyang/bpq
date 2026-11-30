@@ -710,6 +710,10 @@ class LocalStore:
             name_params = [p for p in params if not p.isascii() and len(p) >= 3]
             ncodes = {norm(c) for c in codes if c}
             qterms = terms(text)
+            # Chinese symptom queries are phrase-sensitive: bigram overlap alone
+            # treats reordered/common fragments as equally relevant. Reward the
+            # longest contiguous CJK phrase actually present on a page.
+            cjk_phrases = [run for run in _CJK.findall((text or "").lower()) if len(run) >= 2]
             n_items = max(1, len(self._items))
             idf = {t: math.log(1 + n_items / (1 + self._df.get(t, 0))) for t in qterms}
             total_w = sum(idf.values()) or 1.0
@@ -738,6 +742,23 @@ class LocalStore:
                 score += min(5 * len(p_hits), 15)
                 score += min(4 * name_param_hits, 12)
                 overlap = [t for t in qterms if t in it["terms"]]
+                if cjk_phrases:
+                    compact_body = re.sub(r"\\s+", "", body.lower())
+                    phrase_bonus = 0.0
+                    for phrase in cjk_phrases:
+                        if phrase in compact_body:
+                            phrase_bonus += min(14.0, 5.0 + len(phrase) * 0.8)
+                        else:
+                            longest = 0
+                            # Search longest contiguous query fragment first; this
+                            # preserves word order without requiring exact full-sentence matches.
+                            for width in range(len(phrase) - 1, 1, -1):
+                                if any(phrase[i:i + width] in compact_body for i in range(len(phrase) - width + 1)):
+                                    longest = width
+                                    break
+                            if longest:
+                                phrase_bonus += min(8.0, longest * 0.65)
+                    score += min(18.0, phrase_bonus)
                 if len(overlap) >= 2:
                     ratio = sum(idf[t] for t in overlap) / total_w
                     if ratio >= 0.3:
