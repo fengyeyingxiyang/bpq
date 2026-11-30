@@ -643,6 +643,8 @@
         h += '<div class="note"><b>' + esc(n.title) + '</b> <span class="tag">' + esc(n.kind_label) +
           (n.brand ? ' · ' + esc(n.brand) : '') +
           (n.series ? ' · ' + esc(n.series) : ' · 通用资料/型号未注明') +
+          (n.trust_label ? ' · ' + esc(n.trust_label) : '') +
+          (n.applicability_label ? ' · ' + esc(n.applicability_label) : '') +
           (n.page ? ' · 第' + esc(n.page) + '页' : '') + '</span>' +
           '<div class="snip">' + esc(n.snippet) + '</div>';
         (n.files || []).forEach(function (f) {
