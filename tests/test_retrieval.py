@@ -82,6 +82,19 @@ def test_same_series_and_plant_notes_rank_higher(store):
     assert r[0]["doc_id"] == nid
 
 
+def test_selected_series_excludes_documents_without_model_scope(store):
+    add_manual(store, "ATV320 编程手册", "ATV320", {1: "OCF 过电流，检查电机"})
+    add_manual(store, "未注明型号的维修笔记", "", {1: "OCF 过电流，检查电机"})
+    r = store.search(["OCF"], "过电流", "ATV320")
+    assert r and all(item["series"] == "ATV320" for item in r)
+
+
+def test_unselected_search_keeps_unscoped_documents_visible(store):
+    add_manual(store, "未注明型号的维修笔记", "", {1: "OCF 过电流，检查电机"})
+    r = store.search(["OCF"], "过电流", None)
+    assert r and r[0]["series"] == ""
+
+
 def test_irrelevant_query_returns_nothing(store):
     add_manual(store, "ATV320 编程手册", "ATV320", PAGES)
     assert store.search(["ZZZ9"], "", "ATV320") == []

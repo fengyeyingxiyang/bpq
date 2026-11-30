@@ -641,7 +641,9 @@
       h += '<div class="site"><h3>本厂资料（管理员录入）</h3>';
       d.notes.forEach(function (n) {
         h += '<div class="note"><b>' + esc(n.title) + '</b> <span class="tag">' + esc(n.kind_label) +
-          (n.series ? ' · ' + esc(n.series) : '') + (n.page ? ' · 第' + esc(n.page) + '页' : '') + '</span>' +
+          (n.brand ? ' · ' + esc(n.brand) : '') +
+          (n.series ? ' · ' + esc(n.series) : ' · 通用资料/型号未注明') +
+          (n.page ? ' · 第' + esc(n.page) + '页' : '') + '</span>' +
           '<div class="snip">' + esc(n.snippet) + '</div>';
         (n.files || []).forEach(function (f) {
           if (f.type === 'image') h += '<a href="' + esc(f.url) + '" target="_blank" rel="noopener"><img loading="lazy" src="' + esc(f.url) + '" alt="' + esc(f.orig) + '"></a>';
