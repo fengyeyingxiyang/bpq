@@ -4,8 +4,32 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from urllib.parse import urlsplit
 
 log = logging.getLogger("public_cases")
+
+# Hostnames are checked by DNS suffix boundary, never by substring. This labels
+# the hosting domain, not the truth of the document's contents.
+_MANUFACTURER_HOST_SUFFIXES = (
+    "se.com", "schneider-electric.cn", "industry.siemens.com",
+    "invt.com", "abb.com", "rockwellautomation.com", "danfoss.com",
+)
+_COMMUNITY_HOST_SUFFIXES = ("ad.siemens.com.cn",)
+
+
+def _source_authority(source_url: str) -> tuple[str, str, str]:
+    """Return a conservative source-host classification and display label."""
+    parsed = urlsplit(str(source_url).strip())
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if parsed.scheme.lower() != "https" or not host or parsed.username or parsed.password:
+        raise ValueError("source_url must be a valid https URL without embedded credentials")
+    if parsed.port is not None:
+        raise ValueError("source_url must not specify a non-standard port")
+    if any(host == suffix or host.endswith("." + suffix) for suffix in _COMMUNITY_HOST_SUFFIXES):
+        return host, "community", "社区资料（非厂家正式手册/公告）"
+    if any(host == suffix or host.endswith("." + suffix) for suffix in _MANUFACTURER_HOST_SUFFIXES):
+        return host, "manufacturer_domain", "厂家官方域名（仍需核对文档型号及版本）"
+    return host, "third_party_host", "第三方网站托管/转载（非官方来源域名）"
 
 
 def _case_text(case: dict) -> str:
@@ -16,6 +40,8 @@ def _case_text(case: dict) -> str:
         ("适用设备标签", "、".join(case.get("application_tags", []))),
         ("证据等级", case.get("evidence_grade", "")),
         ("证据类型", case.get("finding_status", "")),
+        ("来源网站性质", case.get("source_authority_label", "")),
+        ("来源域名", case.get("source_host", "")),
         ("故障现象", case.get("symptom", "")),
         ("发生阶段", case.get("stage", "")),
         ("检查过程", "；".join(case.get("checks", []))),
@@ -51,8 +77,13 @@ def load_public_cases(path: str | Path) -> list[dict]:
             raise ValueError(f"{path}:{line_no}: duplicate case_id {item['case_id']}")
         if item["evidence_grade"] not in {"A", "B", "C"}:
             raise ValueError(f"{path}:{line_no}: invalid evidence_grade")
-        if not str(item["source_url"]).startswith(("https://", "http://")):
-            raise ValueError(f"{path}:{line_no}: source_url must be http(s)")
+        try:
+            host, authority, authority_label = _source_authority(item["source_url"])
+        except ValueError as exc:
+            raise ValueError(f"{path}:{line_no}: {exc}") from exc
+        item["source_host"] = host
+        item["source_authority"] = authority
+        item["source_authority_label"] = authority_label
         seen.add(item["case_id"])
         cases.append(item)
     return cases
@@ -66,11 +97,22 @@ def seed_public_cases(store, data_dir: str | Path, fallback_dir: str | Path | No
     if not path or not path.is_file():
         return 0
 
-    existing = {doc.get("title") for doc in store.list_docs()}
+    existing = {doc.get("title"): doc for doc in store.list_docs()}
     added = 0
     for item in load_public_cases(path):
         title = f"[公开案例:{item['case_id']}] {item['title']}"[:100]
         if title in existing:
+            # Safely enrich an older bundled record in place, but only when its
+            # original source URL still matches; never overwrite an edited note.
+            current = store.get_doc(existing[title]["id"])
+            marker = "来源网站性质："
+            source_marker = f"来源链接：{item['source_url']}"
+            if marker not in current.get("text", "") and source_marker in current.get("text", ""):
+                enriched = current["text"] + f"\n{marker}{item['source_authority_label']}\n来源域名：{item['source_host']}"
+                store.update_doc(
+                    doc_id=current["id"], title=current["title"], kind=current["kind"],
+                    series=current["series"], codes=current["codes"], text=enriched,
+                )
             continue
         store.create_doc(
             title=title,
@@ -79,7 +121,6 @@ def seed_public_cases(store, data_dir: str | Path, fallback_dir: str | Path | No
             codes=[item["code"]],
             text=_case_text(item),
         )
-        existing.add(title)
         added += 1
     if added:
         log.info("seeded %d source-attributed public inverter cases", added)
