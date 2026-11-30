@@ -64,12 +64,26 @@ def _entry_source_rank(origin: str) -> int:
 
 
 def _site_search(codes: list[str], entries: list[dict], text: str, series_id: str | None, limit: int, params: list[str] | None = None) -> list[dict]:
+    # Carry brand/model context into the document query. The selected series is
+    # a hard filter; when no model is selected, only a single unambiguous series
+    # from the exact-code entries may be added as query context.
+    series_info = {norm(item.get("id", "")): item for item in kb.series_list()}
+    selected_info = series_info.get(norm(series_id or ""), {})
     names = " ".join(e.get("name", "") for e in entries[:3])
+    candidate_series = {norm(e.get("series", "")) for e in entries if e.get("series")}
+    candidate_brands = {norm(e.get("brand", "")) for e in entries if e.get("brand")}
+    scope_terms = []
+    if series_id:
+        scope_terms.extend([series_id, selected_info.get("title", ""), selected_info.get("brand", "")])
+    elif len(candidate_series) == 1:
+        only_series = next(iter(candidate_series))
+        info = series_info.get(only_series, {})
+        scope_terms.extend([info.get("id", ""), info.get("title", ""), info.get("brand", "")])
+    query_text = " ".join([text, names, *scope_terms]).strip()
     results = store.search(
-        codes, f"{text} {names}".strip(), series_id, limit,
+        codes, query_text, series_id, max(limit * 3, limit),
         params=_fault_params(entries) if params is None else params, snippet_size=550 if settings.small_model else 800,
     )
-    series_info = {norm(item.get("id", "")): item for item in kb.series_list()}
     source_rank = {"manual": 0, "case": 1, "wiring": 2, "drawing": 2, "note": 3}
     trust_labels = {
         "manual": "手册资料（核对厂家及版本）",
@@ -78,21 +92,57 @@ def _site_search(codes: list[str], entries: list[dict], text: str, series_id: st
         "drawing": "现场图纸资料",
         "note": "普通现场笔记",
     }
+    scoped_results = []
     for item in results:
-        info = series_info.get(norm(item.get("series", "")), {})
-        item["brand"] = info.get("brand", "")
+        item_series = norm(item.get("series", ""))
+        # Defend the model boundary here as well as in LocalStore: a generic or
+        # differently-scoped document must never leak into a selected-model result.
+        if series_id and item_series != norm(series_id):
+            continue
+        info = series_info.get(item_series, {})
+        brand = info.get("brand", "")
+        series_match = bool(item_series and item_series in candidate_series)
+        brand_match = bool(brand and norm(brand) in candidate_brands)
+        item["brand"] = brand
         item["model_scope"] = "已标注系列" if item.get("series") else "未标注型号（通用资料）"
         item["trust_label"] = trust_labels.get(item.get("kind"), "未分类资料")
         item["applicability_label"] = (
-            "与所选系列一致" if series_id and norm(item.get("series", "")) == norm(series_id)
+            "与所选系列一致" if series_id
+            else "与故障代码候选系列一致，仍需核对铭牌" if series_match
             else "已标注系列，使用前核对设备型号" if item.get("series")
             else "通用资料，不能据此确定型号参数"
         )
-        item["source_rank"] = source_rank.get(item.get("kind"), 4)
-    results.sort(key=lambda item: (item.get("source_rank", 4), -item.get("score", 0)))
-    for item in results:
-        item.pop("source_rank", None)
-    return results
+        item["_ranking_score"] = float(item.get("score", 0)) + (12 if series_match else 0) + (6 if brand_match else 0)
+        item["_source_rank"] = source_rank.get(item.get("kind"), 4)
+        scoped_results.append(item)
+    # Relevance and model applicability decide ordering; source authority is a
+    # tie-breaker, not an unconditional override of a much better fault match.
+    scoped_results.sort(key=lambda item: (-item["_ranking_score"], item["_source_rank"]))
+    for item in scoped_results:
+        item.pop("_ranking_score", None)
+        item.pop("_source_rank", None)
+    return scoped_results[:limit]
+
+
+def _rank_code_entries(entries: list, note: str, series_id: str | None) -> list:
+    """Rank duplicate exact-code entries by symptom fit, then source and model identity."""
+    symptom_order = {}
+    if note.strip():
+        matches = kb.search_text(note, series_id, limit=max(20, len(kb.entries)))
+        symptom_order = {
+            (entry.series, norm(entry.code), entry.id): rank
+            for rank, entry in enumerate(matches)
+        }
+    return sorted(
+        entries,
+        key=lambda entry: (
+            symptom_order.get((entry.series, norm(entry.code), entry.id), 10_000),
+            _entry_source_rank(entry.origin),
+            -entry.hits if entry.origin == "case" else 0,
+            norm(entry.brand),
+            norm(entry.series),
+        ),
+    )
 
 
 def _prepare_image(data: bytes) -> tuple[bytes, str]:
@@ -115,7 +165,7 @@ def _prepare_image(data: bytes) -> tuple[bytes, str]:
 def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note: str, image_reading: dict | None, fams: list[dict] | None = None, equipment_context: dict | None = None, conversation_history: list[dict] | None = None) -> str:
     ref = json.dumps(
         [
-            {k: e[k] for k in ("series", "code", "name", "cause", "remedy", "reset_label", "origin")}
+            {k: e[k] for k in ("brand", "series", "code", "name", "cause", "remedy", "reset_label", "origin")}
             for e in entries
         ],
         ensure_ascii=False,
@@ -498,7 +548,7 @@ async def diagnose(
         code_entries += hits
     # Apply source precedence only after exact code + series matching.
     # Pending cases are excluded by entry_objects(); approved cases follow curated manuals.
-    code_entries.sort(key=lambda e: (_entry_source_rank(e.origin), -e.hits if e.origin == "case" else 0))
+    code_entries = _rank_code_entries(code_entries, note, series_id)
     entries = list(code_entries)
     if note:
         # Symptoms complement code lookup: a correct code can still have several possible
