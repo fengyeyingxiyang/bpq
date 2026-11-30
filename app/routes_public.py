@@ -45,10 +45,11 @@ def _explicit_code_tokens(raw: str) -> list[str]:
         if not token:
             continue
         numeric = token.isdigit() and 2 <= len(token) <= 5
-        alpha = token.isupper() and token.isalnum() and 2 <= len(token) <= 10
+        alpha = token.isalpha() and 2 <= len(token) <= 10 and (token.isupper() or (token.islower() and len(token) <= 5))
         mixed = any(ch.isdigit() for ch in token) and bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9.\-]{1,15}", token))
-        if (numeric or alpha or mixed) and token not in out:
-            out.append(token)
+        normalized = token.upper() if alpha else token
+        if (numeric or alpha or mixed) and normalized not in out:
+            out.append(normalized)
     return out[:8]
 
 
