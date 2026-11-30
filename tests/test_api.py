@@ -41,7 +41,9 @@ def test_diagnose_code(client):
 
 
 def test_diagnose_searches_public_case_for_catalog_only_series(client):
-    from app.deps import store
+    from app.deps import settings, store
+    from app.public_cases import seed_public_cases
+    seed_public_cases(store, settings.data_dir)
     direct = store.search(["F0022"], "F0022", "MM440", limit=5)
     assert direct, store.stats()
     r = client.post("/api/diagnose", data={"code": "F0022", "series": "MM440"})
