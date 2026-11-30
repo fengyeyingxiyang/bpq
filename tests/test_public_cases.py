@@ -264,3 +264,17 @@ def test_inovance_md520_cases_use_official_commissioning_guide():
     from app.public_cases import _source_authority
     assert _source_authority("https://www.inovance.com/support/manual.pdf")[1] == "manufacturer_domain"
     assert _source_authority("https://www.inovance.eu/manual.pdf")[1] == "manufacturer_domain"
+
+
+def test_abb_acs580_2330_manual_case_declares_firmware_scope():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+    case = cases["abb-acs580-2330-manual"]
+
+    assert case["code"] == "2330"
+    assert case["evidence_grade"] == "A"
+    assert case["finding_status"] == "manual_diagnostic"
+    assert "3AXD50000016097 Rev G" in case["notes"]
+    assert "ASCKX version 2.14" in case["notes"]
+    assert "ASCK2" in case["notes"] and "ASCK4" in case["notes"]
+    assert "核对现场固件版本" in case["notes"]
