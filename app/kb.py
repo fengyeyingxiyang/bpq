@@ -189,9 +189,18 @@ class KnowledgeBase:
             return None
         if n in self._alias:
             return self._alias[n]
-        # e.g. "atv610hd15n4" contains both "atv61" and "atv610": the longest alias wins
-        hits = [(len(alias), sid) for alias, sid in self._alias.items() if alias in n]
-        return max(hits)[1] if hits else None
+        # A model string may contain a shorter family alias (ATV61 inside ATV610).
+        # Prefer the most specific aliases, but do not silently choose one when the
+        # input explicitly contains two different models (e.g. "ATV610 / ATV900").
+        hits = [(alias, sid) for alias, sid in self._alias.items() if alias and alias in n]
+        if not hits:
+            return None
+        specific = [
+            (alias, sid) for alias, sid in hits
+            if not any(len(other) > len(alias) and alias in other for other, _ in hits)
+        ]
+        series_ids = {sid for _, sid in specific}
+        return next(iter(series_ids)) if len(series_ids) == 1 else None
 
     def series_list(self) -> list[dict]:
         return [dict(s) for s in self.series.values()]
