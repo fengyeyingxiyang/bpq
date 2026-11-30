@@ -65,46 +65,42 @@ def guess_brand(text: str) -> str:
 def detect_brand_series(filename: str, pages: list[dict]) -> tuple[str, str]:
     """Best guess (brand, series); ambiguous multi-model documents stay unscoped."""
     head = " ".join(p.get("text", "") for p in pages[:6])[:12000]
-    sources = ((filename or "", 5), (head, 1))
 
-    # Acronyms such as ABB must be whole tokens: matching "abb" inside an
-    # unrelated filename is not sufficient evidence to classify a manual.
-    brand_scores: Counter = Counter()
+    def model_candidates(source: str) -> set[tuple[str, str]]:
+        # Underscores are common filename separators, not part of model names.
+        searchable = re.sub(r"_+", " ", source or "")
+        found: set[tuple[str, str]] = set()
+        for brand, (_, patterns) in BRANDS.items():
+            for pattern in patterns:
+                for match in re.finditer(pattern, searchable, re.I):
+                    model = re.sub(r"[\s\-]+", "", match.group(0)).upper()
+                    if model:
+                        found.add((brand, model))
+        return found
+
+    # A model in the filename is stronger than incidental model references in
+    # the body. If the filename itself names multiple products, do not guess.
+    candidates = model_candidates(filename)
+    if not candidates:
+        candidates = model_candidates(head)
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    if candidates:
+        brands = {brand for brand, _ in candidates}
+        return (next(iter(brands)), "") if len(brands) == 1 else ("", "")
+
+    # No model could be read. Fall back to unambiguous whole-token brand names.
+    scores: Counter = Counter()
     for brand, (keys, _) in BRANDS.items():
         for key in keys:
             rx = re.compile(rf"(?<![A-Za-z0-9]){re.escape(key)}(?![A-Za-z0-9])", re.I)
-            for source, weight in sources:
-                brand_scores[brand] += min(len(rx.findall(source)), 6) * weight
-
-    model_scores: Counter = Counter()
-    for brand, (_, patterns) in BRANDS.items():
-        for rx in patterns:
-            for source, weight in sources:
-                for match in re.finditer(rx, source, re.I):
-                    model = re.sub(r"[\s\-]+", "", match.group(0)).upper()
-                    if model:
-                        model_scores[(brand, model)] += weight
-
-    best_brand = ""
-    if brand_scores:
-        top_brand_score = max(brand_scores.values())
-        top_brands = [brand for brand, score in brand_scores.items() if score == top_brand_score]
-        if top_brand_score >= 2 and len(top_brands) == 1:
-            best_brand = top_brands[0]
-
-    if not model_scores:
-        return best_brand, ""
-    top_model_score = max(model_scores.values())
-    top_models = [key for key, score in model_scores.items() if score == top_model_score]
-    if len(top_models) != 1:
-        # Multiple equally-supported product families in one document: do not
-        # assign the entire manual to whichever brand happens to be listed first.
-        return best_brand, ""
-
-    model_brand, model_series = top_models[0]
-    # A uniquely identified model is stronger evidence than incidental cover
-    # text mentioning other manufacturers.
-    return model_brand, model_series
+            scores[brand] += min(len(rx.findall(filename or "")), 6) * 5
+            scores[brand] += min(len(rx.findall(head)), 6)
+    if not scores:
+        return "", ""
+    top = max(scores.values())
+    winners = [brand for brand, score in scores.items() if score == top]
+    return (winners[0], "") if top >= 2 and len(winners) == 1 else ("", "")
 
 
 # --------------------------------------------------------------------------- locating fault tables
