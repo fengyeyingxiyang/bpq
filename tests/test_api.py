@@ -41,6 +41,9 @@ def test_diagnose_code(client):
 
 
 def test_diagnose_searches_public_case_for_catalog_only_series(client):
+    from app.deps import store
+    direct = store.search(["F0022"], "F0022", "MM440", limit=5)
+    assert direct, store.stats()
     r = client.post("/api/diagnose", data={"code": "F0022", "series": "MM440"})
     j = r.json()
     assert r.status_code == 200
@@ -50,7 +53,7 @@ def test_diagnose_searches_public_case_for_catalog_only_series(client):
     assert any(
         item["series"] == "MM440" and "F0022" in item["snippet"]
         for item in j["notes"]
-    ), j
+    ), {"notes": j["notes"], "warnings": j["warnings"], "series": j["series"], "codes": j["codes"]}
 
 
 def test_diagnose_infers_series_from_explicit_model_in_note(client):
