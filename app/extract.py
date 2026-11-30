@@ -29,10 +29,10 @@ log = logging.getLogger("extract")
 # --------------------------------------------------------------------------- brand / series
 # brand -> (keywords found in file name / cover text, regexes for model names)
 BRANDS: dict[str, tuple[list[str], list[str]]] = {
-    "施耐德": (["schneider", "施耐德", "altivar"], [r"ATV\s?\d{2,3}[A-Z]?\d{0,2}"]),
+    "施耐德": (["schneider", "施耐德", "altivar"], [r"ATV\s?\d{2,3}"]),
     "ABB": (["abb"], [r"ACS\s?\d{3,4}", r"ACH\s?\d{3}", r"ACQ\s?\d{3}"]),
     "丹佛斯": (["danfoss", "丹佛斯", "vlt"], [r"FC[\s\-]?\d{3}", r"VLT\s?[A-Za-z ]{0,12}\d{3,4}"]),
-    "西门子": (["siemens", "西门子", "sinamics", "micromaster"], [r"SINAMICS\s+[A-Z]\d{2,3}", r"G1[12]0", r"MICROMASTER\s?\d{3}", r"V20"]),
+    "西门子": (["siemens", "西门子", "sinamics", "micromaster"], [r"SINAMICS\s+[A-Z]\d{2,3}", r"G1[12]0", r"MICROMASTER\s?\d{3}", r"MM\s?\d{3}", r"V20"]),
     "台达": (["delta", "台达"], [r"VFD[\s\-]?[A-Z]{1,3}\d{0,3}", r"C2000\+?", r"MS300"]),
     "汇川": (["inovance", "汇川"], [r"MD\d{3}[A-Z]?", r"NICE\d*", r"CS\d{3}"]),
     "英威腾": (["invt", "英威腾", "goodrive"], [r"GD\d{2,3}[A-Z\-]*", r"Goodrive\s?\d+"]),
@@ -57,7 +57,7 @@ def guess_brand(text: str) -> str:
     for brand, (keys, rxs) in BRANDS.items():
         if any(k == low or low.startswith(k + " ") for k in keys):
             return brand
-        if any(re.fullmatch(rx, t, re.I) for rx in rxs):
+        if any(re.match(rx, t, re.I) for rx in rxs):
             return brand
     return ""
 
