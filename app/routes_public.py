@@ -126,18 +126,21 @@ def _site_search(codes: list[str], entries: list[dict], text: str, series_id: st
 
 def _rank_code_entries(entries: list, note: str, series_id: str | None) -> list:
     """Rank duplicate exact-code entries by symptom fit, then source and model identity."""
+    # Use object identity for the symptom ranking map. Entry IDs are not
+    # guaranteed to be globally unique across imported/local records; keying by
+    # (series, code, id) can silently overwrite a better match.
     symptom_order = {}
     if note.strip():
         matches = kb.search_text(note, series_id, limit=max(20, len(kb.entries)))
-        symptom_order = {
-            (entry.series, norm(entry.code), entry.id): rank
-            for rank, entry in enumerate(matches)
-        }
+        symptom_order = {id(entry): rank for rank, entry in enumerate(matches)}
     return sorted(
         entries,
         key=lambda entry: (
+            # A close symptom match must beat a generic manual entry for the
+            # same code. Source authority remains the tie-breaker when symptom
+            # relevance is equal or unavailable.
+            symptom_order.get(id(entry), 10_000),
             _entry_source_rank(entry.origin),
-            symptom_order.get((entry.series, norm(entry.code), entry.id), 10_000),
             -entry.hits if entry.origin == "case" else 0,
             norm(entry.brand),
             norm(entry.series),
