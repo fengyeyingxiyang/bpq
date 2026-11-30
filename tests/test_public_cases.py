@@ -33,12 +33,30 @@ def test_load_public_cases_requires_source_and_unique_ids(tmp_path):
     path = tmp_path / "cases.jsonl"
     item = _record()
     path.write_text(json.dumps(item, ensure_ascii=False) + "\n", encoding="utf-8")
-    assert load_public_cases(path)[0]["case_id"] == item["case_id"]
+    loaded = load_public_cases(path)[0]
+    assert loaded["case_id"] == item["case_id"]
+    assert loaded["source_authority"] == "manufacturer_domain"
+    assert loaded["source_authority_label"].startswith("厂家官方域名")
 
     item["source_url"] = ""
     path.write_text(json.dumps(item, ensure_ascii=False) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="missing fields"):
         load_public_cases(path)
+
+
+def test_source_host_classification_does_not_trust_third_party_mirrors(tmp_path):
+    from app.public_cases import _source_authority
+
+    assert _source_authority("https://support.industry.siemens.com/manual.pdf")[1] == "manufacturer_domain"
+    assert _source_authority("https://www.ad.siemens.com.cn/thread/1")[1] == "community"
+    host, authority, label = _source_authority("https://device.report/manual.pdf")
+    assert host == "device.report"
+    assert authority == "third_party_host"
+    assert "第三方" in label
+    with pytest.raises(ValueError, match="https"):
+        _source_authority("http://support.industry.siemens.com/manual.pdf")
+    with pytest.raises(ValueError, match="credentials"):
+        _source_authority("https://user:pass@support.industry.siemens.com/manual.pdf")
 
 
 def test_seed_public_cases_is_idempotent_and_searchable(tmp_path):
@@ -55,7 +73,27 @@ def test_seed_public_cases_is_idempotent_and_searchable(tmp_path):
     results = store.search(["F0022"], "MM440 I/O板 接触不良 运行间歇", "MM440", limit=5)
     assert results
     assert any("mm440-f0022-test" in result.get("snippet", "") for result in results)
+    assert any("厂家官方域名" in result.get("snippet", "") for result in results)
 
+
+
+def test_seed_enriches_legacy_public_case_without_overwriting_user_edits(tmp_path):
+    data_dir = tmp_path / "data"
+    cases_dir = data_dir / "cases"
+    cases_dir.mkdir(parents=True)
+    path = cases_dir / "public_inverter_cases.jsonl"
+    item = _record()
+    path.write_text(json.dumps(item, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    store = LocalStore(tmp_path / "local")
+    title = f"[公开案例:{item['case_id']}] {item['title']}"[:100]
+    old_text = f"来源链接：{item['source_url']}\n管理员补充：保留这条修改"
+    store.create_doc(title=title, kind="case", series=item["series"], codes=[item["code"]], text=old_text)
+    assert seed_public_cases(store, data_dir) == 0
+    docs = store.list_docs()
+    enriched = store.get_doc(next(x["id"] for x in docs if x["title"] == title))
+    assert "管理员补充：保留这条修改" in enriched["text"]
+    assert "来源网站性质：厂家官方域名" in enriched["text"]
 
 
 def test_case_index_includes_field_relevance_and_equipment_tags(tmp_path):
