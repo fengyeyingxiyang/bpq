@@ -21,6 +21,7 @@ from .deps import accounts, diagnoses, equip, events, expert, flows, kb, llm, lo
 from .core import _check_rate, _site, public
 from .config import data_file
 from .public_cases import load_public_cases
+from .kb import norm
 
 
 _PARAM_RE = re.compile(r"\[([^\]\[]{2,40})\]\s*([A-Za-z][A-Za-z0-9]{1,6})?")
