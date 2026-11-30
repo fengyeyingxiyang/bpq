@@ -31,8 +31,8 @@ log = logging.getLogger("extract")
 BRANDS: dict[str, tuple[list[str], list[str]]] = {
     "施耐德": (["schneider", "施耐德", "altivar"], [r"ATV\s?\d{2,3}"]),
     "ABB": (["abb"], [r"ACS\s?\d{3,4}", r"ACH\s?\d{3}", r"ACQ\s?\d{3}"]),
-    "丹佛斯": (["danfoss", "丹佛斯", "vlt"], [r"FC[\s\-]?\d{3}", r"VLT\s?[A-Za-z ]{0,12}\d{3,4}"]),
-    "西门子": (["siemens", "西门子", "sinamics", "micromaster"], [r"SINAMICS\s+[A-Z]\d{2,3}", r"G1[12]0", r"MICROMASTER\s?\d{3}", r"MM\s?\d{3}", r"V20"]),
+    "丹佛斯": (["danfoss", "丹佛斯", "vlt"], [r"FC[\s\-]?\d{3}"]),
+    "西门子": (["siemens", "西门子", "sinamics", "micromaster"], [r"SINAMICS\s+S\d{2,3}", r"G1[12]0C?", r"(?:SINAMICS\s+)?GH\s?180(?:\s+6SR5)?", r"MICROMASTER\s?\d{3}", r"MM\s?\d{3}", r"V20"]),
     "台达": (["delta", "台达"], [r"VFD[\s\-]?[A-Z]{1,3}\d{0,3}", r"C2000\+?", r"MS300"]),
     "汇川": (["inovance", "汇川"], [r"MD\d{3}[A-Z]?", r"NICE\d*", r"CS\d{3}"]),
     "英威腾": (["invt", "英威腾", "goodrive"], [r"GD\d{2,3}[A-Z\-]*", r"Goodrive\s?\d+"]),
@@ -63,30 +63,47 @@ def guess_brand(text: str) -> str:
 
 
 def detect_brand_series(filename: str, pages: list[dict]) -> tuple[str, str]:
-    """Best guess (brand, series) from the file name (weight 5) and the first pages; '' when unsure."""
-    head = " ".join(p["text"] for p in pages[:6])[:12000]
-    low_name, low_head = filename.lower(), head.lower()
-    best, best_score = "", 0
+    """Best guess (brand, series); ambiguous multi-model documents stay unscoped."""
+    head = " ".join(p.get("text", "") for p in pages[:6])[:12000]
+
+    def model_candidates(source: str) -> set[tuple[str, str]]:
+        # Underscores are common filename separators, not part of model names.
+        searchable = re.sub(r"_+", " ", source or "")
+        found: set[tuple[str, str]] = set()
+        for brand, (_, patterns) in BRANDS.items():
+            for pattern in patterns:
+                # Model aliases may be prefixes of longer identifiers, but
+                # must start at a token boundary (CS880 inside ACS880 is not MD/CS).
+                bounded = rf"(?<![A-Za-z0-9])(?:{pattern})"
+                for match in re.finditer(bounded, searchable, re.I):
+                    model = re.sub(r"[\s\-]+", "", match.group(0)).upper()
+                    if model:
+                        found.add((brand, model))
+        return found
+
+    # A model in the filename is stronger than incidental model references in
+    # the body. If the filename itself names multiple products, do not guess.
+    candidates = model_candidates(filename)
+    if not candidates:
+        candidates = model_candidates(head)
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    if candidates:
+        brands = {brand for brand, _ in candidates}
+        return (next(iter(brands)), "") if len(brands) == 1 else ("", "")
+
+    # No model could be read. Fall back to unambiguous whole-token brand names.
+    scores: Counter = Counter()
     for brand, (keys, _) in BRANDS.items():
-        score = sum(5 * low_name.count(k) + min(low_head.count(k), 6) for k in keys)
-        if score > best_score:
-            best, best_score = brand, score
-    if best_score < 2:
-        best = ""
-    series = ""
-    brands = [best] if best else list(BRANDS)
-    for brand in brands:
-        counts: Counter = Counter()
-        for rx in BRANDS[brand][1]:
-            for src, w in ((filename, 5), (head, 1)):
-                for m in re.finditer(rx, src, re.I):
-                    counts[re.sub(r"[\s\-]+", "", m.group(0)).upper()] += w
-        if counts:
-            series = counts.most_common(1)[0][0]
-            if not best:
-                best = brand
-            break
-    return best, series
+        for key in keys:
+            rx = re.compile(rf"(?<![A-Za-z0-9]){re.escape(key)}(?![A-Za-z0-9])", re.I)
+            scores[brand] += min(len(rx.findall(filename or "")), 6) * 5
+            scores[brand] += min(len(rx.findall(head)), 6)
+    if not scores:
+        return "", ""
+    top = max(scores.values())
+    winners = [brand for brand, score in scores.items() if score == top]
+    return (winners[0], "") if top >= 2 and len(winners) == 1 else ("", "")
 
 
 # --------------------------------------------------------------------------- locating fault tables
