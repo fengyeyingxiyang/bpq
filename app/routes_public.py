@@ -59,6 +59,10 @@ def _fault_params(entries: list[dict]) -> list[str]:
     return out[:12]
 
 
+def _entry_source_rank(origin: str) -> int:
+    return {"manual": 0, "case": 1, "local": 2, "auto": 3}.get(origin, 4)
+
+
 def _site_search(codes: list[str], entries: list[dict], text: str, series_id: str | None, limit: int, params: list[str] | None = None) -> list[dict]:
     names = " ".join(e.get("name", "") for e in entries[:3])
     results = store.search(
@@ -66,10 +70,28 @@ def _site_search(codes: list[str], entries: list[dict], text: str, series_id: st
         params=_fault_params(entries) if params is None else params, snippet_size=550 if settings.small_model else 800,
     )
     series_info = {norm(item.get("id", "")): item for item in kb.series_list()}
+    source_rank = {"manual": 0, "case": 1, "wiring": 2, "drawing": 2, "note": 3}
+    trust_labels = {
+        "manual": "手册资料（核对厂家及版本）",
+        "case": "案例资料（核对来源及适用条件）",
+        "wiring": "现场接线资料",
+        "drawing": "现场图纸资料",
+        "note": "普通现场笔记",
+    }
     for item in results:
         info = series_info.get(norm(item.get("series", "")), {})
         item["brand"] = info.get("brand", "")
         item["model_scope"] = "已标注系列" if item.get("series") else "未标注型号（通用资料）"
+        item["trust_label"] = trust_labels.get(item.get("kind"), "未分类资料")
+        item["applicability_label"] = (
+            "与所选系列一致" if series_id and norm(item.get("series", "")) == norm(series_id)
+            else "已标注系列，使用前核对设备型号" if item.get("series")
+            else "通用资料，不能据此确定型号参数"
+        )
+        item["source_rank"] = source_rank.get(item.get("kind"), 4)
+    results.sort(key=lambda item: (item.get("source_rank", 4), -item.get("score", 0)))
+    for item in results:
+        item.pop("source_rank", None)
     return results
 
 
@@ -360,7 +382,7 @@ def _conversation_fallback(entries: list[dict], notes: list[dict], fams: list[di
     if notes:
         n = notes[0]
         where = f" · 第{n['page']}页" if n.get("page") else ""
-        lines.append(f"**相关本厂资料**：{n.get('title', '现场资料')}{where}：{str(n.get('snippet', ''))[:240]}")
+        lines.append(f"**相关本厂资料**：{n.get('title', '现场资料')}（{n.get('trust_label', n.get('kind_label', '资料'))}；{n.get('applicability_label', n.get('model_scope', '型号范围待核对'))}）{where}：{str(n.get('snippet', ''))[:240]}")
 
     question = ""
     if fams:
@@ -474,9 +496,9 @@ async def diagnose(
         if series_id and not any(entry.series == series_id for entry in hits):
             codes_missing_in_series.append(fault_code)
         code_entries += hits
-    # Within exact-code hits, keep approved on-site repair cases first; never
-    # let a case matched only by symptom text outrank an exact code/model match.
-    code_entries.sort(key=lambda e: (e.origin != "case", -e.hits if e.origin == "case" else 0))
+    # Apply source precedence only after exact code + series matching.
+    # Pending cases are excluded by entry_objects(); approved cases follow curated manuals.
+    code_entries.sort(key=lambda e: (_entry_source_rank(e.origin), -e.hits if e.origin == "case" else 0))
     entries = list(code_entries)
     if note:
         # Symptoms complement code lookup: a correct code can still have several possible
