@@ -40,6 +40,29 @@ def test_diagnose_code(client):
     assert "OCF" in j["answer"]
 
 
+def test_diagnose_infers_series_from_explicit_model_in_note(client):
+    r = client.post(
+        "/api/diagnose",
+        data={"code": "OCF", "note": "设备型号 ATV600，运行时报 OCF"},
+    )
+    j = r.json()
+    assert r.status_code == 200
+    assert j["series"] == "ATV600" and j["series_inferred"] is True
+    assert j["entries"] and all(item["series"] == "ATV600" for item in j["entries"])
+    assert any("识别到设备系列" in warning for warning in j["warnings"])
+
+
+def test_explicit_series_selection_overrides_model_text(client):
+    r = client.post(
+        "/api/diagnose",
+        data={"code": "OCF", "series": "ATV600", "note": "设备型号 ATV320"},
+    )
+    j = r.json()
+    assert r.status_code == 200
+    assert j["series"] == "ATV600" and j["series_inferred"] is False
+    assert j["entries"] and all(item["series"] == "ATV600" for item in j["entries"])
+
+
 def test_diagnose_unknown_code(client):
     j = client.post("/api/diagnose", data={"code": "ZZZZ9"}).json()
     assert j["mode"] == "none" and j["entries"] == []

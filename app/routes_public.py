@@ -398,6 +398,16 @@ async def diagnose(
     if device and not series_id and device.get("series"):
         series_id = kb.resolve_series(device["series"])
     warnings: list[str] = []
+    # If the user did not select a series or equipment record, infer it only
+    # from an explicit model alias present in the entered code/symptom text.
+    # A deliberate UI selection or equipment binding always takes precedence.
+    inferred_series = False
+    if not series_id:
+        detected_series = kb.resolve_series(f"{code} {note}")
+        if detected_series:
+            series_id = detected_series
+            inferred_series = True
+            warnings.append(f"已从输入内容识别到设备系列：{series_id}。如型号不符，请手动选择正确系列。")
     image_reading: dict | None = None
     img_bytes: bytes | None = None
     img_mime = "image/jpeg"
@@ -537,6 +547,7 @@ async def diagnose(
             "approximate": bool(approx and not codes),
             "approximate_codes": approx if not codes else [],
             "series": series_id,
+            "series_inferred": inferred_series,
             "image_reading": image_reading,
             "answer": answer,
             "safety": SAFETY_NOTE,
