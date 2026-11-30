@@ -534,9 +534,9 @@ async def diagnose(
     # known only to the site/public-case archive; dropping the latter would make
     # retrieval depend on whether the first token happened to be in the KB.
     explicit_tokens = _explicit_code_tokens(code)
-    known_tokens = {re.sub(r"[\\s\\-_.]", "", item).lower() for item in codes + approx}
+    known_tokens = {item.lower().replace(" ", "").replace("-", "").replace("_", "").replace(".", "") for item in codes + approx}
     for token in explicit_tokens:
-        key = re.sub(r"[\\s\\-_.]", "", token).lower()
+        key = token.lower().replace(" ", "").replace("-", "").replace("_", "").replace(".", "")
         if key not in known_tokens:
             codes.append(token)
             known_tokens.add(key)
