@@ -31,7 +31,7 @@ log = logging.getLogger("extract")
 BRANDS: dict[str, tuple[list[str], list[str]]] = {
     "施耐德": (["schneider", "施耐德", "altivar"], [r"ATV\s?\d{2,3}"]),
     "ABB": (["abb"], [r"ACS\s?\d{3,4}", r"ACH\s?\d{3}", r"ACQ\s?\d{3}"]),
-    "丹佛斯": (["danfoss", "丹佛斯", "vlt"], [r"FC[\s\-]?\d{3}", r"VLT\s?[A-Za-z ]{0,12}\d{3,4}"]),
+    "丹佛斯": (["danfoss", "丹佛斯", "vlt"], [r"FC[\s\-]?\d{3}"]),
     "西门子": (["siemens", "西门子", "sinamics", "micromaster"], [r"SINAMICS\s+S\d{2,3}", r"G1[12]0C?", r"(?:SINAMICS\s+)?GH\s?180(?:\s+6SR5)?", r"MICROMASTER\s?\d{3}", r"MM\s?\d{3}", r"V20"]),
     "台达": (["delta", "台达"], [r"VFD[\s\-]?[A-Z]{1,3}\d{0,3}", r"C2000\+?", r"MS300"]),
     "汇川": (["inovance", "汇川"], [r"MD\d{3}[A-Z]?", r"NICE\d*", r"CS\d{3}"]),
