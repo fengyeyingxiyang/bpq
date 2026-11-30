@@ -134,3 +134,59 @@ def test_bundled_case_evidence_grades_follow_declared_source_levels():
             assert case["evidence_grade"] == "C", case["case_id"]
         elif case["finding_status"] in faq_statuses:
             assert case["evidence_grade"] == "B", case["case_id"]
+
+
+def test_public_cases_keep_alarm_codes_aligned_with_original_sources():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+
+    # The repair-shop article documents F0001 during bench diagnosis; it does
+    # not report F0022 as the original field alarm.
+    repair = cases["siemens-mm440-repair-f0001-11kw"]
+    assert repair["code"] == "F0001"
+    assert "F0022" not in repair["code"]
+
+    # Danfoss Alarm 14 is supported by an official FC 301/FC 302 guide.
+    danfoss = cases["danfoss-fc302-alarm14-manual"]
+    assert danfoss["evidence_grade"] == "A"
+    assert danfoss["source_authority"] == "manufacturer_domain"
+    assert "assets.danfoss.com" in danfoss["source_url"]
+
+    # ABB documents A2B3 as a warning; parameter 31.20 can make it trip as 2330.
+    abb = cases["acs880-a2b3-abb-fw-manual-2026"]
+    assert abb["code"] == "A2B3 / 2330"
+    assert "31.20" in abb["notes"]
+
+
+def test_invt_gd200a_eth1_and_eth2_are_separate_source_defined_cases():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+    eth1 = cases["invt-gd200a-earth-fault-manual"]
+    eth2 = cases["invt-gd200a-eth2-ground-fault-manual"]
+
+    assert eth1["code"] == "ETH1"
+    assert "电流检测回路" in eth1["finding"]
+    eth1_search_fields = " ".join([eth1["title"], eth1["symptom"], *eth1["checks"], eth1["finding"], eth1["repair"], eth1["notes"]])
+    assert "ETH2" not in eth1_search_fields
+    assert eth2["code"] == "ETH2"
+    assert "功率设定" in eth2["finding"]
+    assert eth1["source_url"] == eth2["source_url"]
+    assert eth1["evidence_grade"] == eth2["evidence_grade"] == "A"
+
+
+def test_siemens_mm4_support_faqs_are_grade_b_not_manual_grade_a():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+    faq_ids = {
+        "siemens-mm440-f0022-01", "siemens-mm440-f0022-02",
+        "siemens-mm440-f0022-03", "siemens-mm440-f0022-04",
+        "siemens-mm440-f0022-05", "siemens-mm440-f0022-06",
+        "siemens-mm440-f0003-01", "siemens-mm440-f0003-02",
+        "siemens-mm440-f0001-03", "siemens-mm440-f0001-04",
+        "siemens-mm440-f0001-05", "mm440-f0003-manufacturer-guidance-2026",
+    }
+    assert all(cases[case_id]["evidence_grade"] == "B" for case_id in faq_ids)
+    assert all(cases[case_id]["finding_status"] == "manufacturer_faq_guidance" for case_id in faq_ids)
+
+    # The separately sourced MM440 parameter manual remains a grade-A document.
+    assert cases["siemens-mm440-f0002-01"]["evidence_grade"] == "A"
