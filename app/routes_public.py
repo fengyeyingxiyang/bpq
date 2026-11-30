@@ -136,8 +136,8 @@ def _rank_code_entries(entries: list, note: str, series_id: str | None) -> list:
     return sorted(
         entries,
         key=lambda entry: (
-            symptom_order.get((entry.series, norm(entry.code), entry.id), 10_000),
             _entry_source_rank(entry.origin),
+            symptom_order.get((entry.series, norm(entry.code), entry.id), 10_000),
             -entry.hits if entry.origin == "case" else 0,
             norm(entry.brand),
             norm(entry.series),
