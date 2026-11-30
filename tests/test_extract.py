@@ -67,6 +67,22 @@ def test_detect_brand_and_series():
     assert ex.detect_brand_series("random.pdf", pages("hello world"))[0] == ""
 
 
+def test_detect_brand_series_does_not_guess_between_multiple_models():
+    # Both brands and both model families are explicitly present in the filename.
+    assert ex.detect_brand_series("ABB_ACS880_SIEMENS_G120_manual.pdf", []) == ("", "")
+
+    # Filename evidence is stronger than incidental references in the manual text.
+    brand, series = ex.detect_brand_series(
+        "ABB_ACS880_manual.pdf",
+        pages("Compatibility note: Siemens G120 may be used in another installation."),
+    )
+    assert (brand, series) == ("ABB", "ACS880")
+
+
+def test_brand_acronym_must_be_a_whole_token():
+    assert ex.detect_brand_series("crabbed_notes.pdf", pages("grabber operation"))[0] == ""
+
+
 def test_locate_and_parse_schneider_cn():
     style, pg = ex.locate_pages(SCHNEIDER_CN)
     assert style == "alpha" and set(pg) >= {2, 3}
