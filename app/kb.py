@@ -138,7 +138,7 @@ class KnowledgeBase:
             return {}
 
         case_counts: Counter = Counter()
-        case_series: set[str] = set()
+        known_case_series: set[str] = set()
         cases_path = self._catalog_path("cases/public_inverter_cases.jsonl")
         if cases_path:
             try:
@@ -149,7 +149,7 @@ class KnowledgeBase:
                     series = str(item.get("series", "")).strip()
                     if series:
                         case_counts[series] += 1
-                        case_series.add(series)
+                        known_case_series.add(series)
             except (OSError, ValueError) as exc:
                 log.warning("public case counts unavailable for model selector: %s", exc)
 
@@ -166,7 +166,7 @@ class KnowledgeBase:
             # Reuse the canonical series used by searchable public cases where
             # a longer catalog label describes the same family (e.g. MICROMASTER MM440).
             matched_cases = {
-                case_series for case_series in case_series
+                case_series for case_series in known_case_series
                 if norm(case_series) in raw_norm or raw_norm in norm(case_series)
                 or ("gh180" in raw_norm and "gh180" in norm(case_series))
             }
@@ -185,10 +185,10 @@ class KnowledgeBase:
                     canonical = raw_series
                     # Product names in the fleet catalog often include a family
                     # prefix; normalize only well-known, unambiguous identifiers.
-                    for pattern in (r"MM\s?\d{3}", r"G1[12]0C?", r"ACS\s?\d{3,4}", r"FC\s?\d{3}", r"MD\\d{3}[A-Z]?", r"GD\\d{2,3}[A-Z]?"):
+                    for pattern in (r"MM\s?\d{3}", r"G1[12]0C?", r"ACS\s?\d{3,4}", r"FC\s?\d{3}", r"MD\d{3}[A-Z]?", r"GD\d{2,3}[A-Z]?"):
                         match = re.search(pattern, raw_series, re.I)
                         if match:
-                            canonical = re.sub(r"[\\s-]+", "", match.group(0)).upper()
+                            canonical = re.sub(r"[\s-]+", "", match.group(0)).upper()
                             break
 
             count = case_counts.get(canonical, 0)
@@ -211,7 +211,7 @@ class KnowledgeBase:
             out[canonical].setdefault("aliases", [])
             out[canonical]["aliases"].append(raw_series)
             # Add a short family identifier extracted from the catalog label.
-            for pattern in (r"MM\s?\d{3}", r"G1[12]0C?", r"ACS\s?\d{3,4}", r"FC\s?\d{3}", r"MD\\d{3}[A-Z]?", r"GD\\d{2,3}[A-Z]?", r"PowerFlex\s?\d{2,3}"):
+            for pattern in (r"MM\s?\d{3}", r"G1[12]0C?", r"ACS\s?\d{3,4}", r"FC\s?\d{3}", r"MD\d{3}[A-Z]?", r"GD\d{2,3}[A-Z]?", r"PowerFlex\s?\d{2,3}"):
                 match = re.search(pattern, raw_series, re.I)
                 if match:
                     out[canonical]["aliases"].append(match.group(0))
