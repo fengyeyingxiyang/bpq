@@ -119,3 +119,35 @@ def test_search_text_respects_series_filter_for_chinese_queries(tmp_path):
 
     hits = kb.search_text("输出过流", series="DRIVE_B")
     assert hits and {entry.series for entry in hits} == {"DRIVE_B"}
+
+
+def test_strict_lookup_never_falls_back_to_another_series(tmp_path):
+    (tmp_path / "one.psv").write_text(
+        "# series: DRIVE_A\\nOCF|输出过电流|加速时电流过大|检查负载|\\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "two.psv").write_text(
+        "# series: DRIVE_B\\nOBF|直流母线过压|减速时间过短|检查制动回路|\\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.lookup("OBF", "DRIVE_A")  # legacy lookup remains backward compatible
+    assert kb.lookup("OBF", "DRIVE_A", strict=True) == []
+    assert kb.lookup("OBF", "DRIVE_B", strict=True)[0].series == "DRIVE_B"
+
+
+def test_extract_codes_respects_selected_series(tmp_path):
+    (tmp_path / "one.psv").write_text(
+        "# series: DRIVE_A\\nOCF|输出过电流|加速时电流过大|检查负载|\\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "two.psv").write_text(
+        "# series: DRIVE_B\\nOBF|直流母线过压|减速时间过短|检查制动回路|\\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.extract_codes("OBF", "DRIVE_A") == ([], [])
+    assert kb.extract_codes("OBF", "DRIVE_B") == (["OBF"], [])
+    assert kb.extract_codes("OCFF", "DRIVE_A") == (["OCF"], [])
