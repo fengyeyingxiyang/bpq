@@ -772,26 +772,20 @@ class LocalStore:
                     continue
                 if series and doc_series and norm(doc_series) == norm(series):
                     score += 3
-                if doc["kind"] in local_kinds and doc["kind"] != "case":
-                    score += 4  # local wiring/drawings/notes provide site-specific context
-                elif doc["kind"] == "case":
-                    # A case must earn its place through code/symptom relevance.
-                    # Do not give every case a blanket boost: weak community or
-                    # third-party material must not outrank a matching manual.
+                if doc["kind"] == "case":
+                    # Local, ungraded plant cases retain their site-specific
+                    # priority. Public cases are ranked by their source evidence.
                     case_meta = doc.get("text", "")
-                    official = "来源网站性质：厂家官方域名" in case_meta
-                    grade_a = "证据等级：A" in case_meta
-                    grade_b = "证据等级：B" in case_meta
-                    if "证据等级：" not in case_meta:
-                        # Locally recorded plant cases have no public-source
-                        # grade; retain their site-specific value.
-                        score += 4
-                    elif official and grade_a:
+                    if "来源网站性质：第三方网站" in case_meta or "来源网站性质：社区资料" in case_meta:
+                        score -= 20
+                    elif "证据等级：A" in case_meta and "来源网站性质：厂家官方域名" in case_meta:
                         score += 3
-                    elif official and grade_b:
+                    elif "证据等级：B" in case_meta and "来源网站性质：厂家官方域名" in case_meta:
                         score += 1
-                    elif "来源网站性质：社区资料" in case_meta or "来源网站性质：第三方网站" in case_meta:
-                        score -= 10
+                    elif "证据等级：" not in case_meta:
+                        score += 4
+                elif doc["kind"] in local_kinds:
+                    score += 4  # local wiring/drawings/notes provide site-specific context
                 key = (it["doc_id"], it["page"] if it["page"] is not None else "doc")
                 best[key] = (score, {
                     "item": it,
