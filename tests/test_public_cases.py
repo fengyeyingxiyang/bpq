@@ -30,6 +30,22 @@ def _record(case_id="mm440-f0022-test"):
     }
 
 
+
+def test_case_search_index_includes_brand_series_model_and_fault_code(tmp_path):
+    from app.public_cases import _case_text
+
+    item = _record()
+    item.update({
+        "brand": "西门子",
+        "series": "MM440",
+        "model": "MICROMASTER 440 11kW",
+        "code": "F0003",
+    })
+    searchable = _case_text(item)
+    for expected in ("品牌：西门子", "系列：MM440", "具体型号：MICROMASTER 440 11kW", "故障代码：F0003"):
+        assert expected in searchable
+
+
 def test_load_public_cases_requires_source_and_unique_ids(tmp_path):
     path = tmp_path / "cases.jsonl"
     item = _record()
