@@ -724,7 +724,9 @@ class LocalStore:
             for it in self._items:
                 doc = self._docs[it["doc_id"]]
                 doc_series = doc.get("series") or ""
-                if series and doc_series and norm(doc_series) != norm(series):
+                # A selected model is a hard scope: documents without an
+                # explicit series cannot be assumed to apply to that model.
+                if series and (not doc_series or norm(doc_series) != norm(series)):
                     continue
                 body = it["text"]
                 score = 0.0
