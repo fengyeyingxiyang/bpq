@@ -166,6 +166,8 @@ def test_invt_gd200a_eth1_and_eth2_are_separate_source_defined_cases():
 
     assert eth1["code"] == "ETH1"
     assert "电流检测回路" in eth1["finding"]
+    eth1_search_fields = " ".join([eth1["title"], eth1["symptom"], *eth1["checks"], eth1["finding"], eth1["repair"], eth1["notes"]])
+    assert "ETH2" not in eth1_search_fields
     assert eth2["code"] == "ETH2"
     assert "功率设定" in eth2["finding"]
     assert eth1["source_url"] == eth2["source_url"]
