@@ -167,9 +167,11 @@ def test_new_drive_fault_guidance_is_searchable_and_source_attributed():
         "gd200a-oc1-invt-manual-2026",
         "md520-e0021-service-faq-2026",
         "acs880-a2b3-abb-fw-manual-2026",
-        "pf755-fault-12-13-rockwell-manual-2026",
+        "pf755-fault-12-hardware-overcurrent-manual-2026",
+        "pf755-fault-13-ground-fault-manual-2026",
         "fc360-live-zero-danfoss-guide-2026",
-        "md290-err06-07-overvoltage-guide",
+        "md290-err06-deceleration-overvoltage-guide",
+        "md290-err07-constant-speed-overvoltage-guide",
         "md520-e0051-bus-overvoltage-reference",
         "gh180-belt-dual-drive-loadshare-community-2026",
     }
@@ -178,4 +180,8 @@ def test_new_drive_fault_guidance_is_searchable_and_source_attributed():
     assert indexed["md520-e0021-service-faq-2026"]["evidence_grade"] == "C"
     assert indexed["gh180-belt-dual-drive-loadshare-community-2026"]["evidence_grade"] == "C"
     assert indexed["fc360-live-zero-danfoss-guide-2026"]["evidence_grade"] == "A"
+    assert indexed["pf755-fault-12-hardware-overcurrent-manual-2026"]["evidence_grade"] == "A"
+    assert indexed["pf755-fault-13-ground-fault-manual-2026"]["evidence_grade"] == "A"
+    assert indexed["md290-err06-deceleration-overvoltage-guide"]["evidence_grade"] == "C"
+    assert indexed["md290-err07-constant-speed-overvoltage-guide"]["evidence_grade"] == "C"
     assert indexed["g120c-f07801-manufacturer-manual-2026"]["site_priority"] == "计划投运参考"

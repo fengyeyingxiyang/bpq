@@ -190,3 +190,33 @@ def test_siemens_mm4_support_faqs_are_grade_b_not_manual_grade_a():
 
     # The separately sourced MM440 parameter manual remains a grade-A document.
     assert cases["siemens-mm440-f0002-01"]["evidence_grade"] == "A"
+
+
+def test_distinct_public_fault_codes_are_not_merged_in_searchable_case_text():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+
+    pairs = [
+        ("schneider-atv600-opf-01", "OPF1", "OPF2"),
+        ("schneider-atv600-opf2-three-phase-output-loss", "OPF2", "OPF1"),
+        ("schneider-atv900-opf-01", "OPF1", "OPF2"),
+        ("schneider-atv900-opf2-three-phase-output-loss", "OPF2", "OPF1"),
+        ("pf755-fault-12-hardware-overcurrent-manual-2026", "12", "13"),
+        ("pf755-fault-13-ground-fault-manual-2026", "13", "12"),
+        ("md290-err06-deceleration-overvoltage-guide", "Err06", "Err07"),
+        ("md290-err07-constant-speed-overvoltage-guide", "Err07", "Err06"),
+    ]
+    for case_id, expected_code, forbidden_code in pairs:
+        case = cases[case_id]
+        assert case["code"] == expected_code
+        searchable = " ".join([
+            case["title"], case["symptom"], case["stage"],
+            *case["checks"], case["finding"], case["repair"],
+            case["verification"], case["notes"],
+        ])
+        assert forbidden_code not in searchable
+
+    assert cases["pf755-fault-12-hardware-overcurrent-manual-2026"]["evidence_grade"] == "A"
+    assert cases["pf755-fault-13-ground-fault-manual-2026"]["evidence_grade"] == "A"
+    assert cases["md290-err06-deceleration-overvoltage-guide"]["evidence_grade"] == "C"
+    assert cases["md290-err07-constant-speed-overvoltage-guide"]["evidence_grade"] == "C"
