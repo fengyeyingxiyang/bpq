@@ -144,3 +144,22 @@ def test_parameter_reference_pages_survive_strong_exact_code_ranking(store):
     hits = store.search(["OCF"], "", "ATV320", params=["电流限幅", "CLI"])
     assert hits and hits[0]["page"] == 10
     assert 51 in {item["page"] for item in hits}
+
+
+def test_chinese_symptom_phrase_order_improves_relevance(store):
+    add_manual(store, "ATV600 综合说明书", "ATV600", {
+        1: "电机运行温度过高时，应检查散热风道和环境温度。",
+        2: "电机启动后立即报过电流故障，检查机械卡阻、电机电缆和加速时间。",
+        3: "过电流保护说明：负载变化可能导致输出电流升高。",
+    })
+    hits = store.search([], "电机启动后立即报过电流故障", "ATV600")
+    assert hits and hits[0]["page"] == 2
+
+
+def test_chinese_symptom_search_still_matches_partial_phrases(store):
+    add_manual(store, "PowerFlex 755 故障手册", "PowerFlex 755", {
+        1: "启动过程中出现电流过大，检查负载是否卡涩以及加速时间设置。",
+        2: "变频器通讯中断时检查网线和控制器连接。",
+    })
+    hits = store.search([], "启动时报电流过大", "PowerFlex 755")
+    assert hits and hits[0]["page"] == 1
