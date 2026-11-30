@@ -40,13 +40,13 @@ _NOT_PARAMS = {
 def _explicit_code_tokens(raw: str) -> list[str]:
     """Keep well-formed codes from the dedicated code field even when the KB has no entry yet."""
     out: list[str] = []
-    for token in re.split(r"[,，;；/／\\s:：#]+", raw or ""):
+    for token in re.split(r"[,，;；/／\s:：#]+", raw or ""):
         token = token.strip()
         if not token:
             continue
         numeric = token.isdigit() and 2 <= len(token) <= 5
         alpha = token.isupper() and token.isalnum() and 2 <= len(token) <= 10
-        mixed = any(ch.isdigit() for ch in token) and bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9.\\-]{1,15}", token))
+        mixed = any(ch.isdigit() for ch in token) and bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9.\-]{1,15}", token))
         if (numeric or alpha or mixed) and token not in out:
             out.append(token)
     return out[:8]
