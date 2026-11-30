@@ -86,6 +86,14 @@ def test_diagnose_unknown_code(client):
     assert j["mode"] == "none" and j["entries"] == []
 
 
+def test_diagnose_preserves_unknown_explicit_code_beside_known_code(client):
+    j = client.post(
+        "/api/diagnose",
+        data={"code": "OCF F0022", "series": "MM440"},
+    ).json()
+    assert j["codes"] == ["OCF", "F0022"]
+
+
 def test_empty_request_rejected(client):
     assert client.post("/api/diagnose", data={}).status_code == 400
 
