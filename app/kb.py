@@ -197,40 +197,48 @@ class KnowledgeBase:
         return [dict(s) for s in self.series.values()]
 
     # ---------------------------------------------------------------- lookup
-    def lookup(self, code: str, series: str | None = None) -> list[Entry]:
+    def lookup(self, code: str, series: str | None = None, strict: bool = False) -> list[Entry]:
+        """Look up an exact code; strict=True never leaks another series into a selected model."""
         found = self._index.get(norm(code), [])
         if series:
             hit = [e for e in found if e.series == series]
-            if hit:
+            if hit or strict:
                 return hit
         return list(found)
 
-    def extract_codes(self, text: str) -> tuple[list[str], list[str]]:
-        """Find fault codes in free text.
+    def extract_codes(self, text: str, series: str | None = None) -> tuple[list[str], list[str]]:
+        """Find exact/fuzzy codes, optionally constrained to one selected series.
 
-        Returns (exact_codes, approximate_codes); approximate ones are fuzzy
-        matches of tokens that are not codes themselves (e.g. a typo).
+        A code known globally but absent from the selected series is not reinterpreted
+        as a typo of a different code in that series.
         """
         exact: list[str] = []
         approx: list[str] = []
         seen: set[str] = set()
+        keys = [
+            key for key, entries in self._index.items()
+            if not series or any(entry.series == series for entry in entries)
+        ]
         for token in _TOKEN_RE.findall(text or ""):
             n = norm(token)
             if n in seen:
                 continue
             seen.add(n)
             if n in self._index:
-                exact.append(self._index[n][0].code)
-        if not exact:
-            keys = list(self._index)
-            for token in _TOKEN_RE.findall(text or ""):
-                n = norm(token)
-                if len(n) < 3 or n.isdigit():
-                    continue  # never fuzzy-match numbers: 2311 is not a typo of 2310
-                close = difflib.get_close_matches(n, keys, n=1, cutoff=0.8)
-                if close and close[0] not in seen:
-                    seen.add(close[0])
-                    approx.append(self._index[close[0]][0].code)
+                hits = self._index[n]
+                scoped = [entry for entry in hits if not series or entry.series == series]
+                if scoped:
+                    exact.append(scoped[0].code)
+                # Do not fuzzy-convert a real code from another series into a different code.
+                continue
+            if len(n) < 3 or n.isdigit():
+                continue  # never fuzzy-match numbers: 2311 is not a typo of 2310
+            close = difflib.get_close_matches(n, keys, n=1, cutoff=0.8)
+            if close and close[0] not in seen:
+                seen.add(close[0])
+                scoped = [entry for entry in self._index[close[0]] if not series or entry.series == series]
+                if scoped:
+                    approx.append(scoped[0].code)
         return exact, approx
 
     def search_text(self, query: str, series: str | None = None, limit: int = 5) -> list[Entry]:
