@@ -566,6 +566,11 @@
       if (d.series) h += '<span class="chip">' + esc(d.series) + '</span>';
       h += '</div>';
     }
+    if (d.approximate && d.approximate_codes && d.approximate_codes.length) {
+      h += '<div class="notice warn">没有识别到完全一致的故障代码，系统按相似拼写暂时检索：<b>' +
+        d.approximate_codes.map(function (c) { return esc(c); }).join('、') +
+        '</b>。请先核对变频器面板上的代码，再参考对应维修步骤。</div>';
+    }
     if (d.image_reading && d.image_reading.description) {
       h += '<p class="tag">照片识别：' + esc(d.image_reading.description) + '</p>';
     }
