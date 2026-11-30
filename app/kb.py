@@ -232,12 +232,31 @@ class KnowledgeBase:
                 continue
             if len(n) < 3 or n.isdigit():
                 continue  # never fuzzy-match numbers: 2311 is not a typo of 2310
-            close = difflib.get_close_matches(n, keys, n=1, cutoff=0.8)
-            if close and close[0] not in seen:
-                seen.add(close[0])
-                scoped = [entry for entry in self._index[close[0]] if not series or entry.series == series]
+            # A duplicated adjacent character is a common typing slip (OCFF -> OCF).
+            # Prefer this deterministic correction before fuzzy ranking; it cannot
+            # choose between two different catalogue codes.
+            collapsed = re.sub(r"(.)\1+", r"\1", n)
+            if collapsed != n and collapsed in keys and collapsed not in seen:
+                scoped = [entry for entry in self._index[collapsed] if not series or entry.series == series]
                 if scoped:
+                    seen.add(collapsed)
                     approx.append(scoped[0].code)
+                continue
+            ranked = sorted(
+                ((difflib.SequenceMatcher(None, n, key).ratio(), key) for key in keys),
+                key=lambda item: (-item[0], item[1]),
+            )
+            # Only suggest a correction when the best candidate is sufficiently
+            # similar AND clearly better than the runner-up. Similar fault codes
+            # can describe different electrical faults; a tie must not be guessed.
+            if ranked and ranked[0][0] >= 0.8:
+                best_ratio, best_key = ranked[0]
+                second_ratio = ranked[1][0] if len(ranked) > 1 else 0.0
+                if best_ratio - second_ratio >= 0.02 and best_key not in seen:
+                    scoped = [entry for entry in self._index[best_key] if not series or entry.series == series]
+                    if scoped:
+                        seen.add(best_key)
+                        approx.append(scoped[0].code)
         return exact, approx
 
     def search_text(self, query: str, series: str | None = None, limit: int = 5) -> list[Entry]:

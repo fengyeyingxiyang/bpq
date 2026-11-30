@@ -151,3 +151,30 @@ def test_extract_codes_respects_selected_series(tmp_path):
     assert kb.extract_codes("OBF", "DRIVE_A") == (["OBF"], [])
     assert kb.extract_codes("OBF", "DRIVE_B") == (["OBF"], [])
     assert kb.extract_codes("OCFF", "DRIVE_A") == ([], ["OCF"])
+
+
+def test_extract_codes_does_not_guess_between_similar_fault_codes(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "OCF11|输出过电流一级|负载过大|检查负载|\n"
+        "OCF12|输出过电流二级|电机短路|检查电机|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    # Both candidates differ from the input by one character; do not guess.
+    assert kb.extract_codes("OCF13") == ([], [])
+
+
+def test_extract_codes_still_corrects_a_clear_single_typo(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\nOCF|输出过电流|负载过大|检查负载|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.extract_codes("OCFF") == ([], ["OCF"])
