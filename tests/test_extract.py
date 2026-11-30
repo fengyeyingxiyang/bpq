@@ -48,6 +48,16 @@ MITSUBISHI_STYLE = pages(
 )
 
 
+def test_detect_full_drive_model_suffixes_and_siemens_mm440():
+    assert ex.guess_brand("ACS880-01") == "ABB"
+    assert ex.guess_brand("ATV630HD15N4") == "施耐德"
+    assert ex.guess_brand("MM440") == "西门子"
+
+    assert ex.detect_brand_series("ACS880-01_manual.pdf", [])[0:2] == ("ABB", "ACS880")
+    assert ex.detect_brand_series("ATV630HD15N4_manual.pdf", [])[0:2] == ("施耐德", "ATV630")
+    assert ex.detect_brand_series("MM440_manual.pdf", [])[0:2] == ("西门子", "MM440")
+
+
 def test_detect_brand_and_series():
     assert ex.detect_brand_series("ABB_ACS580_firmware_manual.pdf", [])[0] == "ABB"
     assert ex.detect_brand_series("ABB_ACS580_firmware_manual.pdf", [])[1] == "ACS580"
