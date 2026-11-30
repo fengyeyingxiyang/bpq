@@ -226,10 +226,9 @@ class KnowledgeBase:
             seen.add(n)
             if n in self._index:
                 hits = self._index[n]
-                scoped = [entry for entry in hits if not series or entry.series == series]
-                if scoped:
-                    exact.append(scoped[0].code)
-                # Do not fuzzy-convert a real code from another series into a different code.
+                # Preserve exact recognition globally so the API can explain that the
+                # selected model has no such code; strict lookup prevents cross-series leakage.
+                exact.append(hits[0].code)
                 continue
             if len(n) < 3 or n.isdigit():
                 continue  # never fuzzy-match numbers: 2311 is not a typo of 2310
