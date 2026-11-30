@@ -235,7 +235,7 @@ class KnowledgeBase:
             # A duplicated adjacent character is a common typing slip (OCFF -> OCF).
             # Prefer this deterministic correction before fuzzy ranking; it cannot
             # choose between two different catalogue codes.
-            collapsed = re.sub(r"(.)\\1+", r"\\1", n)
+            collapsed = re.sub(r"(.)\1+", r"\1", n)
             if collapsed != n and collapsed in keys and collapsed not in seen:
                 scoped = [entry for entry in self._index[collapsed] if not series or entry.series == series]
                 if scoped:
