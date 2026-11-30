@@ -232,3 +232,15 @@ def test_atv_cnf_modbus_timeout_is_not_applied_to_other_fieldbuses():
         assert "仅" in searchable
         assert "其他协议" in searchable or "非Modbus" in searchable
         assert "不能" in searchable
+
+
+def test_atv_cnf_cases_distinguish_embedded_interfaces_from_option_cards():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+    for case_id in ("schneider-atv600-cnf-01", "schneider-atv900-cnf-01"):
+        case = cases[case_id]
+        searchable = " ".join([case["title"], case["symptom"], *case["checks"], case["finding"], case["repair"], case["notes"]])
+        assert "嵌入式" in searchable
+        assert "选件卡" in searchable
+        assert "tto" in searchable
+        assert "不能" in searchable
