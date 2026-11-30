@@ -726,13 +726,17 @@ class LocalStore:
                 score = 0.0
                 hits = [rx for rx in rxs if rx.search(body)]
                 for rx in hits:
-                    score += 10 + min(len(rx.findall(body)), 5)
-                score += 8 * sum(1 for rx in head_rxs if rx.search(body))
-                if it["page"] is None and ncodes & {norm(c) for c in doc.get("codes", [])}:
-                    score += 20
+                    # An exact fault-code occurrence is much stronger than incidental
+                    # symptom-word overlap; repeated mentions add only a small bonus.
+                    score += 24 + min(len(rx.findall(body)) - 1, 4)
+                score += 12 * sum(1 for rx in head_rxs if rx.search(body))
+                metadata_code_hit = it["page"] is None and bool(ncodes & {norm(c) for c in doc.get("codes", [])})
+                if metadata_code_hit:
+                    score += 24
                 p_hits = [rx for rx in code_params if rx.search(body)]
+                name_param_hits = sum(1 for n in name_params if n in body)
                 score += min(5 * len(p_hits), 15)
-                score += min(4 * sum(1 for n in name_params if n in body), 12)
+                score += min(4 * name_param_hits, 12)
                 overlap = [t for t in qterms if t in it["terms"]]
                 if len(overlap) >= 2:
                     ratio = sum(idf[t] for t in overlap) / total_w
@@ -746,7 +750,11 @@ class LocalStore:
                 if doc["kind"] in local_kinds:
                     score += 4  # what this plant recorded outranks the generic manual
                 key = (it["doc_id"], it["page"] if it["page"] is not None else "doc")
-                best[key] = (score, {"item": it, "hits": hits + p_hits})
+                best[key] = (score, {
+                    "item": it,
+                    "hits": hits + p_hits,
+                    "param_match": bool(p_hits or name_param_hits),
+                })
 
             # keep the best items per document, then the best documents
             per_doc: dict[str, list] = {}
@@ -766,6 +774,7 @@ class LocalStore:
                         "page": it["page"],
                         "file": it["file"],
                         "score": round(score, 2),
+                        "_param_match": payload["param_match"],
                         "snippet": _snippet(it["text"], payload["hits"], snippet_size),
                         "files": [
                             {"name": f["name"], "orig": f.get("orig", f["name"]), "type": f["type"],
@@ -775,7 +784,10 @@ class LocalStore:
                         ][:6],
                     })
             results.sort(key=lambda r: -r["score"])
-            return self._dedupe_pages(results)[:limit]
+            selected = self._dedupe_pages(results)
+            for item in selected:
+                item.pop("_param_match", None)
+            return selected[:limit]
 
     @staticmethod
     def _dedupe_pages(results: list[dict]) -> list[dict]:
@@ -783,7 +795,10 @@ class LocalStore:
         if not results:
             return results
         top = results[0]["score"]
-        return [r for r in results if r["score"] >= max(6.0, top * 0.35)]
+        return [
+            r for r in results
+            if r["score"] >= max(6.0, top * 0.35) or r.get("_param_match")
+        ]
 
     def stats(self) -> dict:
         with self._lock:
