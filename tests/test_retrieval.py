@@ -82,6 +82,25 @@ def test_same_series_and_plant_notes_rank_higher(store):
     assert r[0]["doc_id"] == nid
 
 
+def test_site_search_adds_source_trust_and_scope_labels(monkeypatch):
+    from app import routes_public
+
+    class FakeStore:
+        def search(self, *args, **kwargs):
+            return [
+                {"title": "ATV320 使用手册", "kind": "manual", "kind_label": "手册", "series": "ATV320", "score": 18, "page": 1, "snippet": "OCF"},
+                {"title": "ATV320 维修记录", "kind": "case", "kind_label": "现场案例", "series": "ATV320", "score": 30, "page": 2, "snippet": "OCF"},
+                {"title": "通用笔记", "kind": "note", "kind_label": "笔记", "series": "", "score": 50, "page": 1, "snippet": "OCF"},
+            ]
+
+    monkeypatch.setattr(routes_public, "store", FakeStore())
+    hits = routes_public._site_search(["OCF"], [], "OCF", "ATV320", 5)
+    assert [item["kind"] for item in hits] == ["manual", "case", "note"]
+    assert hits[0]["trust_label"].startswith("手册资料")
+    assert hits[0]["applicability_label"] == "与所选系列一致"
+    assert hits[-1]["applicability_label"].startswith("通用资料")
+
+
 def test_selected_series_excludes_documents_without_model_scope(store):
     add_manual(store, "ATV320 编程手册", "ATV320", {1: "OCF 过电流，检查电机"})
     add_manual(store, "未注明型号的维修笔记", "", {1: "OCF 过电流，检查电机"})
@@ -147,6 +166,12 @@ def test_exact_fault_code_heading_outranks_incidental_mention(store):
 
     hits = store.search(["OBF"], "OBF 直流总线过压", None)
     assert hits and hits[0]["title"] == "ATV600 故障诊断手册"
+
+
+def test_source_precedence_for_fault_entries():
+    from app.routes_public import _entry_source_rank
+
+    assert [_entry_source_rank(x) for x in ("manual", "case", "local", "auto")] == [0, 1, 2, 3]
 
 
 def test_parameter_reference_pages_survive_strong_exact_code_ranking(store):
