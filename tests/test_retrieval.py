@@ -122,3 +122,25 @@ def test_search_test_endpoint():
         j = r.json()
         assert j["codes"] == ["OCF"] and j["series"] == "ATV320" and "hits" in j and j["params"]
         assert c.post("/api/admin/search-test", data={"code": "OCF"}).status_code == 401
+
+
+def test_exact_fault_code_heading_outranks_incidental_mention(store):
+    add_manual(store, "工厂综合物料资料", "OTHER", {
+        1: "通用物料说明：某些记录中出现 OBF 字样，但不涉及变频器故障。",
+    })
+    add_manual(store, "ATV600 故障诊断手册", "ATV600", {
+        12: "OBF 直流总线过压\\n减速时间过短或电源电压过高。",
+    })
+
+    hits = store.search(["OBF"], "OBF 直流总线过压", None)
+    assert hits and hits[0]["title"] == "ATV600 故障诊断手册"
+
+
+def test_parameter_reference_pages_survive_strong_exact_code_ranking(store):
+    add_manual(store, "ATV320 编程手册", "ATV320", {
+        10: "OCF 过电流\\n检查 [电流限幅] CLI。",
+        51: "[电流限幅] CLI\\n限制变频器输出的最大电流，单位 A。",
+    })
+    hits = store.search(["OCF"], "", "ATV320", params=["电流限幅", "CLI"])
+    assert hits and hits[0]["page"] == 10
+    assert 51 in {item["page"] for item in hits}
