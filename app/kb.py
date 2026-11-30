@@ -230,7 +230,7 @@ class KnowledgeBase:
                 # Require an explicit code/alarm label immediately before the
                 # number; "故障发生12分钟" is ordinary symptom text, not code 12.
                 if not re.search(
-                    r"(?:故障代码|故障码|报警代码|报警码|故障|报警|fault(?:\\s+code)?|alarm(?:\\s+code)?|error(?:\\s+code)?|code)\\s*[:：#-]?\\s*$",
+                    r"(?:故障代码|故障码|报警代码|报警码|故障|报警|fault(?:\s+code)?|alarm(?:\s+code)?|error(?:\s+code)?|code)\s*[:：#-]?\s*$",
                     prefix,
                     re.I,
                 ):
