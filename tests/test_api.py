@@ -86,12 +86,21 @@ def test_diagnose_unknown_code(client):
     assert j["mode"] == "none" and j["entries"] == []
 
 
-def test_diagnose_preserves_unknown_explicit_code_beside_known_code(client):
+def test_diagnose_preserves_and_searches_mixed_explicit_codes(client):
+    from app.deps import settings, store
+    from app.public_cases import seed_public_cases
+
+    seed_public_cases(store, settings.data_dir)
     j = client.post(
         "/api/diagnose",
         data={"code": "OCF F0022", "series": "MM440"},
     ).json()
     assert j["codes"] == ["OCF", "F0022"]
+    assert j["series"] == "MM440"
+    assert any(
+        item["series"] == "MM440" and "F0022" in item["snippet"]
+        for item in j["notes"]
+    ), {"notes": j["notes"], "warnings": j["warnings"]}
 
 
 def test_empty_request_rejected(client):
