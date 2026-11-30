@@ -37,6 +37,21 @@ _NOT_PARAMS = {
 }
 
 
+def _explicit_code_tokens(raw: str) -> list[str]:
+    """Keep well-formed codes from the dedicated code field even when the KB has no entry yet."""
+    out: list[str] = []
+    for token in re.split(r"[,，;；/／\\s:：#]+", raw or ""):
+        token = token.strip()
+        if not token:
+            continue
+        numeric = token.isdigit() and 2 <= len(token) <= 5
+        alpha = token.isupper() and token.isalnum() and 2 <= len(token) <= 10
+        mixed = any(ch.isdigit() for ch in token) and bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9.\\-]{1,15}", token))
+        if (numeric or alpha or mixed) and token not in out:
+            out.append(token)
+    return out[:8]
+
+
 def _fault_params(entries: list[dict]) -> list[str]:
     """Parameter names/codes mentioned in the fault entries, e.g. '[进线接触器动作超时] LCT' -> both parts.
 
@@ -511,6 +526,11 @@ async def diagnose(
         raise HTTPException(400, "请输入故障代码或上传照片")
 
     codes, approx = kb.extract_codes(code, series_id)
+    # A dedicated code field may contain a valid code not yet present in the
+    # built-in PSV tables (for example Siemens F0022 in the public case archive).
+    # Preserve that exact token for document search; never fuzzy-correct it.
+    if not codes and not approx:
+        codes = _explicit_code_tokens(code)
     # Fault codes are often embedded in the user's symptom description rather than the dedicated code field.
     note_codes, _ = kb.extract_codes(
         note, series_id, allow_bare_numbers=False
