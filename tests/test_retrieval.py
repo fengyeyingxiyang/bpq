@@ -160,7 +160,7 @@ def test_case_evidence_level_controls_case_search_boost(tmp_path):
              "2330 接地故障，检查电机电缆对地绝缘。",
     )
     hits = store.search(["2330"], "接地故障 电机电缆 对地绝缘", "ACS880")
-    assert hits[0]["title"] == "通用故障手册"
+    assert hits[0]["title"] == "通用故障手册", [(h["title"], h["score"], h["kind"]) for h in hits]
 
     store.create_doc(
         title="厂家正式案例", kind="case", series="ACS880",
