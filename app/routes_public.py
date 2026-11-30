@@ -60,10 +60,16 @@ def _fault_params(entries: list[dict]) -> list[str]:
 
 def _site_search(codes: list[str], entries: list[dict], text: str, series_id: str | None, limit: int, params: list[str] | None = None) -> list[dict]:
     names = " ".join(e.get("name", "") for e in entries[:3])
-    return store.search(
+    results = store.search(
         codes, f"{text} {names}".strip(), series_id, limit,
         params=_fault_params(entries) if params is None else params, snippet_size=550 if settings.small_model else 800,
     )
+    series_info = {norm(item.get("id", "")): item for item in kb.series_list()}
+    for item in results:
+        info = series_info.get(norm(item.get("series", "")), {})
+        item["brand"] = info.get("brand", "")
+        item["model_scope"] = "已标注系列" if item.get("series") else "未标注型号（通用资料）"
+    return results
 
 
 def _prepare_image(data: bytes) -> tuple[bytes, str]:
@@ -108,7 +114,7 @@ def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note
             parts.append(f"<conversation_history>\n{json.dumps(safe_history, ensure_ascii=False, indent=1)}\n</conversation_history>")
     if notes:
         site = json.dumps(
-            [{"title": n["title"], "type": n["kind_label"], "series": n["series"], "page": n["page"], "content": n["snippet"]} for n in notes],
+            [{"title": n["title"], "type": n["kind_label"], "brand": n.get("brand", ""), "series": n["series"], "model_scope": n.get("model_scope", ""), "page": n["page"], "content": n["snippet"]} for n in notes],
             ensure_ascii=False,
             indent=1,
         )
