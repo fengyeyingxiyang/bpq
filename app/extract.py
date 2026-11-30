@@ -72,7 +72,10 @@ def detect_brand_series(filename: str, pages: list[dict]) -> tuple[str, str]:
         found: set[tuple[str, str]] = set()
         for brand, (_, patterns) in BRANDS.items():
             for pattern in patterns:
-                for match in re.finditer(pattern, searchable, re.I):
+                # Model aliases may be prefixes of longer identifiers, but
+                # must start at a token boundary (CS880 inside ACS880 is not MD/CS).
+                bounded = rf"(?<![A-Za-z0-9])(?:{pattern})"
+                for match in re.finditer(bounded, searchable, re.I):
                     model = re.sub(r"[\s\-]+", "", match.group(0)).upper()
                     if model:
                         found.add((brand, model))
