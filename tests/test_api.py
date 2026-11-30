@@ -50,7 +50,7 @@ def test_diagnose_searches_public_case_for_catalog_only_series(client):
     assert any(
         item["series"] == "MM440" and "F0022" in item["snippet"]
         for item in j["notes"]
-    )
+    ), j
 
 
 def test_diagnose_infers_series_from_explicit_model_in_note(client):
