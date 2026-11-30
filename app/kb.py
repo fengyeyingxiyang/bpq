@@ -242,7 +242,7 @@ class KnowledgeBase:
             if ranked and ranked[0][0] >= 0.8:
                 best_ratio, best_key = ranked[0]
                 second_ratio = ranked[1][0] if len(ranked) > 1 else 0.0
-                if best_ratio - second_ratio >= 0.05 and best_key not in seen:
+                if best_ratio - second_ratio >= 0.02 and best_key not in seen:
                     scoped = [entry for entry in self._index[best_key] if not series or entry.series == series]
                     if scoped:
                         seen.add(best_key)
