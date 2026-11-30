@@ -529,8 +529,17 @@ async def diagnose(
     # A dedicated code field may contain a valid code not yet present in the
     # built-in PSV tables (for example Siemens F0022 in the public case archive).
     # Preserve that exact token for document search; never fuzzy-correct it.
-    if not codes and not approx:
-        codes = _explicit_code_tokens(code)
+    # Keep every well-formed token entered in the dedicated code field.
+    # A mixed input may contain one code present in the PSV tables and another
+    # known only to the site/public-case archive; dropping the latter would make
+    # retrieval depend on whether the first token happened to be in the KB.
+    explicit_tokens = _explicit_code_tokens(code)
+    known_tokens = {re.sub(r"[\\s\\-_.]", "", item).lower() for item in codes + approx}
+    for token in explicit_tokens:
+        key = re.sub(r"[\\s\\-_.]", "", token).lower()
+        if key not in known_tokens:
+            codes.append(token)
+            known_tokens.add(key)
     # Fault codes are often embedded in the user's symptom description rather than the dedicated code field.
     note_codes, _ = kb.extract_codes(
         note, series_id, allow_bare_numbers=False
