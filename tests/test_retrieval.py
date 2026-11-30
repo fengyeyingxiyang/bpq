@@ -82,23 +82,60 @@ def test_same_series_and_plant_notes_rank_higher(store):
     assert r[0]["doc_id"] == nid
 
 
-def test_site_search_adds_source_trust_and_scope_labels(monkeypatch):
+def test_site_search_uses_model_scope_and_relevance_before_source_tie_break(monkeypatch):
+    from app import routes_public
+
+    class FakeStore:
+        def search(self, codes, text, series, limit, **kwargs):
+            assert "ATV320" in text and "施耐德" in text
+            assert series == "ATV320" and limit == 15
+            return [
+                {"title": "ATV320 使用手册", "kind": "manual", "series": "ATV320", "score": 18, "page": 1, "snippet": "OCF"},
+                {"title": "ATV320 维修记录", "kind": "case", "series": "ATV320", "score": 30, "page": 2, "snippet": "OCF"},
+                {"title": "通用笔记", "kind": "note", "series": "", "score": 50, "page": 1, "snippet": "OCF"},
+                {"title": "ATV610 其他系列手册", "kind": "manual", "series": "ATV610", "score": 99, "page": 3, "snippet": "OCF"},
+            ]
+
+    class FakeKB:
+        def series_list(self):
+            return [
+                {"id": "ATV320", "title": "施耐德 ATV320", "brand": "施耐德"},
+                {"id": "ATV610", "title": "施耐德 ATV610", "brand": "施耐德"},
+            ]
+
+    monkeypatch.setattr(routes_public, "store", FakeStore())
+    monkeypatch.setattr(routes_public, "kb", FakeKB())
+    hits = routes_public._site_search(["OCF"], [], "OCF", "ATV320", 5)
+    assert [item["kind"] for item in hits] == ["case", "manual"]
+    assert hits[0]["trust_label"].startswith("案例资料")
+    assert hits[0]["applicability_label"] == "与所选系列一致"
+
+
+def test_site_search_ranks_code_candidate_brand_and_series(monkeypatch):
     from app import routes_public
 
     class FakeStore:
         def search(self, *args, **kwargs):
             return [
-                {"title": "ATV320 使用手册", "kind": "manual", "kind_label": "手册", "series": "ATV320", "score": 18, "page": 1, "snippet": "OCF"},
-                {"title": "ATV320 维修记录", "kind": "case", "kind_label": "现场案例", "series": "ATV320", "score": 30, "page": 2, "snippet": "OCF"},
-                {"title": "通用笔记", "kind": "note", "kind_label": "笔记", "series": "", "score": 50, "page": 1, "snippet": "OCF"},
+                {"title": "西门子 MM440 手册", "kind": "manual", "series": "MM440", "score": 42, "page": 1, "snippet": "F0022"},
+                {"title": "ABB ACS880 手册", "kind": "manual", "series": "ACS880", "score": 30, "page": 2, "snippet": "F0022"},
+            ]
+
+    class FakeKB:
+        def series_list(self):
+            return [
+                {"id": "MM440", "title": "西门子 MM440", "brand": "西门子"},
+                {"id": "ACS880", "title": "ABB ACS880", "brand": "ABB"},
             ]
 
     monkeypatch.setattr(routes_public, "store", FakeStore())
-    hits = routes_public._site_search(["OCF"], [], "OCF", "ATV320", 5)
-    assert [item["kind"] for item in hits] == ["manual", "case", "note"]
-    assert hits[0]["trust_label"].startswith("手册资料")
-    assert hits[0]["applicability_label"] == "与所选系列一致"
-    assert hits[-1]["applicability_label"].startswith("通用资料")
+    monkeypatch.setattr(routes_public, "kb", FakeKB())
+    candidates = [
+        {"series": "ACS880", "brand": "ABB", "code": "F0022"},
+    ]
+    hits = routes_public._site_search(["F0022"], candidates, "F0022", None, 5)
+    assert hits[0]["series"] == "ACS880"
+    assert hits[0]["applicability_label"].startswith("与故障代码候选系列一致")
 
 
 def test_selected_series_excludes_documents_without_model_scope(store):
@@ -196,6 +233,26 @@ def test_exact_fault_code_heading_outranks_incidental_mention(store):
 
     hits = store.search(["OBF"], "OBF 直流总线过压", None)
     assert hits and hits[0]["title"] == "ATV600 故障诊断手册"
+
+
+
+def test_duplicate_code_entries_use_symptom_to_rank_brand_and_series(monkeypatch):
+    from app import routes_public
+    from app.kb import Entry
+
+    abb = Entry("ACS880", "OCF", "输出过电流", "加速时负载惯量过大", "延长加速时间", "", "", id="abb", brand="ABB")
+    rockwell = Entry("PowerFlex 755", "OCF", "输出过电流", "电机电缆对地短路", "检查电缆绝缘", "", "", id="ab", brand="AB")
+
+    class FakeKB:
+        entries = [abb, rockwell]
+
+        def search_text(self, note, series, limit):
+            assert "电缆" in note
+            return [rockwell, abb]
+
+    monkeypatch.setattr(routes_public, "kb", FakeKB())
+    ranked = routes_public._rank_code_entries([abb, rockwell], "启动时报过流，检查电缆", None)
+    assert [entry.series for entry in ranked] == ["PowerFlex 755", "ACS880"]
 
 
 def test_source_precedence_for_fault_entries():
