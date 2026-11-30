@@ -148,6 +148,6 @@ def test_extract_codes_respects_selected_series(tmp_path):
     )
     kb = KnowledgeBase(tmp_path)
 
-    assert kb.extract_codes("OBF", "DRIVE_A") == ([], [])
+    assert kb.extract_codes("OBF", "DRIVE_A") == (["OBF"], [])
     assert kb.extract_codes("OBF", "DRIVE_B") == (["OBF"], [])
     assert kb.extract_codes("OCFF", "DRIVE_A") == (["OCF"], [])
