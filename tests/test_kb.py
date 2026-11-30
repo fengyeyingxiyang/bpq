@@ -84,6 +84,7 @@ def test_resolve_series_does_not_guess_when_multiple_models_are_present(kb):
     assert kb.resolve_series("ATV320 or ACS880") is None
 
 
+def test_atv900_series_and_codes():
     from app.kb import KnowledgeBase
     kb = KnowledgeBase("data")
     assert kb.resolve_series("ATV930C13N4C") == "ATV900"
