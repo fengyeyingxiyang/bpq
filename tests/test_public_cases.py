@@ -156,3 +156,17 @@ def test_public_cases_keep_alarm_codes_aligned_with_original_sources():
     abb = cases["acs880-a2b3-abb-fw-manual-2026"]
     assert abb["code"] == "A2B3 / 2330"
     assert "31.20" in abb["notes"]
+
+
+def test_invt_gd200a_eth1_and_eth2_are_separate_source_defined_cases():
+    path = Path(__file__).resolve().parents[1] / "data" / "cases" / "public_inverter_cases.jsonl"
+    cases = {case["case_id"]: case for case in load_public_cases(path)}
+    eth1 = cases["invt-gd200a-earth-fault-manual"]
+    eth2 = cases["invt-gd200a-eth2-ground-fault-manual"]
+
+    assert eth1["code"] == "ETH1"
+    assert "电流检测回路" in eth1["finding"]
+    assert eth2["code"] == "ETH2"
+    assert "功率设定" in eth2["finding"]
+    assert eth1["source_url"] == eth2["source_url"]
+    assert eth1["evidence_grade"] == eth2["evidence_grade"] == "A"
