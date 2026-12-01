@@ -553,11 +553,11 @@ def test_search_text_distinguishes_network_internal_panel_and_pc_communication(t
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "CnF|现场总线通信中断|现场总线模块与PLC通信中断|检查网络设置、总线接线和超时|\\n"
-        "InF3|内部通信异常|变频器内部控制卡之间通信中断|检查内部连接和控制板|\\n"
-        "SLF3|面板通信中断|与图形显示终端通信中断|检查终端连接和电缆|\\n"
-        "SLF2|PC通信中断|与调试软件通信中断|检查PC连接电缆和超时|\\n",
+        "# series: DRIVE\n"
+        "CnF|现场总线通信中断|现场总线模块与PLC通信中断|检查网络设置、总线接线和超时|\n"
+        "InF3|内部通信异常|变频器内部控制卡之间通信中断|检查内部连接和控制板|\n"
+        "SLF3|面板通信中断|与图形显示终端通信中断|检查终端连接和电缆|\n"
+        "SLF2|PC通信中断|与调试软件通信中断|检查PC连接电缆和超时|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
@@ -579,10 +579,10 @@ def test_search_text_generic_disconnect_wording_keeps_multiple_link_layers(tmp_p
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "CnF|现场总线通信中断|PLC现场总线通信中断|检查总线|\\n"
-        "InF3|内部通信异常|内部控制板通信中断|检查内部连接|\\n"
-        "SLF3|面板通信中断|图形显示终端断开|检查终端|\\n",
+        "# series: DRIVE\n"
+        "CnF|现场总线通信中断|PLC现场总线通信中断|检查总线|\n"
+        "InF3|内部通信异常|内部控制板通信中断|检查内部连接|\n"
+        "SLF3|面板通信中断|图形显示终端断开|检查终端|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
