@@ -671,6 +671,8 @@ def _localize_drive_source(item: dict, url_key: str) -> dict:
             if key == "title" and translated_value != original_value:
                 row.setdefault("title_original", original_value)
             row[key] = translated_value
+    if row.get("code"):
+        row["code_label"] = _translate_drive_visible_text(str(row["code"]))
 
     brand = str(row.get("brand", "") or "")
     brand_labels = {
