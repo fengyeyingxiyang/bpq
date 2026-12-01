@@ -631,6 +631,7 @@ def _localize_drive_source(item: dict, url_key: str) -> dict:
         "PowerFlex 750-Series Reference Manual 750-RM002": "罗克韦尔 PowerFlex 750 系列参考手册 750-RM002（中文资料入口）",
         "Rockwell Medium Voltage AC Drives官方文档中心": "罗克韦尔中压交流变频器中文文献入口",
         "VLT AutomationDrive FC 360 Diagnostics and Troubleshooting Guide MG06A802（官方PDF）": "丹佛斯 FC360 中文故障诊断资料（原资料编号 MG06A802）",
+        "FC360 Diagnostics and Troubleshooting Guide MG06A802（官方PDF，故障码表）": "丹佛斯 FC360 中文故障诊断资料 MG06A802（包含故障码表）",
         "VLT AutomationDrive FC 360 Quick Guide（官方PDF）": "丹佛斯 FC360 中文快速指南",
         "PowerFlex 6000G Firmware, Parameters, and Troubleshooting Manual 6000-TD004E-EN-P（官方PDF）": "罗克韦尔 PowerFlex 6000G 固件、参数与故障排查手册 6000-TD004（中文资料入口）",
         "PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）": "罗克韦尔 PowerFlex 6000G 中压变频器用户手册 6000-UM002（中文资料入口）",
