@@ -2,7 +2,7 @@
 # brand: 施耐德
 # title: 施耐德御程 Altivar Process ATV900（ATV930/950/960/980/993）
 # source: ATV900 编程手册（中文版）NHA80762 第14版（固件 V4.6），诊断和故障检修—故障代码。A～S 开头的条目为手册原文；T、U 开头的条目为摘要改写；E～I 开头中的 EEF/EPF/ETHF/FCF/FDR/FFDF/FWER/HCF/IDLF/IFx/IHF/ILF/INFx 的原因与措施取自 ATV600 中文手册同代码条目（两本手册文字一致）；手册故障码表到 USF 结束；警告码未收录，请以原手册为准
-# aliases: ATV900, ATV930, ATV950, ATV960, ATV980, ATV993, ATV9
+# aliases: ATV900, ATV930, ATV950, ATV960, ATV980, ATV993, ATV9, ALTIVAR PROCESS
 # format: code|name|cause|remedy|reset  (reset: power / auto / rsf / hrfc / self)
 ACF1|AFE调制率故障|电源电压过低状态的持续时间过长。；如果激活了直流升压功能，则输出功率为高。|检查电源电压值、质量和稳定性。；检查电源电压的额定值。；直流升压处于活动状态： 检查输出电流/功率限制参数。|rsf
 ACF2|AFE电流控制故障|电源电压中断。|检查电源电压值。；降低压降。|rsf
