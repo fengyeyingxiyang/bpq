@@ -843,7 +843,7 @@ class KnowledgeBase:
                 "motoroverspeed", "overspeedthreshold",
             ))
 
-        has_encoder_context = any(cue in raw for cue in ("编码器", "速度反馈", "测速反馈", "encoder", "speed feedback"))
+        has_encoder_context = any(cue in raw for cue in ("编码器", "速度反馈", "测速反馈", "测得速度与估计速度", "测量速度与估算速度", "encoder", "speed feedback"))
         has_encoder_fault_context = has_encoder_context and any(
             cue in raw for cue in (
                 "故障", "异常", "丢失", "断线", "无信号", "无脉冲", "偏差",
