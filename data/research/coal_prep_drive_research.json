@@ -1337,39 +1337,116 @@
       "models": [
         "FC360"
       ],
-      "code": "7 / 8 DC overvoltage / undervoltage",
-      "symptom": "直流母线过压或欠压",
+      "code": "7",
+      "message_type": "warning_alarm",
+      "title": "FC360 代码7直流过压：中间回路电压超过限值",
+      "symptom": "FC360显示警告/报警代码7 DC overvoltage；中间回路电压超过规定限值。",
       "possible_causes": [
-        "过压：减速时间短、负载回馈、制动电阻故障",
-        "欠压：输入电压跌落、缺相、上级接触不良"
+        "中间直流回路电压超过规定限值。"
       ],
       "checks": [
-        "保存报警时刻和直流母线监视值",
-        "过压时区分减速再生与电网偏高，核对斜坡时间及制动回路",
-        "欠压时记录输入三相电压并检查进线回路"
+        "记录警告/报警发生时刻和直流母线监视值。",
+        "结合运行阶段及母线电压变化检查供电、回馈能量和制动系统；具体检查按实际机型和负载执行。"
       ],
       "grade": "A",
-      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf"
+      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
+      "note": "依据Danfoss VLT AutomationDrive FC 360 Quick Guide MG06A802（2019-03），第7.3节Warning and Alarm Code List，印刷页52。厂家表中Warning、Alarm栏均标记，Trip lock栏未标记。"
     },
     {
       "models": [
         "FC360"
       ],
-      "code": "3 / 30 / 31 / 32 No motor / motor phase loss",
-      "symptom": "电机未连接或U/V/W一相缺失",
+      "code": "8",
+      "message_type": "warning_alarm",
+      "title": "FC360 代码8直流欠压：中间回路电压低于警告低限",
+      "symptom": "FC360显示警告/报警代码8 DC undervoltage；中间回路电压低于电压警告低限。",
       "possible_causes": [
-        "输出电缆断线/松动",
-        "电机接线盒端子烧损",
-        "输出接触器动作时序或触点异常",
-        "电机绕组异常"
+        "中间直流回路电压低于电压警告低限。"
       ],
       "checks": [
-        "停电隔离后检查U/V/W接线及电缆连续性",
-        "核对输出接触器控制时序和机械联锁",
-        "按电机检修规程检查电机绕组"
+        "记录警告/报警发生时刻和直流母线监视值。",
+        "核对输入供电电压是否稳定，并检查上级供电回路；不要仅凭代码直接认定整流器或母线部件损坏。"
       ],
       "grade": "A",
-      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf"
+      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
+      "note": "依据Danfoss VLT AutomationDrive FC 360 Quick Guide MG06A802（2019-03），第7.3节Warning and Alarm Code List，印刷页52。厂家表中Warning、Alarm栏均标记，Trip lock栏未标记。"
+    },
+    {
+      "models": [
+        "FC360"
+      ],
+      "code": "3",
+      "message_type": "warning",
+      "title": "FC360 代码3未接电机警告：检查输出端电机连接",
+      "symptom": "FC360显示代码3 No motor警告；变频器输出端未连接电机，或检测到一相电机相线缺失。",
+      "possible_causes": [
+        "变频器输出端未连接电机。",
+        "电机输出侧缺少一相。"
+      ],
+      "checks": [
+        "确认该应用是否应当连接电机，检查输出端连接状态。",
+        "按停电检修规程检查电机U/V/W三相电缆和端子连接。"
+      ],
+      "grade": "A",
+      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
+      "note": "依据Danfoss VLT AutomationDrive FC 360 Quick Guide MG06A802（2019-03），第7.3节Warning and Alarm Code List，印刷页52。厂家表中仅Warning栏标记，Alarm及Trip lock栏未标记。"
+    },
+    {
+      "models": [
+        "FC360"
+      ],
+      "code": "30",
+      "message_type": "alarm_trip_lock",
+      "title": "FC360 代码30 U相缺失：检查电机U相回路",
+      "symptom": "FC360显示代码30 U phase loss；电机U相缺失。",
+      "possible_causes": [
+        "电机U相缺失。"
+      ],
+      "checks": [
+        "由具备资质人员按安全规程停电隔离并确认直流回路充分放电后，检查U相电机电缆、端子和连接。",
+        "按电机检修规程检查U相电缆及绕组连续性。"
+      ],
+      "grade": "A",
+      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
+      "note": "依据Danfoss VLT AutomationDrive FC 360 Quick Guide MG06A802（2019-03），第7.3节Warning and Alarm Code List，印刷页52。厂家表中Alarm和Trip lock栏均标记，Warning栏未标记。"
+    },
+    {
+      "models": [
+        "FC360"
+      ],
+      "code": "31",
+      "message_type": "alarm_trip_lock",
+      "title": "FC360 代码31 V相缺失：检查电机V相回路",
+      "symptom": "FC360显示代码31 V phase loss；电机V相缺失。",
+      "possible_causes": [
+        "电机V相缺失。"
+      ],
+      "checks": [
+        "由具备资质人员按安全规程停电隔离并确认直流回路充分放电后，检查V相电机电缆、端子和连接。",
+        "按电机检修规程检查V相电缆及绕组连续性。"
+      ],
+      "grade": "A",
+      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
+      "note": "依据Danfoss VLT AutomationDrive FC 360 Quick Guide MG06A802（2019-03），第7.3节Warning and Alarm Code List，印刷页52。厂家表中Alarm和Trip lock栏均标记，Warning栏未标记。"
+    },
+    {
+      "models": [
+        "FC360"
+      ],
+      "code": "32",
+      "message_type": "alarm_trip_lock",
+      "title": "FC360 代码32 W相缺失：检查电机W相回路",
+      "symptom": "FC360显示代码32 W phase loss；电机W相缺失。",
+      "possible_causes": [
+        "电机W相缺失。"
+      ],
+      "checks": [
+        "由具备资质人员按安全规程停电隔离并确认直流回路充分放电后，检查W相电机电缆、端子和连接。",
+        "按电机检修规程检查W相电缆及绕组连续性。"
+      ],
+      "grade": "A",
+      "source": "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf",
+      "note": "依据Danfoss VLT AutomationDrive FC 360 Quick Guide MG06A802（2019-03），第7.3节Warning and Alarm Code List，印刷页52。厂家表中Alarm和Trip lock栏均标记，Warning栏未标记。"
     },
     {
       "models": [
