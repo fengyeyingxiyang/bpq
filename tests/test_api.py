@@ -165,22 +165,28 @@ def test_drive_research_api(client):
     assert all(x["source"].startswith("https://") for x in data["fault_cases"])
 
     manuals = {x["title"]: x for x in data["manuals"]}
-    assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64301/"
+    assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64317/"
     assert manuals["MICROMASTER 440 操作手册"]["url"] == "https://support.industry.siemens.com/cs/attachments/17142454/MM440_OPI_cn.pdf"
+    assert manuals["ATV610 安装手册 EAV64381"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64386/"
+    assert manuals["ATV610 编程手册 EAV64387 V09"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64393/"
+    assert manuals["SINAMICS G120C 操作说明书"]["url"] == "https://support.industry.siemens.com/cs/attachments/109744756/G120C_FSD_F_cmpct_op_instr_1116_zh-CHS.pdf"
     assert manuals["SINAMICS G120C 操作说明书"]["url"].endswith("G120C_op_instr_0223_zh-CHS.pdf")
-    assert manuals["ACS880 Primary Control Program Firmware Manual"]["url"].endswith("CN_ACS880_FW_manual_revD.pdf")
-    assert manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["url"].endswith("750-pm001_-zh-p.pdf")
+    assert manuals["ACS880 Primary Control Program Firmware Manual"]["url"] == "https://new.abb.com/drives/zh?country=CN"
+    assert "3AXD50000009105" in manuals["ACS880 Primary Control Program Firmware Manual"]["url_note"]
+    assert manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
+    assert "750-PM001" in manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["url_note"]
     assert manuals["汇川官方资料下载入口（含MD520快速安装与调试手册）"]["url"] == "https://www.inovance.com/product/details?productId=320"
     assert manuals["Goodrive200A VFD Operation Manual V2.9"]["url"] == "https://www.invt.com.cn/product-detail-1013-27.html"
 
     archive = {x["case_id"]: x for x in data["case_archive"]}
-    assert archive["fc360-live-zero-danfoss-guide-2026"]["source"].endswith("AQ275643041267zh-CN0601.pdf")
+    assert archive["fc360-live-zero-danfoss-guide-2026"]["source"].endswith("AQ275643041267zh-CN1201.pdf")
     assert any(x["source"].endswith("3AXD50000016430_ZH_ACS580_FW_H_A5.pdf") for x in data["case_archive"])
     assert any(x["source"].endswith("MM440_OPI_cn.pdf") for x in data["case_archive"])
     assert manuals["PowerFlex 7000中压变频器故障排查指南 7000-TG002"]["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
     assert "7000-TG002" in manuals["PowerFlex 7000中压变频器故障排查指南 7000-TG002"]["url_note"]
     assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url_label"].startswith("打开厂家中文版")
-    assert manuals["PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）"]["url"].endswith("6000-um002_-zh-p.pdf")
+    assert manuals["PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）"]["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
+    assert "6000-UM002" in manuals["PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）"]["url_note"]
     assert all(
         item["url"] == "https://support.industry.siemens.com/cs/cn/zh/"
         for item in manuals.values()
@@ -192,6 +198,18 @@ def test_drive_research_api(client):
         assert not any(locale in item["url"] for locale in ("/us/en/", "/my/en/", "/in/en/"))
     for item in data["fault_cases"] + data["case_archive"]:
         assert not any(locale in item["source"] for locale in ("/us/en/", "/my/en/", "/in/en/"))
+    exposed_urls = (
+        [item["url"] for item in data["manuals"]]
+        + [item["source"] for item in data["fault_cases"] + data["case_archive"]]
+    )
+    english_markers = ("/en/", "/en-us/", "/en-gb/", "/fr/", "/de/", "_en_", "-en-", "english", "manualslib.com", "runanauto.com", "deec.vn")
+    for url in exposed_urls:
+        assert not any(marker in url.lower() for marker in english_markers), url
+    assert any(
+        item["source"] == "https://new.abb.com/drives/zh?country=CN"
+        for item in data["case_archive"]
+        if item["brand"] == "ABB"
+    )
 
 
 def test_main_menu_exposes_field_diagnosis_and_symptom_flows(client):
