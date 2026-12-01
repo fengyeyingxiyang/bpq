@@ -397,3 +397,14 @@ def test_main_page_layout_has_legacy_fallbacks(client):
     assert "Element.prototype.closest" in script
     assert "window.URLSearchParams = function" in script
     assert "HTMLCanvasElement.prototype.toBlob" in script
+
+def test_tools_page_layout_has_legacy_fallbacks(client):
+    html = client.get("/tools.html").text
+    style = html.split("<style>", 1)[1].split("</style>", 1)[0]
+
+    assert "display: grid" not in style
+    assert "grid-template-columns" not in style
+    assert ".row2 > label" in style
+    assert ".tabs button" in style
+    assert "@supports (display:flex)" in style
+    assert "background: #ffffff; background: var(--bg)" in style
