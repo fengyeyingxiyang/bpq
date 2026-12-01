@@ -966,7 +966,11 @@ class KnowledgeBase:
         if has_normal_analog_reference_context:
             # A confirmed healthy 4-20 mA loop must not match Live Zero merely
             # because the query repeats the current-loop or AI channel notation.
-            query_terms.difference_update({"20ma", "ai1", "ai2", "ai3", "ai4", "ai5", "livezero"})
+            query_terms.difference_update({
+                "20ma", "ai1", "ai2", "ai3", "ai4", "ai5", "livezero",
+                "频率", "频率给", "率给定", "给定", "频率给定", "给定值",
+                "模拟量", "信号", "参考值",
+            })
         if not query_terms:
             return []
 
