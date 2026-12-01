@@ -803,7 +803,7 @@ class KnowledgeBase:
                 (("sto", "安全回路", "安全输入", "安全功能", "急停", "safe torque off", "safety input"), (
                     "STO安全输入故障", "STOA与STOB状态不一致",
                     "安全功能检测出错误", "安全联锁未满足", "急停安全回路动作",
-                    "safetyinputfault", "safetytorquoff",
+                    "safetyinputfault", "safetytorqueoff",
                 )),
                 (("外部故障输入", "外部故障", "外部联锁", "外部设备", "etf", "external fault", "interlock"), (
                     "外部故障输入激活", "外部设备未就绪", "外部联锁未满足",
