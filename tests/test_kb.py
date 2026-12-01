@@ -466,11 +466,11 @@ def test_search_text_distinguishes_motor_drive_process_and_brake_overload(tmp_pa
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "OLF|电机过载|电机电流持续过大触发电机热保护|核对电机热保护额定电流和机械负载|\\n"
-        "TLOF|变频器过载|变频器热状态达到过载阈值|检查变频器容量、散热和环境温度|\\n"
-        "OLC|过程过载|工艺负荷超过过程设定值|检查工艺负荷和过程过载参数|\\n"
-        "BOF|制动电阻过载|制动电阻热状态超限|检查制动电阻功率和热状态|\\n",
+        "# series: DRIVE\n"
+        "OLF|电机过载|电机电流持续过大触发电机热保护|核对电机热保护额定电流和机械负载|\n"
+        "TLOF|变频器过载|变频器热状态达到过载阈值|检查变频器容量、散热和环境温度|\n"
+        "OLC|过程过载|工艺负荷超过过程设定值|检查工艺负荷和过程过载参数|\n"
+        "BOF|制动电阻过载|制动电阻热状态超限|检查制动电阻功率和热状态|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
@@ -492,9 +492,9 @@ def test_search_text_does_not_turn_overcurrent_into_overload(tmp_path):
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "OCF|过电流|输出电流瞬时超过硬件限值|检查电机电缆和负载|\\n"
-        "OLF|电机过载|电机电流长期过大导致热保护动作|核对电机热保护设置|\\n",
+        "# series: DRIVE\n"
+        "OCF|过电流|输出电流瞬时超过硬件限值|检查电机电缆和负载|\n"
+        "OLF|电机过载|电机电流长期过大导致热保护动作|核对电机热保护设置|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
