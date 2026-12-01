@@ -756,6 +756,16 @@ def _localize_drive_source(item: dict, url_key: str) -> dict:
 
 
 @public.get("/api/drive-research")
+
+def _without_external_source_links(item: dict) -> dict:
+    """Keep source records private to the repository; never expose case URLs via the public API."""
+    public_item = dict(item)
+    for key in list(public_item):
+        if key == "source" or key.startswith("source_") or key == "url" or key.startswith("url_"):
+            public_item.pop(key, None)
+    return public_item
+
+
 def drive_research() -> JSONResponse:
     """Model-specific field-drive manuals and sourced fault guidance for the public query page."""
     try:
@@ -806,6 +816,10 @@ def drive_research() -> JSONResponse:
                 "finding_status": item.get("finding_status", ""),
             }, "source")
         )
+    # The raw JSON/JSONL files retain provenance URLs for maintainers, but public
+    # fault-diagnosis and case-library responses intentionally contain no external links.
+    cases = [_without_external_source_links(item) for item in cases]
+    archive = [_without_external_source_links(item) for item in archive]
     return JSONResponse(
         {
             "equipment": equipment,
