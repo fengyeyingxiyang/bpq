@@ -407,4 +407,4 @@ def test_tools_page_layout_has_legacy_fallbacks(client):
     assert ".row2 > label" in style
     assert ".tabs button" in style
     assert "@supports (display:flex)" in style
-    assert "background: #ffffff; background: var(--bg)" in style
+    assert "background: #f3f5f8; background: var(--bg)" in style
