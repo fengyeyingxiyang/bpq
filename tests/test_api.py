@@ -170,7 +170,7 @@ def test_drive_research_api(client):
     assert manuals["ATV610 安装手册 EAV64381"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64386/"
     assert manuals["ATV610 编程手册 EAV64387 V09"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64393/"
     assert manuals["SINAMICS G120C 操作说明书"]["url"] == "https://support.industry.siemens.com/cs/attachments/109744756/G120C_FSD_F_cmpct_op_instr_1116_zh-CHS.pdf"
-    assert manuals["SINAMICS G120C 操作说明书"]["url"].endswith("G120C_op_instr_0223_zh-CHS.pdf")
+    assert manuals["SINAMICS G120C 操作说明书"]["url"].endswith("G120C_FSD_F_cmpct_op_instr_1116_zh-CHS.pdf")
     assert manuals["ACS880 Primary Control Program Firmware Manual"]["url"] == "https://new.abb.com/drives/zh?country=CN"
     assert "3AXD50000009105" in manuals["ACS880 Primary Control Program Firmware Manual"]["url_note"]
     assert manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
