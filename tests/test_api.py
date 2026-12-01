@@ -226,3 +226,21 @@ def test_diagnose_photo_keeps_unindexed_dotted_subcode_from_vision(client, monke
         item["series"] == "MD520" and "E002.1" in item["snippet"]
         for item in data["notes"]
     ), {"notes": data["notes"], "warnings": data["warnings"]}
+
+
+def test_diagnose_preserves_codes_separated_by_chinese_enumeration(client):
+    from app.deps import settings, store
+    from app.public_cases import seed_public_cases
+
+    seed_public_cases(store, settings.data_dir)
+    data = client.post(
+        "/api/diagnose",
+        data={"code": "OCF、F0022", "series": "MM440"},
+    ).json()
+
+    assert data["codes"] == ["OCF", "F0022"]
+    assert data["series"] == "MM440"
+    assert any(
+        item["series"] == "MM440" and "F0022" in item["snippet"]
+        for item in data["notes"]
+    ), {"notes": data["notes"], "warnings": data["warnings"]}

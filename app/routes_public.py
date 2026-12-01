@@ -40,7 +40,7 @@ _NOT_PARAMS = {
 def _explicit_code_tokens(raw: str) -> list[str]:
     """Keep well-formed codes from the dedicated code field even when the KB has no entry yet."""
     out: list[str] = []
-    for token in re.split(r"[,，;；/／\s:：#]+", raw or ""):
+    for token in re.split(r"[,，;；、/／\s:：#]+", raw or ""):
         token = token.strip()
         if not token:
             continue
