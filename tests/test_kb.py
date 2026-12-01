@@ -327,3 +327,33 @@ def test_extract_codes_still_corrects_a_clear_single_typo(tmp_path):
     kb = KnowledgeBase(tmp_path)
 
     assert kb.extract_codes("OCFF") == ([], ["OCF"])
+
+
+
+def test_conflicting_manual_aliases_do_not_depend_on_file_load_order(tmp_path):
+    (tmp_path / "one.psv").write_text(
+        "# series: DRIVE_A\n# aliases: Shared Family, DRIVE A\n"
+        "OCF|输出过电流|负载过大|检查负载|\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "two.psv").write_text(
+        "# series: DRIVE_B\n# aliases: Shared Family\n"
+        "OCF|输出过电流|电缆短路|检查电缆|\n",
+        encoding="utf-8",
+    )
+
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.resolve_series("Shared Family") is None
+    assert kb.resolve_series("DRIVE_A") == "DRIVE_A"
+    assert kb.resolve_series("DRIVE_B") == "DRIVE_B"
+    assert kb.resolve_series("DRIVE A") == "DRIVE_A"
+
+
+def test_altivar_process_family_alias_stays_ambiguous_but_concrete_models_resolve(kb):
+    # ATV600 and ATV900 both advertise the broad "Altivar Process" family name.
+    assert kb.resolve_series("Altivar Process") is None
+    assert kb.resolve_series("Altivar Process ATV630") == "ATV600"
+    assert kb.resolve_series("Altivar Process ATV930") == "ATV900"
+    assert kb.resolve_series("ATV630HD15N4") == "ATV600"
+    assert kb.resolve_series("ATV930C13N4C") == "ATV900"
