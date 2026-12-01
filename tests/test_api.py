@@ -374,3 +374,26 @@ def test_diagnose_reports_cross_brand_duplicate_code_without_model_selection(cli
         ],
     }]
     assert any("请核对设备铭牌" in warning for warning in data["warnings"])
+
+def test_main_page_layout_has_legacy_fallbacks(client):
+    html = client.get("/").text
+    style = html.split("<style>", 1)[1].split("</style>", 1)[0]
+    script = html.split("<script>", 2)[-1].split("</script>", 1)[0]
+
+    # Avoid CSS Grid: older browsers should still get a predictable two-column layout.
+    assert "display: grid" not in style
+    assert "grid-template-columns" not in style
+    assert "grid-column:" not in style
+    assert "@supports (display:flex)" in style
+    assert ".nogap .btns" in style
+
+    # Keep a plain-color declaration before every CSS-variable-driven declaration.
+    assert "background: #ffffff; background: var(--card)" in style
+    assert "color: #1b2430; color: var(--text)" in style
+
+    # Old browsers without these Web APIs should use the local compatibility layer.
+    assert "function LegacyPromise" in script
+    assert "window.fetch = function" in script
+    assert "Element.prototype.closest" in script
+    assert "window.URLSearchParams = function" in script
+    assert "HTMLCanvasElement.prototype.toBlob" in script
