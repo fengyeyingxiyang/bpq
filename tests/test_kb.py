@@ -509,12 +509,12 @@ def test_search_text_distinguishes_motor_drive_brake_and_cabinet_overheat(tmp_pa
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "OtF1|PTC电机过热|电机1上的PTC探头检测到过热|检查电机负载、PTC探头和电机通风|\\n"
-        "tJF|IGBT功率级过热|变频器IGBT结温过高|检查变频器负载、通风和开关频率|\\n"
-        "BUHF|制动单元过热|制动单元内部温度过高或机柜热开关动作|检查制动单元机柜风扇和通风|\\n"
-        "BOF|制动电阻过载|制动电阻热状态超限|检查制动电阻功率和热状态|\\n"
-        "CHF|机柜过热|机柜热开关动作或机柜风扇无反馈|检查机柜风扇、热开关和柜内温度|\\n",
+        "# series: DRIVE\n"
+        "OtF1|PTC电机过热|电机1上的PTC探头检测到过热|检查电机负载、PTC探头和电机通风|\n"
+        "tJF|IGBT功率级过热|变频器IGBT结温过高|检查变频器负载、通风和开关频率|\n"
+        "BUHF|制动单元过热|制动单元内部温度过高或机柜热开关动作|检查制动单元机柜风扇和通风|\n"
+        "BOF|制动电阻过载|制动电阻热状态超限|检查制动电阻功率和热状态|\n"
+        "CHF|机柜过热|机柜热开关动作或机柜风扇无反馈|检查机柜风扇、热开关和柜内温度|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
@@ -538,10 +538,10 @@ def test_search_text_generic_heat_wording_retains_all_thermal_targets(tmp_path):
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "OtF1|PTC电机过热|电机PTC探头过热|检查电机探头|\\n"
-        "tJF|IGBT过热|功率级温度过高|检查散热|\\n"
-        "BUHF|制动单元过热|制动单元内部温度过高|检查通风|\\n",
+        "# series: DRIVE\n"
+        "OtF1|PTC电机过热|电机PTC探头过热|检查电机探头|\n"
+        "tJF|IGBT过热|功率级温度过高|检查散热|\n"
+        "BUHF|制动单元过热|制动单元内部温度过高|检查通风|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
