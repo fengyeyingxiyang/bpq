@@ -103,7 +103,6 @@
   .driveItem summary { color: var(--brand); font-weight: 600; }
   .driveItem ul { margin: 5px 0 8px; padding-left: 20px; font-size: 14px; }
   .driveItem li { margin: 3px 0; }
-  .driveSource { display: inline-block; margin-top: 7px; color: var(--brand); font-size: 13px; overflow-wrap: anywhere; }
   .driveEmpty { border: 1px dashed var(--line); border-radius: 10px; padding: 14px; margin-top: 10px; color: var(--muted); font-size: 14px; }
   .driveResultNote { background: var(--code-bg); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 7px; }
   @media (max-width: 390px) {
@@ -248,7 +247,7 @@
   <section id="driveForm" class="card" hidden aria-labelledby="driveTitle">
     <div class="driveIntro">
       <h2 id="driveTitle">现场变频器排故资料</h2>
-      <p>先选现场型号，再按故障代码或现象查找。案例与厂家资料分开显示，并标明证据等级。</p>
+      <p>先选现场型号，再按故障代码或现象查找。故障诊断与案例库分开显示，并标明证据等级。</p>
     </div>
     <div class="row">
       <label for="driveModel">现场设备型号</label>
@@ -261,9 +260,8 @@
     <div class="driveTabs" role="group" aria-label="资料类型">
       <button type="button" class="on" data-drive-tab="cases">故障诊断</button>
       <button type="button" data-drive-tab="archive">案例库</button>
-      <button type="button" data-drive-tab="manuals">厂家资料</button>
     </div>
-    <div id="driveSummary" class="tag" aria-live="polite">正在读取现场型号及资料目录…</div>
+    <div id="driveSummary" class="tag" aria-live="polite">正在读取现场型号、故障诊断和案例…</div>
     <div id="driveSafety"></div>
     <div id="driveResults" class="driveResults"></div>
   </section>
@@ -803,9 +801,10 @@
     var selected = $('driveModel').value, parts = selected.split('|');
     var model = selected ? driveResearch.equipment.filter(function (m) { return m.series === parts[0] && m.brand === parts[1]; })[0] : null;
     var q = $('driveQuery').value.trim();
-    var source = driveTab === 'cases' ? driveResearch.fault_cases : driveTab === 'archive' ? driveResearch.case_archive : driveResearch.manuals;
+    if (driveTab !== 'cases' && driveTab !== 'archive') driveTab = 'cases';
+    var source = driveTab === 'cases' ? driveResearch.fault_cases : driveResearch.case_archive;
     var found = source.filter(function (item) { return driveModelMatches(item, model) && driveTextMatches(item, q); });
-    $('driveSummary').textContent = (driveTab === 'cases' ? '厂家故障诊断资料 ' + found.length + ' 条' : driveTab === 'archive' ? '可追溯案例 ' + found.length + ' 条' : '厂家资料 ' + found.length + ' 项') +
+    $('driveSummary').textContent = (driveTab === 'cases' ? '故障诊断 ' + found.length + ' 条' : '案例库 ' + found.length + ' 条') +
       (model ? ' · ' + model.brand + ' ' + model.series : ' · 全部型号') +
       (q ? ' · 搜索“' + q + '”' : '');
     var isMedium = !!(model && (/6kV|GH180/i.test(model.series) || model.brand === '南阳卧龙' && /6kV/.test(model.series) || model.brand === 'AB' && /6kV/.test(model.series)));
@@ -829,27 +828,18 @@
             ? '<span class="chip">厂家定义：报警并 Trip lock</span>'
             : '';
       var meta = driveGrade(item.grade) + messageLabel + (item.stage ? '<span class="chip">故障阶段：' + esc(item.stage) + '</span>' : '') + (candidate ? '<span class="chip">候选资料 · 待铭牌确认</span>' : '');
-      if (driveTab === 'cases' || driveTab === 'archive') {
-        var causes = item.possible_causes || [];
-        var checks = item.checks || [];
-        var details = '';
-        if (causes.length) details += '<b>可能原因</b><ul>' + causes.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
-        if (checks.length) details += '<b>检查顺序</b><ul>' + checks.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
-        if (item.repair) details += '<b>处理建议</b><p>' + esc(item.repair) + '</p>';
-        if (item.verification) details += '<b>复测验证</b><p>' + esc(item.verification) + '</p>';
-        return '<article class="driveItem"><div class="driveMeta">' + meta + (item.site_priority ? '<span>' + esc(item.site_priority) + '</span>' : '') + (driveTab === 'archive' ? '<span>案例编号 ' + esc(item.case_id || '') + '</span>' : '') + '</div>' +
-          '<h3>' + (item.code ? '<span class="driveCode">' + esc(item.code_label || item.code) + '</span> ' : '') + esc(item.title || item.symptom || '故障案例') + '</h3>' +
-          (item.symptom ? '<p>' + esc(item.symptom) + '</p>' : '') +
-          (item.note || item.notes || item.finding ? '<div class="driveResultNote">' + esc(item.note || item.notes || item.finding) + '</div>' : '') +
-          '<details><summary>查看原因、检查和处理建议</summary>' + details + '</details>' +
-          (item.source ? '<a class="driveSource" href="' + esc(item.source) + '" target="_blank" rel="noopener">' + (item.source_title ? esc(item.source_title) + ' · ' : '') + esc(item.source_label || '打开原始资料 ↗') + '</a>' + (item.source_note ? '<div class="tag">' + esc(item.source_note) + '</div>' : '') : '') +
-          '</article>';
-      }
-      return '<article class="driveItem"><div class="driveMeta">' + meta + '<span>' + esc(item.kind || '厂家资料') + '</span></div>' +
-        '<h3>' + esc(item.title || '资料') + '</h3>' +
-        '<p class="tag">适用范围：' + esc((item.models || []).join('、')) + '</p>' +
-        (item.note ? '<p>' + esc(item.note) + '</p>' : '') +
-        (item.url ? '<a class="driveSource" href="' + esc(item.url) + '" target="_blank" rel="noopener">' + esc(item.url_label || '打开原始资料 ↗') + '</a>' + (item.url_note ? '<div class="tag">' + esc(item.url_note) + '</div>' : '') : '') +
+      var causes = item.possible_causes || [];
+      var checks = item.checks || [];
+      var details = '';
+      if (causes.length) details += '<b>可能原因</b><ul>' + causes.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+      if (checks.length) details += '<b>检查顺序</b><ul>' + checks.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+      if (item.repair) details += '<b>处理建议</b><p>' + esc(item.repair) + '</p>';
+      if (item.verification) details += '<b>复测验证</b><p>' + esc(item.verification) + '</p>';
+      return '<article class="driveItem"><div class="driveMeta">' + meta + (item.site_priority ? '<span>' + esc(item.site_priority) + '</span>' : '') + (driveTab === 'archive' ? '<span>案例编号 ' + esc(item.case_id || '') + '</span>' : '') + '</div>' +
+        '<h3>' + (item.code ? '<span class="driveCode">' + esc(item.code_label || item.code) + '</span> ' : '') + esc(item.title || item.symptom || '故障案例') + '</h3>' +
+        (item.symptom ? '<p>' + esc(item.symptom) + '</p>' : '') +
+        (item.note || item.notes || item.finding ? '<div class="driveResultNote">' + esc(item.note || item.notes || item.finding) + '</div>' : '') +
+        '<details><summary>查看原因、检查和处理建议</summary>' + details + '</details>' +
         '</article>';
     }).join('');
   }
@@ -858,7 +848,7 @@
   $('driveQuery').addEventListener('input', function () { clearTimeout(driveTimer); driveTimer = setTimeout(driveRender, 180); });
   $('driveForm').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-drive-tab]');
-    if (!b) return;
+    if (!b || (b.dataset.driveTab !== 'cases' && b.dataset.driveTab !== 'archive')) return;
     driveTab = b.dataset.driveTab;
     Array.prototype.forEach.call($('driveForm').querySelectorAll('[data-drive-tab]'), function (x) { x.classList.toggle('on', x === b); });
     driveRender();
