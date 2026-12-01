@@ -403,7 +403,15 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
             "NHA80757": "NHA80762",  # ATV900 programming manual
             "NHA80932": "NHA80937",  # ATV930/950 installation manual
         }
-        if doc_ref in schneider_cn_refs:
+        if (
+            "/tw/zh/" in path.lower()
+            or "/cn/zh/" in path.lower()
+            or re.search(r"(?:^|[_-])cn(?:[_\-.]|$)", path.lower())
+            or "中文" in context
+        ):
+            # Already a Chinese document/page in the catalog; do not demote it to a search page.
+            pass
+        elif doc_ref in schneider_cn_refs:
             cn_ref = schneider_cn_refs[doc_ref]
             target = f"https://www.se.com/cn/zh/download/document/{cn_ref}/"
             note = f"已换成厂家目录确认的中文版文档编号 {cn_ref}；与英文原件编号不同，请核对手册修订版。"
