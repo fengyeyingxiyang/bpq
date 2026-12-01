@@ -821,7 +821,14 @@
     }
     $('driveResults').innerHTML = found.map(function (item) {
       var candidate = (item.models || []).join(' ').indexOf('候选') >= 0 || String(item.title || '').indexOf('候选') >= 0 || /现场型号未确认|非现场已确认/.test(item.site_priority || '');
-      var meta = driveGrade(item.grade) + (item.message_type === 'warning' ? '<span class="chip">厂家定义：警告消息（非故障跳闸）</span>' : '') + (item.stage ? '<span class="chip">故障阶段：' + esc(item.stage) + '</span>' : '') + (candidate ? '<span class="chip">候选资料 · 待铭牌确认</span>' : '');
+      var messageLabel = item.message_type === 'warning'
+        ? '<span class="chip">厂家定义：警告消息（非故障跳闸）</span>'
+        : item.message_type === 'warning_alarm'
+          ? '<span class="chip">厂家定义：警告/报警（无 Trip lock）</span>'
+          : item.message_type === 'alarm_trip_lock'
+            ? '<span class="chip">厂家定义：报警并 Trip lock</span>'
+            : '';
+      var meta = driveGrade(item.grade) + messageLabel + (item.stage ? '<span class="chip">故障阶段：' + esc(item.stage) + '</span>' : '') + (candidate ? '<span class="chip">候选资料 · 待铭牌确认</span>' : '');
       if (driveTab === 'cases' || driveTab === 'archive') {
         var causes = item.possible_causes || [];
         var checks = item.checks || [];
