@@ -411,7 +411,7 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
             note = "已切换为西门子官方中文版 G120C 操作说明书；请核对设备硬件和固件版本。"
         elif "mm440" in details:
             target = "https://support.industry.siemens.com/cs/attachments/17142454/MM440_OPI_cn.pdf"
-            if any(token in details for token in ("f0001", "f0003", "f00022", "process_f0003", "how_to_solve")):
+            if any(token in details for token in ("f0001", "f0003", "f0022", "process_f0003", "how_to_solve")):
                 note = "已切换为西门子官方中文版 MM440 操作说明书；原链接指向的专项故障说明未确认有同版中文件，请按故障编号核对。"
         else:
             target = _SIEMENS_CHINESE_SUPPORT
