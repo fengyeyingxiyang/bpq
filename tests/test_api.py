@@ -244,3 +244,27 @@ def test_diagnose_preserves_codes_separated_by_chinese_enumeration(client):
         item["series"] == "MM440" and "F0022" in item["snippet"]
         for item in data["notes"]
     ), {"notes": data["notes"], "warnings": data["warnings"]}
+
+
+def test_diagnose_reports_cross_brand_duplicate_code_without_model_selection(client, monkeypatch):
+    from app import routes_public
+    from app.kb import Entry
+
+    abb = Entry("ACS880", "OCF", "输出过电流", "加速中过流", "延长加速时间", "", "", brand="ABB")
+    ab = Entry("PowerFlex 755", "OCF", "输出过电流", "电缆对地短路", "检查绝缘", "", "", brand="AB")
+
+    def fake_lookup(code, series=None, strict=False):
+        return [abb, ab] if code == "OCF" and not series else []
+
+    monkeypatch.setattr(routes_public.kb, "lookup", fake_lookup)
+    response = client.post("/api/diagnose", data={"code": "OCF"})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ambiguous_codes"] == [{
+        "code": "OCF",
+        "candidates": [
+            {"brand": "AB", "series": "PowerFlex 755"},
+            {"brand": "ABB", "series": "ACS880"},
+        ],
+    }]
+    assert any("请核对设备铭牌" in warning for warning in data["warnings"])
