@@ -827,6 +827,74 @@ class KnowledgeBase:
                 if any(cue in raw for cue in cues):
                     phrases.extend(phrases_for_group)
 
+        # Overspeed and encoder-feedback faults describe different conditions.
+        # Separate a motor speed above its configured threshold from missing encoder
+        # pulses, speed-estimation disagreement, load-following error, and a damaged
+        # mechanical encoder coupling. A generic encoder fault remains multi-candidate.
+        has_overspeed_context = any(
+            cue in raw for cue in (
+                "过速", "超速", "转速过高", "电机超速", "速度超过阈值",
+                "overspeed", "motoroverspeed",
+            )
+        )
+        if has_overspeed_context:
+            phrases.extend((
+                "电机过速", "电机超速", "速度超过阈值", "转速过高",
+                "motoroverspeed", "overspeedthreshold",
+            ))
+
+        has_encoder_context = any(cue in raw for cue in ("编码器", "速度反馈", "测速反馈", "测得速度与估计速度", "测量速度与估算速度", "encoder", "speed feedback"))
+        has_encoder_fault_context = has_encoder_context and any(
+            cue in raw for cue in (
+                "故障", "异常", "丢失", "断线", "无信号", "无脉冲", "偏差",
+                "不一致", "不匹配", "断裂", "损坏", "fault", "error",
+                "loss", "missing", "mismatch", "deviation", "disconnected",
+            )
+        )
+        if has_encoder_fault_context:
+            encoder_groups = (
+                (("编码器反馈丢失", "编码器断线", "编码器无信号", "编码器无脉冲",
+                  "速度反馈丢失", "无脉冲输入", "反馈脉冲丢失",
+                  "encoder feedback loss", "encoder disconnected",
+                  "encoder signal missing", "no pulse"), (
+                    "编码器反馈丢失", "速度反馈丢失", "编码器脉冲信号缺失",
+                    "无脉冲输入信号", "编码器断线", "encoder feedback loss",
+                    "encoder signal missing", "missing encoder pulses",
+                )),
+                (("测得速度与估计速度", "测量速度与估算速度", "速度反馈偏差",
+                  "编码器反馈偏差", "编码器反馈错误", "速度反馈异常",
+                  "速度反馈不一致", "encoder mismatch", "speed feedback error",
+                  "speed deviation"), (
+                    "编码器反馈异常", "测得速度与估计速度偏差",
+                    "测量速度与估算速度不一致", "编码器反馈与估算速度不一致",
+                    "encoder feedback mismatch", "encoder speed deviation",
+                )),
+                (("输出频率与速度反馈", "负载不跟随", "斜坡未跟随",
+                  "load not following", "slip error"), (
+                    "负载不跟随", "输出频率与速度反馈不匹配",
+                    "输出频率与速度反馈偏差", "斜坡跟随错误",
+                    "load not following", "slip error",
+                )),
+                (("编码器机械耦合", "编码器机械联轴器", "编码器联轴器", "编码器机械连接",
+                  "encoder coupling", "encoder connection"), (
+                    "编码器机械连接故障", "编码器机械耦合故障",
+                    "编码器联轴器断裂", "encoder coupling fault",
+                )),
+            )
+            matched_encoder_groups = [
+                phrases_for_group for cues, phrases_for_group in encoder_groups
+                if any(cue in raw for cue in cues)
+            ]
+            if matched_encoder_groups:
+                # A query that names a specific encoder failure should not receive
+                # the synonym phrases for other failure modes.
+                for phrases_for_group in matched_encoder_groups:
+                    phrases.extend(phrases_for_group)
+            else:
+                # Broad "encoder fault" wording does not reveal which signal failed.
+                for _, phrases_for_group in encoder_groups:
+                    phrases.extend(phrases_for_group)
+
         phrases = list(dict.fromkeys(phrases))
 
         stop_phrases = {
