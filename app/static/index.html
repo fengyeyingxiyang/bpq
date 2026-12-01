@@ -842,14 +842,14 @@
           (item.symptom ? '<p>' + esc(item.symptom) + '</p>' : '') +
           (item.note || item.notes || item.finding ? '<div class="driveResultNote">' + esc(item.note || item.notes || item.finding) + '</div>' : '') +
           '<details><summary>查看原因、检查和处理建议</summary>' + details + '</details>' +
-          (item.source ? '<a class="driveSource" href="' + esc(item.source) + '" target="_blank" rel="noopener">' + (item.source_title ? esc(item.source_title) + ' · ' : '') + '打开原始资料 ↗</a>' : '') +
+          (item.source ? '<a class="driveSource" href="' + esc(item.source) + '" target="_blank" rel="noopener">' + (item.source_title ? esc(item.source_title) + ' · ' : '') + esc(item.source_label || '打开原始资料 ↗') + '</a>' + (item.source_note ? '<div class="tag">' + esc(item.source_note) + '</div>' : '') : '') +
           '</article>';
       }
       return '<article class="driveItem"><div class="driveMeta">' + meta + '<span>' + esc(item.kind || '厂家资料') + '</span></div>' +
         '<h3>' + esc(item.title || '资料') + '</h3>' +
         '<p class="tag">适用范围：' + esc((item.models || []).join('、')) + '</p>' +
         (item.note ? '<p>' + esc(item.note) + '</p>' : '') +
-        (item.url ? '<a class="driveSource" href="' + esc(item.url) + '" target="_blank" rel="noopener">打开原始资料 ↗</a>' : '') +
+        (item.url ? '<a class="driveSource" href="' + esc(item.url) + '" target="_blank" rel="noopener">' + esc(item.url_label || '打开原始资料 ↗') + '</a>' + (item.url_note ? '<div class="tag">' + esc(item.url_note) + '</div>' : '') : '') +
         '</article>';
     }).join('');
   }
