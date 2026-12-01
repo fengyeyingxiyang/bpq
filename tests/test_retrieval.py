@@ -405,3 +405,32 @@ def test_source_rank_breaks_ties_when_symptom_relevance_is_equal(monkeypatch):
     monkeypatch.setattr(routes_public, "kb", FakeKB())
     ranked = routes_public._rank_code_entries([case, manual], "无匹配症状", None)
     assert ranked == [manual, case]
+
+
+def test_extract_codes_handles_dotted_numeric_suffix_and_rejects_truncated_tokens(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "TEST.psv").write_text(
+        "# series: TEST\n"
+        "E002|基础代码|原因|处理|\n"
+        "E002.1|硬件过流|原因|处理|\n"
+        "E005.1|母线过压|原因|处理|\n"
+        "E.OC1|加速中过电流|原因|处理|\n"
+        "F-001|通信故障|原因|处理|\n"
+        "F07801|电机过流|原因|处理|\n"
+        "880|数字代码|原因|处理|\n"
+        "2330|接地故障|原因|处理|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.extract_codes("面板显示 E002.1", "TEST") == (["E002.1"], [])
+    assert kb.extract_codes("报警代码 E005.1", "TEST") == (["E005.1"], [])
+    assert kb.extract_codes("故障为 E.OC1 和 F-001", "TEST") == (["E.OC1", "F-001"], [])
+    assert kb.extract_codes("故障代码 2330", "TEST") == (["2330"], [])
+
+    # Do not silently shorten a subcode, a longer alphanumeric code, or a model number.
+    assert kb.extract_codes("E002.10", "TEST") == ([], [])
+    assert kb.extract_codes("E002.1X", "TEST") == ([], [])
+    assert kb.extract_codes("F078010", "TEST") == ([], [])
+    assert kb.extract_codes("设备型号 ACS880", "TEST") == ([], [])
