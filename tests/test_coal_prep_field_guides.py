@@ -186,3 +186,56 @@ def test_new_drive_fault_guidance_is_searchable_and_source_attributed():
     assert indexed["md290-err06-deceleration-overvoltage-guide"]["evidence_grade"] == "C"
     assert indexed["md290-err07-constant-speed-overvoltage-guide"]["evidence_grade"] == "C"
     assert indexed["g120c-f07801-manufacturer-manual-2026"]["site_priority"] == "计划投运参考"
+
+def test_gd200a_stage_specific_fault_guidance_uses_separate_codes():
+    path = ROOT / "data" / "research" / "coal_prep_drive_research.json"
+    research = json.loads(path.read_text(encoding="utf-8"))
+    rows = [row for row in research["fault_cases"] if "GD200A" in row["models"]]
+    by_code = {row["code"]: row for row in rows}
+
+    expected_stages = {
+        "OC1": "加速",
+        "OC2": "减速",
+        "OC3": "恒速运行",
+        "OV1": "加速",
+        "OV2": "减速",
+        "OV3": "恒速运行",
+        "UV": "运行/供电异常",
+        "OL1": "连续运行/负载过重",
+        "OL2": "加速/重载",
+    }
+    assert set(expected_stages) <= set(by_code)
+    assert not any("/" in row["code"] for row in rows)
+    for code, stage in expected_stages.items():
+        row = by_code[code]
+        assert row["stage"] == stage
+        assert row["grade"] == "A"
+        assert row["source"] == "https://www.invt.com/uploads/file1/20260415/GD200A-Manual_EN_V2.9.pdf"
+        assert code in row["title"]
+        assert row["symptom"]
+
+    # The three overcurrent codes describe different operating stages and
+    # must not leak each other's code labels or stage-specific diagnosis.
+    for code, other_codes in {
+        "OC1": ("OC2", "OC3"),
+        "OC2": ("OC1", "OC3"),
+        "OC3": ("OC1", "OC2"),
+        "OV1": ("OV2", "OV3"),
+        "OV2": ("OV1", "OV3"),
+        "OV3": ("OV1", "OV2"),
+    }.items():
+        searchable = json.dumps(by_code[code], ensure_ascii=False)
+        assert all(other not in searchable for other in other_codes)
+
+    assert "对地短路或输出缺相" in " ".join(by_code["OC3"]["possible_causes"])
+    assert "负载出现突变或异常" in " ".join(by_code["OC2"]["possible_causes"])
+    assert "电网输入电压过低" in " ".join(by_code["OC1"]["possible_causes"])
+    assert "电机过载" in by_code["OL1"]["title"]
+    assert "变频器过载" in by_code["OL2"]["title"]
+
+
+def test_drive_research_searches_and_displays_fault_stage():
+    html = (ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "item.symptom, item.stage, item.finding" in html
+    assert "故障阶段：" in html
+
