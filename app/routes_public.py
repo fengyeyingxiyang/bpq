@@ -666,7 +666,11 @@ def _localize_drive_source(item: dict, url_key: str) -> dict:
     # Translate English fragments in the visible titles, symptoms and explanations.
     for key in ("title", "symptom", "note", "notes", "finding", "repair", "verification", "site_priority", "possible_causes", "checks"):
         if key in row:
-            row[key] = _translate_drive_visible_text(row[key])
+            original_value = row[key]
+            translated_value = _translate_drive_visible_text(original_value)
+            if key == "title" and translated_value != original_value:
+                row.setdefault("title_original", original_value)
+            row[key] = translated_value
 
     brand = str(row.get("brand", "") or "")
     brand_labels = {
@@ -740,9 +744,12 @@ def _localize_drive_source(item: dict, url_key: str) -> dict:
         "Siemens ProductCERT：GH180安全公告（覆盖6SR5订货号家族）": "西门子 GH180 产品安全公告（中文技术支持入口）",
     }
     title = str(row.get("title", "") or "")
-    if title in translated_titles:
-        row["title_original"] = title
-        row["title"] = translated_titles[title]
+    title_original = str(row.get("title_original") or title)
+    if title_original in translated_titles:
+        row["title_original"] = title_original
+        row["title"] = translated_titles[title_original]
+    elif title != title_original:
+        row["title_original"] = title_original
     return row
 
 
