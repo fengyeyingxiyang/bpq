@@ -291,6 +291,12 @@ def test_exact_fault_code_heading_outranks_incidental_mention(store):
 
     hits = store.search(["OBF"], "OBF 直流总线过压", None)
     assert hits and hits[0]["title"] == "ATV600 故障诊断手册"
+    assert all(item["title"] != "工厂综合物料资料" for item in hits)
+
+    # A generic abbreviation in a materials note is not an exact fault-code hit.
+    # The actual fault page remains discoverable because the code is next to its diagnosis.
+    code_only = store.search(["OBF"], "OBF", None)
+    assert [item["title"] for item in code_only] == ["ATV600 故障诊断手册"]
 
 
 
@@ -455,3 +461,14 @@ def test_site_search_keeps_dotted_subcodes_separate_from_plain_codes(tmp_path):
 
     hits = store.search(["E002.1"], "", "MD520", limit=10)
     assert [item["title"] for item in hits] == ["MD520 E002.1 案例"]
+
+
+def test_short_alphabetic_code_remains_exact_when_explicit_in_document_metadata(tmp_path):
+    store = LocalStore(tmp_path)
+    store.create_doc(
+        title="已核实的现场维修案例", kind="case", series="ATV600",
+        codes=["OBF"], text="现场已确认故障代码，检查减速阶段和直流母线电压。",
+    )
+
+    hits = store.search(["OBF"], "", "ATV600")
+    assert hits and hits[0]["title"] == "已核实的现场维修案例"

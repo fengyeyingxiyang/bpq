@@ -39,6 +39,27 @@ MAX_PDF_PAGES = 2000
 _CJK = re.compile(r"[一-鿿]+")
 _LATIN = re.compile(r"[a-z0-9]{2,}")
 
+# Short alphabetic identifiers (OBF/OCF/USF, etc.) are common abbreviations
+# outside drive diagnostics. Require nearby code-label or fault-specific context
+# before treating a body occurrence as an exact fault-code hit.
+_SHORT_ALPHA_CODE_CONTEXT = re.compile(
+    r"故障(?:代码|码)|报警(?:代码|码)|报警|跳闸|过电流|过流|电流过大|"
+    r"过电压|过压|电压过高|欠电压|欠压|电压过低|短路|接地|"
+    r"过热|过载|缺相|超速|堵转|直流母线|母线电压|制动|转矩|"
+    r"overcurrent|overvoltage|undervoltage|overload|overheat|"
+    r"short circuit|earth|ground|trip|fault code|alarm code|error code",
+    re.I,
+)
+
+
+def _short_alpha_code_has_context(body: str, rx: re.Pattern) -> bool:
+    for match in rx.finditer(body or ""):
+        start = max(0, match.start() - 80)
+        end = min(len(body), match.end() + 120)
+        if _SHORT_ALPHA_CODE_CONTEXT.search(body[start:end]):
+            return True
+    return False
+
 
 _CJK_GAP = re.compile(r"(?<=[一-鿿，。；：、（）【】「」])[ \t]+(?=[一-鿿，。；：、（）【】「」])")
 
@@ -706,8 +727,14 @@ class LocalStore:
         with self._lock:
             if not self._docs:
                 return []
-            rxs = [re.compile(r"(?<![A-Za-z0-9])" + re.escape(c) + r"(?![A-Za-z0-9])", re.I) for c in codes if c]
-            head_rxs = [re.compile(r"(?m)^[\s\W]{0,6}" + re.escape(c) + r"(?![A-Za-z0-9])", re.I) for c in codes if c]
+            code_patterns = [
+                (
+                    c,
+                    re.compile(r"(?<![A-Za-z0-9])" + re.escape(c) + r"(?![A-Za-z0-9])", re.I),
+                    re.compile(r"(?m)^[\s\W]{0,6}" + re.escape(c) + r"(?![A-Za-z0-9])", re.I),
+                )
+                for c in codes if c
+            ]
             code_params = [re.compile(r"(?<![A-Za-z0-9])" + re.escape(p) + r"(?![A-Za-z0-9])") for p in params if p.isascii()]
             name_params = [p for p in params if not p.isascii() and len(p) >= 3]
             ncodes = {norm(c) for c in codes if c}
@@ -732,12 +759,21 @@ class LocalStore:
                     continue
                 body = it["text"]
                 score = 0.0
-                hits = [rx for rx in rxs if rx.search(body)]
-                for rx in hits:
+                hits = []
+                for code, rx, head_rx in code_patterns:
+                    if not rx.search(body):
+                        continue
+                    # Short alphabetic codes are ambiguous in general documents.
+                    # Accept body hits only when nearby text supports a fault
+                    # interpretation; explicit structured metadata below remains exact.
+                    if code.isalpha() and len(code) <= 4 and not _short_alpha_code_has_context(body, rx):
+                        continue
+                    hits.append(rx)
                     # An exact fault-code occurrence is much stronger than incidental
                     # symptom-word overlap; repeated mentions add only a small bonus.
                     score += 24 + min(len(rx.findall(body)) - 1, 4)
-                score += 12 * sum(1 for rx in head_rxs if rx.search(body))
+                    if head_rx.search(body):
+                        score += 12
                 metadata_code_hit = it["page"] is None and bool(ncodes & {norm(c) for c in doc.get("codes", [])})
                 if metadata_code_hit:
                     score += 24
