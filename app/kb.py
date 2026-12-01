@@ -522,6 +522,46 @@ class KnowledgeBase:
                     "输入短路", "进线短路", "电源侧短路",
                     "输出短路", "出线短路", "电机电缆短路",
                 ))
+        # Undervoltage can describe an input-supply problem or a low DC-link
+        # condition. They are related electrically, but they are not interchangeable
+        # diagnoses: keep an explicitly named side prominent and leave generic queries
+        # open to both categories. Brake-circuit faults remain a separate category.
+        input_undervoltage_cues = (
+            "输入", "进线", "电源侧", "主电源", "供电",
+            "input", "mains", "lineside", "supply",
+        )
+        dc_bus_undervoltage_cues = (
+            "直流母线", "直流总线", "母线", "dcbus", "dclink",
+        )
+        has_undervoltage_context = any(
+            cue in raw for cue in (
+                "欠压", "欠电压", "电压偏低", "电压过低", "低电压",
+                "undervoltage", "lowvoltage",
+            )
+        )
+        if has_undervoltage_context:
+            has_input_undervoltage_context = any(cue in raw for cue in input_undervoltage_cues)
+            has_dc_bus_undervoltage_context = any(cue in raw for cue in dc_bus_undervoltage_cues)
+            input_undervoltage_phrases = (
+                "输入欠压", "输入欠电压", "输入电压偏低", "输入电压过低",
+                "进线欠压", "进线电压偏低", "电源侧欠压", "主电源欠压",
+                "供电电压偏低", "inputundervoltage", "mainsundervoltage",
+                "supplyvoltagelow",
+            )
+            dc_bus_undervoltage_phrases = (
+                "直流母线欠压", "母线欠压", "直流总线欠压",
+                "母线电压偏低", "直流母线电压偏低",
+                "dcbusundervoltage", "dclinkundervoltage",
+            )
+            if has_input_undervoltage_context and not has_dc_bus_undervoltage_context:
+                phrases.extend(input_undervoltage_phrases)
+            elif has_dc_bus_undervoltage_context and not has_input_undervoltage_context:
+                phrases.extend(dc_bus_undervoltage_phrases)
+            else:
+                # Generic or mixed descriptions should not be forced into one diagnosis.
+                phrases.extend(input_undervoltage_phrases)
+                phrases.extend(dc_bus_undervoltage_phrases)
+
         phrases = list(dict.fromkeys(phrases))
 
         stop_phrases = {
