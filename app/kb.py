@@ -615,7 +615,7 @@ class KnowledgeBase:
         brake_overload_cues = ("制动电阻", "制动单元", "brakingresistor", "brakeresistor")
         has_overload_context = any(
             cue in raw for cue in (
-                "过载", "超负荷", "过负荷", "负载过大", "负荷过重",
+                "过载", "超负荷", "过负荷", "负载过大", "负荷过大", "负荷过重",
                 "overload", "overloaded",
             )
         )
