@@ -332,13 +332,13 @@ def test_extract_codes_still_corrects_a_clear_single_typo(tmp_path):
 
 def test_conflicting_manual_aliases_do_not_depend_on_file_load_order(tmp_path):
     (tmp_path / "one.psv").write_text(
-        "# series: DRIVE_A\\n# aliases: Shared Family, DRIVE A\\n"
-        "OCF|输出过电流|负载过大|检查负载|\\n",
+        "# series: DRIVE_A\n# aliases: Shared Family, DRIVE A\n"
+        "OCF|输出过电流|负载过大|检查负载|\n",
         encoding="utf-8",
     )
     (tmp_path / "two.psv").write_text(
-        "# series: DRIVE_B\\n# aliases: Shared Family\\n"
-        "OCF|输出过电流|电缆短路|检查电缆|\\n",
+        "# series: DRIVE_B\n# aliases: Shared Family\n"
+        "OCF|输出过电流|电缆短路|检查电缆|\n",
         encoding="utf-8",
     )
 
