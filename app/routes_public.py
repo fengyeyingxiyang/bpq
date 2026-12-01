@@ -372,10 +372,13 @@ def series() -> JSONResponse:
 
 _ROCKWELL_CHINESE_LIBRARY = "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
 _SIEMENS_CHINESE_SUPPORT = "https://support.industry.siemens.com/cs/cn/zh/"
+_ABB_CHINESE_DRIVES = "https://new.abb.com/drives/zh?country=CN"
+_DANFOSS_CHINESE_DOWNLOADS = "https://www.danfoss.com/zh-cn/service-and-support/downloads/"
+_SCHNEIDER_CHINESE_DOWNLOADS = "https://www.se.com/cn/zh/download/"
 
 
 def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
-    """Prefer a verified Chinese manufacturer page/document for public source links."""
+    """Return a Chinese manufacturer page/document, never a guessed translation."""
     raw = str(url or "").strip()
     if not raw:
         return raw, "", ""
@@ -387,123 +390,167 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
     target = raw
     note = ""
 
-    # Keep the exact Schneider document/FAQ ID and switch only the locale route.
+    # Schneider references sometimes have different document numbers by language.
+    # Map only language pairs confirmed by the manufacturer's document tables.
     if host.endswith("se.com"):
-        localized_path, count = re.subn(
-            r"/(?:us|my|in|tw)/(?:en|zh)(?=/)",
-            "/cn/zh",
-            path,
-            count=1,
-            flags=re.IGNORECASE,
-        )
-        if count:
+        doc_match = re.search(r"/download/document/([^/]+)/?", path, re.IGNORECASE)
+        doc_ref = doc_match.group(1).upper() if doc_match else ""
+        schneider_cn_refs = {
+            "EAV64381": "EAV64386",  # ATV610 installation manual
+            "EAV64387": "EAV64393",  # ATV610 programming manual
+            "EAV64301": "EAV64317",  # ATV630/650 installation manual
+            "EAV64318": "EAV64324",  # ATV600 programming manual
+            "NHA80757": "NHA80762",  # ATV900 programming manual
+            "NHA80932": "NHA80937",  # ATV930/950 installation manual
+        }
+        if doc_ref in schneider_cn_refs:
+            cn_ref = schneider_cn_refs[doc_ref]
+            target = f"https://www.se.com/cn/zh/download/document/{cn_ref}/"
+            note = f"已换成厂家目录确认的中文版文档编号 {cn_ref}；与英文原件编号不同，请核对手册修订版。"
+        elif doc_match:
+            target = _SCHNEIDER_CHINESE_DOWNLOADS
+            note = f"未确认出版号 {doc_ref} 有对应的中文版原件，已转到施耐德中文资料下载中心；可按型号或出版号 {doc_ref} 检索。"
+        elif re.search(r"/(?:us|my|in|ph|za|eg|hk)/(?:en|zh)(?=/)", path, re.IGNORECASE):
+            localized_path = re.sub(
+                r"/(?:us|my|in|ph|za|eg|hk)/(?:en|zh)(?=/)",
+                "/cn/zh",
+                path,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            target = urlunsplit((parts.scheme, parts.netloc, localized_path, parts.query, parts.fragment))
+        elif "/ww/en/" in path.lower():
+            localized_path = re.sub(r"/ww/en/", "/cn/zh/", path, count=1, flags=re.IGNORECASE)
             target = urlunsplit((parts.scheme, parts.netloc, localized_path, parts.query, parts.fragment))
 
     elif host.endswith("siemens.com.cn"):
-        # The ad.siemens.com.cn service community is already the Chinese site.
+        # Siemens China's service community is already in Chinese.
         pass
 
     elif host.endswith("siemens.com"):
         if "/cs/cn/zh/" in path.lower():
             pass
         elif "g120c" in details:
-            target = "https://support.industry.siemens.com/cs/attachments/109818116/G120C_op_instr_0223_zh-CHS.pdf"
-            note = "已切换为西门子官方中文版 G120C 操作说明书；请核对设备硬件和固件版本。"
-        elif "mm440" in details:
+            target = "https://support.industry.siemens.com/cs/attachments/109744756/G120C_FSD_F_cmpct_op_instr_1116_zh-CHS.pdf"
+            note = "已切换为西门子官方中文版 G120C 简明操作说明；该版本对应 FSD–FSF 外形尺寸，请核对具体机架及固件版本。"
+        elif "mm440" in details or "mm4" in details:
             target = "https://support.industry.siemens.com/cs/attachments/17142454/MM440_OPI_cn.pdf"
-            if any(token in details for token in ("f0001", "f0003", "f0022", "process_f0003", "how_to_solve")):
-                note = "已切换为西门子官方中文版 MM440 操作说明书；原链接指向的专项故障说明未确认有同版中文件，请按故障编号核对。"
+            note = "已切换为西门子官方中文版 MM440 操作说明书；原英文专项故障说明不一定有同版中文件，请按故障编号核对。"
         else:
             target = _SIEMENS_CHINESE_SUPPORT
-            note = "未找到已核验的同版中文原件，已转到西门子中文技术支持入口；可按型号或原资料编号检索。"
+            note = "未确认存在同版中文版原件，已转到西门子中文技术支持入口；可按型号、故障编号或原资料编号检索。"
 
     elif ("siemens" in details or "sinamics" in details) and "gh180" in details:
         target = _SIEMENS_CHINESE_SUPPORT
-        note = "已切换到西门子中文技术支持入口；可按 GH180、6SR5 或原资料编号检索。"
+        note = "原来源为英文资料或第三方镜像，已切换到西门子中文技术支持入口；可按 GH180、6SR5 或资料编号检索。"
 
     elif host.endswith("abb.com") or host.endswith("abb.com.cn"):
         if "acs580" in details:
             target = "https://library.e.abb.com/public/2aca7fc08722463ca4969d62ae69893e/3AXD50000016430_ZH_ACS580_FW_H_A5.pdf"
-            note = "已切换为 ABB 官方中文版 ACS580 固件手册；请留意中文版本修订号。"
+            note = "已切换为 ABB 官方中文版 ACS580 固件手册；请核对中文版本修订号和控制程序版本。"
         elif "acs880" in details and ("linklist" in details or "硬件" in details or "3axd50000009104" in details):
             target = "https://library.e.abb.com/public/0db6ca82dd714c29b7ab993c8216da55/ACS880-01_HW_CN_revB.pdf"
-            note = "已切换为 ABB 官方中文版 ACS880-01 硬件手册。"
+            note = "已切换为 ABB 官方中文版 ACS880-01 硬件手册（资料代码 3AXD50000009104）；仅适用于 ACS880-01。"
         elif "acs880" in details:
-            target = "https://library.e.abb.com/public/82f1e85c66a34b3db637b24dc7459e59/CN_ACS880_FW_manual_revD.pdf"
-            note = "已切换为 ABB 官方中文版 ACS880 主控制程序固件手册；请核对控制程序版本。"
+            target = _ABB_CHINESE_DRIVES
+            note = "未确认原固件手册存在可直接访问的同版中文 PDF，已转 ABB 中文传动资料入口。可在 ABB 资料库检索 ACS880 基本控制程序固件手册，中文资料代码 3AXD50000009105；须核对控制单元和固件版本。"
 
     elif host.endswith("danfoss.com"):
-        if "fc360" in details or "aq275643041267" in details:
-            target = "https://assets.danfoss.com/documents/270650/AQ275643041267zh-CN0601.pdf"
-            note = "已切换为丹佛斯官方 FC360 中文版资料；请核对手册版本与设备版本。"
+        if "fc360" in details and ("diagnostic" in details or "troubleshooting" in details or "en-001301" in details):
+            target = "https://assets.danfoss.com/documents/270655/AQ275643041267zh-CN1201.pdf"
+            note = "已换成丹佛斯官方中文版 FC360 快速指南（含诊断和故障排除章节）；中文资料修订版为 MG06A841，请核对设备版本。"
+        elif "fc360" in details and ("quick guide" in details or "en-000201" in details):
+            target = "https://assets.danfoss.com/documents/270636/AQ275643041267zh-CN0201.pdf"
+            note = "已换成丹佛斯官方中文版 FC360 快速指南；请核对手册修订版。"
         elif "fc302" in details or "fc301" in details or "aq267037727118" in details:
             target = "https://www.danfoss.com/zh-cn/products/dds/low-voltage-drives/vlt-drives/vlt-automationdrive-fc-301-fc-302/"
-            note = "已切换到丹佛斯 FC301/FC302 中文产品与文档页面，可在文档区域查找中文版资料。"
+            note = "已切换到丹佛斯 FC301/FC302 中文产品与文档页面，可在资料区域查找对应中文手册。"
 
     elif host.endswith("inovance.eu") or host.endswith("inovance.com"):
-        if "code-search" in path.lower() or ("md290" in details and "md520" in details):
-            target = "https://www.inovance.com/"
-            note = "已切换到汇川技术中文官网；可按设备系列进入产品与服务支持栏目查询。"
-        elif "md520" in details:
+        if "md520" in details:
             target = "https://www.inovance.com/product/details?productId=320"
-            note = "已切换到汇川 MD520 中文产品页面，可从资料下载区域查找中文版手册。"
+            note = "已切换到汇川 MD520 中文产品页；可在“资料下载”区域选择中文版文档。"
         else:
             target = "https://www.inovance.com/"
-            note = "已切换到汇川技术中文官网。"
+            note = "原链接为英文资料页或海外站点，已切换到汇川技术中文官网；请按设备系列进入产品和资料下载栏目。"
 
     elif host.endswith("invt.com") and not host.endswith("invt.com.cn"):
         if "gd200a" in details:
             target = "https://www.invt.com.cn/product-detail-1013-27.html"
-            note = "已切换到英威腾 GD200A 中文产品页面，可从资料下载/服务支持区域查找中文版手册。"
+            note = "已切换到英威腾 GD200A 中文产品页，可在资料下载/服务支持区域查找中文版手册。"
         else:
             target = "https://www.invt.com.cn/"
             note = "已切换到英威腾中文官网。"
 
     elif host.endswith("rockwellautomation.com"):
-        if re.search(r"/(?:pm|rm)/750-(?:pm001|rm002)_-en-p\.pdf$", path, re.IGNORECASE):
-            target = re.sub(r"-en-p\.pdf$", "-zh-p.pdf", raw, flags=re.IGNORECASE)
-            note = "已切换为罗克韦尔对应出版号的中文版 PDF；请核对版本修订号。"
-        elif re.search(r"/um/6000-um002_-en-p\.pdf$", path, re.IGNORECASE):
-            target = re.sub(r"-en-p\.pdf$", "-zh-p.pdf", raw, flags=re.IGNORECASE)
-            note = "已切换为罗克韦尔官方中文版 6000-UM002；该中文版本可能早于原英文修订版。"
+        target = _ROCKWELL_CHINESE_LIBRARY
+        publication = re.search(
+            r"\b(?:750-(?:PM|RM)\d{3}|6000-(?:TD|UM|IN)\d{3}|7000-(?:TG|UM)\d{3})\b",
+            f"{context} {raw}",
+            re.IGNORECASE,
+        )
+        if publication:
+            note = f"未核实到与原英文修订版一致的中文版 PDF，已切换到罗克韦尔中文文献库；请搜索出版号 {publication.group(0).upper()} 并核对修订号。"
         else:
-            target = _ROCKWELL_CHINESE_LIBRARY
-            publication = re.search(
-                r"\b(?:750-(?:PM|RM)\d{3}|6000-(?:TD|UM|IN)\d{3}|7000-(?:TG|UM)\d{3})\b",
-                f"{context} {raw}",
-                re.IGNORECASE,
-            )
-            if publication:
-                note = f"未确认有对应的中文同版 PDF，已切换到罗克韦尔中文文献库；请搜索出版号 {publication.group(0).upper()}。"
-            else:
-                note = "已切换到罗克韦尔中文文献库，可按产品型号或出版号查找中文资料。"
+            note = "已切换到罗克韦尔中文文献库，可按产品型号或出版号查找中文资料。"
 
-    chinese = target != raw or (
-        "/cn/zh/" in target.lower()
+    # English third-party pages can bypass the manufacturer-host branches above.
+    # Use the brand carried by the catalog row to send them to a Chinese official portal.
+    if target == raw:
+        english_marker = bool(re.search(
+            r"(?:/en(?:-us|-gb)?/|/fr/|/de/|(?:^|[_/-])en(?:[_/-]|$)|english)",
+            f"{host}{path}".lower(),
+        ))
+        if english_marker:
+            if "abb" in details:
+                target = _ABB_CHINESE_DRIVES
+                note = "原来源为英文或第三方页面，已切换到 ABB 中文传动资料入口；请按设备型号和原资料标题检索。"
+            elif "siemens" in details or "sinamics" in details:
+                target = _SIEMENS_CHINESE_SUPPORT
+                note = "原来源为英文或第三方页面，已切换到西门子中文技术支持入口；请按型号和资料编号检索。"
+            elif "danfoss" in details or "vlt" in details:
+                target = _DANFOSS_CHINESE_DOWNLOADS
+                note = "原来源为英文或第三方页面，已切换到丹佛斯中文资料下载中心；请按产品系列和资料编号检索。"
+            elif "inovance" in details or "汇川" in details:
+                target = "https://www.inovance.com/"
+                note = "原来源为英文或第三方页面，已切换到汇川技术中文官网。"
+            elif "invt" in details or "英威腾" in details:
+                target = "https://www.invt.com.cn/"
+                note = "原来源为英文或第三方页面，已切换到英威腾中文官网。"
+            elif "rockwell" in details or "powerflex" in details or re.search(r"\bAB\b", context, re.IGNORECASE):
+                target = _ROCKWELL_CHINESE_LIBRARY
+                note = "原来源为英文或第三方页面，已切换到罗克韦尔中文文献库；请按型号或出版号检索。"
+            elif "schneider" in details or "施耐德" in details or "altivar" in details:
+                target = "https://www.se.com/cn/zh/"
+                note = "原来源为英文或第三方页面，已切换到施耐德电气中国官网。"
+
+    is_chinese = (
+        target != raw
+        or "/cn/zh/" in target.lower()
         or "/zh-cn/" in target.lower()
         or ".com.cn/" in target.lower()
-        or "-zh-p.pdf" in target.lower()
         or "zh-cn" in target.lower()
         or "_zh_" in target.lower()
         or "_cn." in target.lower()
         or "/tw/zh/" in target.lower()
         or "schneider-electric.cn/zh/" in target.lower()
     )
-    label = "打开厂家中文版资料 ↗" if chinese else "打开原始资料 ↗"
+    label = "打开厂家中文版资料 ↗" if is_chinese else "打开原始资料 ↗"
     if target != raw and any(
         marker in target.lower()
         for marker in (
             "literature-library.html",
             "product/details",
-            "invt.com.cn/product-detail",
-            "support.industry.siemens.com/cs/cn/zh/",
-            "www.inovance.com/",
             "invt.com.cn/",
+            "support.industry.siemens.com/cs/cn/zh/",
+            "new.abb.com/drives/zh",
+            "danfoss.com/zh-cn/service-and-support/downloads/",
+            "www.inovance.com/",
+            "www.se.com/cn/zh/",
         )
     ):
         label = "打开厂家中文资料入口 ↗"
     return target, label, note
-
 
 def _localize_drive_source(item: dict, url_key: str) -> dict:
     """Return a catalog item with a Chinese-first public source link."""
@@ -519,6 +566,7 @@ def _localize_drive_source(item: dict, url_key: str) -> dict:
             row.get("model", ""),
             row.get("title", ""),
             row.get("kind", ""),
+            row.get("source_title", ""),
             row.get(url_key, ""),
         )
         if value
