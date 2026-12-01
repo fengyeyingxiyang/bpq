@@ -716,7 +716,7 @@
       ],
       "grade": "A",
       "source": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf",
-      "note": "依据西门子MICROMASTER 440 Operating Instructions，故障表第74页。F0004是变频器本体过温，不等同于F0005变频器I²t过载或F0011电机过温。"
+      "note": "依据西门子MICROMASTER 440 Operating Instructions，故障表第74页。本项描述变频器本体温度保护，检查风扇、风道和环境温度。"
     },
     {
       "models": [
@@ -737,7 +737,7 @@
       ],
       "grade": "A",
       "source": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf",
-      "note": "依据西门子MICROMASTER 440 Operating Instructions，故障表第74页。F0005是变频器I²t过载，不等同于F0004散热器/变频器过温，也不等同于F0011电机过温。"
+      "note": "依据西门子MICROMASTER 440 Operating Instructions，故障表第74页。本项描述变频器I²t负载能力保护，检查工作制和电机/驱动功率匹配。"
     },
     {
       "models": [
@@ -760,7 +760,7 @@
       ],
       "grade": "A",
       "source": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf",
-      "note": "依据西门子MICROMASTER 440 Operating Instructions，故障表第74页。F0011对应电机过温，不能直接按变频器散热器温度故障处理。"
+      "note": "依据西门子MICROMASTER 440 Operating Instructions，故障表第74页。本项描述电机温度保护，结合实际电机负载和热参数检查。"
     },
     {
       "models": [
@@ -1203,8 +1203,7 @@
       ],
       "checks": [
         "检查供电电压。",
-        "若供电电压正常但直流回路仍未升至运行水平，联系ABB服务人员进一步检查。",
-        "不要仅凭A3AA就断定预充电电阻、接触器或整流器中的某一部件损坏。"
+        "若供电电压正常但直流回路仍未升至运行水平，联系ABB服务人员进一步检查。"
       ],
       "grade": "A",
       "source": "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf",
