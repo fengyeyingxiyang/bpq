@@ -432,5 +432,7 @@ def test_extract_codes_handles_dotted_numeric_suffix_and_rejects_truncated_token
     # Do not silently shorten a subcode, a longer alphanumeric code, or a model number.
     assert kb.extract_codes("E002.10", "TEST") == ([], [])
     assert kb.extract_codes("E002.1X", "TEST") == ([], [])
+    # An unknown subcode must not be fuzzy-corrected to the indexed base code E002.
+    assert kb.extract_codes("E002.2", "TEST") == ([], [])
     assert kb.extract_codes("F078010", "TEST") == ([], [])
     assert kb.extract_codes("设备型号 ACS880", "TEST") == ([], [])
