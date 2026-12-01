@@ -162,7 +162,11 @@ def test_drive_research_api(client):
     assert any(x["series"] == "MM440" and x["code"] == "F0022" for x in data["case_archive"])
     assert all(x["grade"] in {"A", "B", "C"} for x in data["manuals"] + data["fault_cases"])
     assert all(x["url"].startswith("https://") for x in data["manuals"])
-    assert all(x["source"].startswith("https://") for x in data["fault_cases"])
+    for item in data["fault_cases"] + data["case_archive"]:
+        assert not any(
+            key == "source" or key.startswith("source_") or key == "url" or key.startswith("url_")
+            for key in item
+        )
 
     manuals = {x.get("title_original", x["title"]): x for x in data["manuals"]}
     assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64317/"
@@ -181,10 +185,6 @@ def test_drive_research_api(client):
     assert "PowerFlex 750 系列" in manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["title"]
     assert "PowerFlex 6000G 中压变频器" in manuals["PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）"]["title"]
     assert all(any("\u3400" <= ch <= "\u9fff" for ch in item["title"]) for item in data["manuals"])
-    assert all(
-        not item.get("source_title") or any("\u3400" <= ch <= "\u9fff" for ch in item["source_title"])
-        for item in data["case_archive"]
-    )
     visible_case_text = []
     for item in data["fault_cases"] + data["case_archive"]:
         for key in ("code_label", "title", "symptom", "note", "notes", "finding", "repair", "verification"):
@@ -206,9 +206,8 @@ def test_drive_research_api(client):
 
 
     archive = {x["case_id"]: x for x in data["case_archive"]}
-    assert archive["fc360-live-zero-danfoss-guide-2026"]["source"].endswith("AQ275643041267zh-CN1201.pdf")
-    assert any(x["source"].endswith("3AXD50000016430_ZH_ACS580_FW_H_A5.pdf") for x in data["case_archive"])
-    assert any(x["source"].endswith("MM440_OPI_cn.pdf") for x in data["case_archive"])
+    assert archive["fc360-live-zero-danfoss-guide-2026"]["title"]
+    assert archive["fc360-live-zero-danfoss-guide-2026"]["symptom"]
     assert manuals["PowerFlex 7000中压变频器故障排查指南 7000-TG002"]["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
     assert "7000-TG002" in manuals["PowerFlex 7000中压变频器故障排查指南 7000-TG002"]["url_note"]
     assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url_label"].startswith("打开厂家中文版")
@@ -219,24 +218,26 @@ def test_drive_research_api(client):
         for item in manuals.values()
         if "GH180" in " ".join(item["models"])
     )
-    assert any(x["source"].startswith("https://www.danfoss.com/zh-cn/") for x in data["case_archive"] if x["series"] == "FC302")
-    assert any("ad.siemens.com.cn/service/answer/" in x["source"] for x in data["case_archive"])
     for item in data["manuals"]:
         assert not any(locale in item["url"] for locale in ("/us/en/", "/my/en/", "/in/en/"))
-    for item in data["fault_cases"] + data["case_archive"]:
-        assert not any(locale in item["source"] for locale in ("/us/en/", "/my/en/", "/in/en/"))
-    exposed_urls = (
-        [item["url"] for item in data["manuals"]]
-        + [item["source"] for item in data["fault_cases"] + data["case_archive"]]
-    )
+    exposed_urls = [item["url"] for item in data["manuals"]]
     english_markers = ("/en/", "/en-us/", "/en-gb/", "/fr/", "/de/", "_en_", "-en-", "english", "manualslib.com", "runanauto.com", "deec.vn")
     for url in exposed_urls:
         assert not any(marker in url.lower() for marker in english_markers), url
-    assert any(
-        item["source"] == "https://new.abb.com/drives/zh?country=CN"
-        for item in data["case_archive"]
-        if item["brand"] == "ABB"
-    )
+
+
+def test_drive_ui_hides_manufacturer_tab_and_external_case_links(client):
+    html = client.get("/").text
+    assert 'data-drive-tab="cases"' in html
+    assert 'data-drive-tab="archive"' in html
+    assert 'data-drive-tab="manuals"' not in html
+
+    render_start = html.index("function driveRender()")
+    render_end = html.index("$('modeDrive').onclick", render_start)
+    drive_renderer = html[render_start:render_end]
+    assert "item.source" not in drive_renderer
+    assert "item.url" not in drive_renderer
+    assert "driveSource" not in drive_renderer
 
 
 def test_admin_manual_catalog_uses_chinese_links_and_titles():
