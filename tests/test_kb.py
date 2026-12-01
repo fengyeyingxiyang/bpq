@@ -378,3 +378,24 @@ def test_search_text_distinguishes_input_and_output_phase_loss(tmp_path):
     assert input_hits and input_hits[0].code == "IPF", [(e.code, e.name) for e in input_hits]
     assert output_hits and output_hits[0].code == "OPF", [(e.code, e.name) for e in output_hits]
     assert {e.code for e in generic_hits} == {"IPF", "OPF"}
+
+
+
+def test_search_text_distinguishes_input_and_output_short_circuit(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\\n"
+        "ISF|输入短路|输入侧电缆短路或进线绝缘损坏|检查上级进线电缆绝缘|\\n"
+        "OSF|输出短路|输出侧短路或电机电缆损坏|检查电机及输出电缆|\\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    input_hits = kb.search_text("进线电缆发生短路后停机", limit=5)
+    output_hits = kb.search_text("电机电缆发生短路后停机", limit=5)
+    generic_hits = kb.search_text("短路报警", limit=5)
+
+    assert input_hits and input_hits[0].code == "ISF", [(e.code, e.name) for e in input_hits]
+    assert output_hits and output_hits[0].code == "OSF", [(e.code, e.name) for e in output_hits]
+    assert {e.code for e in generic_hits} == {"ISF", "OSF"}
