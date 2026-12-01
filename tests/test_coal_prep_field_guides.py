@@ -239,3 +239,61 @@ def test_drive_research_searches_and_displays_fault_stage():
     assert "item.symptom, item.stage, item.finding" in html
     assert "故障阶段：" in html
 
+def test_mm440_thermal_fault_codes_are_separate_diagnostic_paths():
+    path = ROOT / "data" / "research" / "coal_prep_drive_research.json"
+    research = json.loads(path.read_text(encoding="utf-8"))
+    rows = [row for row in research["fault_cases"] if "MM440" in row["models"]]
+    by_code = {row["code"]: row for row in rows}
+
+    expected = {"F0004", "F0005", "F0011"}
+    assert expected <= set(by_code)
+    assert not any("/" in row["code"] for row in rows if row["code"] in expected)
+    assert "风扇不工作" in " ".join(by_code["F0004"]["possible_causes"])
+    assert "工作周期" in " ".join(by_code["F0005"]["possible_causes"])
+    assert "电机过载" in " ".join(by_code["F0011"]["possible_causes"])
+    assert "P1310" in " ".join(by_code["F0011"]["checks"])
+    assert all(by_code[code]["grade"] == "A" for code in expected)
+    assert all(by_code[code]["source"] == "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf" for code in expected)
+
+    searchable = {
+        code: json.dumps(
+            {key: by_code[code][key] for key in ("code", "title", "symptom", "possible_causes", "checks")},
+            ensure_ascii=False,
+        )
+        for code in expected
+    }
+    for code, others in {
+        "F0004": ("F0005", "F0011"),
+        "F0005": ("F0004", "F0011"),
+        "F0011": ("F0004", "F0005"),
+    }.items():
+        assert all(other not in searchable[code] for other in others)
+
+
+def test_acs880_dc_link_messages_are_split_and_marked_as_warnings():
+    path = ROOT / "data" / "research" / "coal_prep_drive_research.json"
+    research = json.loads(path.read_text(encoding="utf-8"))
+    rows = [row for row in research["fault_cases"] if "ACS880" in row["models"]]
+    by_code = {row["code"]: row for row in rows}
+
+    expected = {"A3A1", "A3A2", "A3AA"}
+    assert expected <= set(by_code)
+    assert not any("/" in row["code"] for row in rows if row["code"] in expected)
+    assert all(by_code[code]["message_type"] == "warning" for code in expected)
+    assert "驱动停止时" in by_code["A3A1"]["symptom"]
+    assert "驱动停止时" in by_code["A3A2"]["symptom"]
+    assert "尚未升至运行水平" in by_code["A3AA"]["symptom"]
+    assert "95.01" in " ".join(by_code["A3A1"]["checks"])
+    assert "预充电电阻" not in " ".join(by_code["A3AA"]["possible_causes"] + by_code["A3AA"]["checks"])
+    assert all(by_code[code]["grade"] == "A" for code in expected)
+    assert all(by_code[code]["source"] == "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf" for code in expected)
+    for row in (by_code[code] for code in expected):
+        assert "3AUA0000085967 Rev V" in row["note"]
+        assert "Warning messages" in row["note"]
+
+
+def test_drive_research_warning_type_is_searchable_and_visible():
+    html = (ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "item.kind, item.message_type, item.brand" in html
+    assert "厂家定义：警告消息（非故障跳闸）" in html
+

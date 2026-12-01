@@ -700,6 +700,72 @@
       "models": [
         "MM440"
       ],
+      "code": "F0004",
+      "title": "MM440 F0004变频器过温：检查散热风扇和通风",
+      "symptom": "MM440报F0004 Inverter Overtemperature，表示变频器本体温度过高。",
+      "possible_causes": [
+        "变频器通风不足。",
+        "散热风扇不工作。",
+        "环境温度过高。"
+      ],
+      "checks": [
+        "确认变频器运行时散热风扇正常转动。",
+        "检查进风口和出风口是否堵塞，清理风道。",
+        "核对脉冲频率是否设置为默认值。",
+        "确认环境温度未超过该变频器规定范围。"
+      ],
+      "grade": "A",
+      "source": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf",
+      "note": "依据西门子MICROMASTER 440 Operating Instructions，故障表第74页。本项描述变频器本体温度保护，检查风扇、风道和环境温度。"
+    },
+    {
+      "models": [
+        "MM440"
+      ],
+      "code": "F0005",
+      "title": "MM440 F0005变频器I²t过载：检查工作制和驱动容量",
+      "symptom": "MM440报F0005 Inverter I2t，表示变频器过载保护动作。",
+      "possible_causes": [
+        "变频器负载过大。",
+        "工作周期/工作制要求过于苛刻。",
+        "电机功率参数P0307超过变频器功率能力P0206。"
+      ],
+      "checks": [
+        "核对实际负载工作周期是否在变频器允许范围内。",
+        "核对电机功率参数P0307与变频器功率能力P0206是否匹配。",
+        "按实际负载持续时间和驱动器额定能力核对选型，不通过放宽保护阈值掩盖过载。"
+      ],
+      "grade": "A",
+      "source": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf",
+      "note": "依据西门子MICROMASTER 440 Operating Instructions，故障表第74页。本项描述变频器I²t负载能力保护，检查工作制和电机/驱动功率匹配。"
+    },
+    {
+      "models": [
+        "MM440"
+      ],
+      "code": "F0011",
+      "title": "MM440 F0011电机过温：检查电机负载和低速冷却",
+      "symptom": "MM440报F0011 Motor Overtemperature，表示电机温度保护动作。",
+      "possible_causes": [
+        "电机过载。",
+        "电机铭牌/电机数据不正确。",
+        "电机长时间处于低速运行状态。",
+        "提升（Boost）设置过高。"
+      ],
+      "checks": [
+        "核对电机数据与铭牌是否一致。",
+        "检查电机实际负载。",
+        "核对P1310、P1311、P1312等Boost设置是否过高。",
+        "核对电机热时间常数和电机I²t警告阈值参数。"
+      ],
+      "grade": "A",
+      "source": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf",
+      "note": "依据西门子MICROMASTER 440 Operating Instructions，故障表第74页。本项描述电机温度保护，结合实际电机负载和热参数检查。"
+    },
+    {
+      "models": [
+        "MM440"
+      ],
       "code": "F0004 / F0005 / F0011",
       "symptom": "变频器过热/逆变器I2t/电机过热",
       "possible_causes": [
@@ -1086,20 +1152,62 @@
       "models": [
         "ACS880"
       ],
-      "code": "A3A1 / A3A2 / A3AA",
-      "symptom": "直流母线过压/欠压/未充电",
+      "code": "A3A1",
+      "message_type": "warning",
+      "title": "ACS880 A3A1直流母线过压警告：检查停止状态下的供电电压设置",
+      "symptom": "ACS880 primary control program显示A3A1 DC link overvoltage warning；驱动停止时，中间直流回路电压过高。",
       "possible_causes": [
-        "供电电压设置或实际电网异常",
-        "预充电/直流回路异常",
-        "母线未升至运行电压"
+        "驱动停止时中间直流回路电压超过警告条件。",
+        "供电电压设置参数95.01可能与现场额定供电电压不匹配。"
       ],
       "checks": [
-        "核对供电电压设置与铭牌",
-        "测量并记录进线电压及母线状态",
-        "依据具体机架硬件手册检查预充电回路"
+        "核对参数95.01 Supply voltage是否与设备铭牌和实际供电相符。",
+        "不要未经核对直接修改供电电压参数；ABB手册提示错误设置可能导致电机失控加速，或使制动斩波器/制动电阻过载。",
+        "如果实际供电或参数设置无法确认，联系ABB服务人员按具体机型和控制程序核实。"
       ],
       "grade": "A",
-      "source": "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf"
+      "source": "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf",
+      "note": "依据ABB ACS880 Primary Control Program Firmware Manual 3AUA0000085967 Rev V（2020-08-21生效），Fault tracing第501页的Warning messages表。本条是警告消息，不应直接改写成已发生的跳闸故障；适用于采用该Primary control program的ACS880设备，需核对现场控制程序/固件版本。"
+    },
+    {
+      "models": [
+        "ACS880"
+      ],
+      "code": "A3A2",
+      "message_type": "warning",
+      "title": "ACS880 A3A2直流母线欠压警告：检查停止状态下的供电电压",
+      "symptom": "ACS880 primary control program显示A3A2 DC link undervoltage warning；驱动停止时，中间直流回路电压过低。",
+      "possible_causes": [
+        "驱动停止时中间直流回路电压低于警告条件。",
+        "输入供电电压可能不足。"
+      ],
+      "checks": [
+        "检查供电电压是否正常。",
+        "若供电电压正常但警告持续，联系ABB服务人员进一步检查。"
+      ],
+      "grade": "A",
+      "source": "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf",
+      "note": "依据ABB ACS880 Primary Control Program Firmware Manual 3AUA0000085967 Rev V（2020-08-21生效），Fault tracing第501页的Warning messages表。本条是警告消息，不应直接改写成已发生的跳闸故障；适用于采用该Primary control program的ACS880设备，需核对现场控制程序/固件版本。"
+    },
+    {
+      "models": [
+        "ACS880"
+      ],
+      "code": "A3AA",
+      "message_type": "warning",
+      "title": "ACS880 A3AA直流回路未充电警告：检查直流中间回路电压是否建立",
+      "symptom": "ACS880 primary control program显示A3AA DC not charged；中间直流回路电压尚未升至运行水平。",
+      "possible_causes": [
+        "中间直流回路电压尚未升至运行水平。",
+        "供电电压异常可能导致该状态持续。"
+      ],
+      "checks": [
+        "检查供电电压。",
+        "若供电电压正常但直流回路仍未升至运行水平，联系ABB服务人员进一步检查。"
+      ],
+      "grade": "A",
+      "source": "https://library.e.abb.com/public/b24019aa640f45bf83a14f04f53691fe/EN_ACS880_Primary_FW_manual_V_A4.pdf",
+      "note": "依据ABB ACS880 Primary Control Program Firmware Manual 3AUA0000085967 Rev V（2020-08-21生效），Fault tracing第501页的Warning messages表。本条定义为DC not charged警告，不等同于A3A1母线过压或A3A2母线欠压；适用于采用该Primary control program的ACS880设备，需核对现场控制程序/固件版本。"
     },
     {
       "models": [
