@@ -417,7 +417,7 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
             target = _SIEMENS_CHINESE_SUPPORT
             note = "未找到已核验的同版中文原件，已转到西门子中文技术支持入口；可按型号或原资料编号检索。"
 
-    elif "siemens" in details and "gh180" in details:
+    elif ("siemens" in details or "sinamics" in details) and "gh180" in details:
         target = _SIEMENS_CHINESE_SUPPORT
         note = "已切换到西门子中文技术支持入口；可按 GH180、6SR5 或原资料编号检索。"
 
