@@ -291,6 +291,12 @@ def test_exact_fault_code_heading_outranks_incidental_mention(store):
 
     hits = store.search(["OBF"], "OBF 直流总线过压", None)
     assert hits and hits[0]["title"] == "ATV600 故障诊断手册"
+    assert all(item["title"] != "工厂综合物料资料" for item in hits)
+
+    # A generic abbreviation in a materials note is not an exact fault-code hit.
+    # The actual fault page remains discoverable because the code is next to its diagnosis.
+    code_only = store.search(["OBF"], "OBF", None)
+    assert [item["title"] for item in code_only] == ["ATV600 故障诊断手册"]
 
 
 
