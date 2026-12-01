@@ -809,10 +809,13 @@ class KnowledgeBase:
                     "外部故障输入激活", "外部设备未就绪", "外部联锁未满足",
                     "外部检测出错误", "externalfaultinput", "externalinterlocknotready",
                 )),
-                (("输入接触器", "主接触器", "afe接触器", "预充电", "input contactor", "main contactor", "precharge"), (
+                (("输入接触器", "主接触器", "afe接触器", "input contactor", "main contactor"), (
                     "输入接触器动作超时", "主接触器反馈故障",
                     "AFE接触器反馈故障", "接触器反馈不匹配",
-                    "预充电故障", "inputcontactorfeedbackfault", "prechargefault",
+                    "inputcontactorfeedbackfault",
+                )),
+                (("预充电", "precharge"), (
+                    "预充电故障", "预充电电阻损坏", "prechargefault",
                 )),
                 (("输出接触器", "电机接触器", "output contactor", "motor contactor"), (
                     "输出接触器打开错误", "输出接触器闭合错误",
