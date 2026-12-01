@@ -208,6 +208,37 @@ def _rank_code_entries(entries: list, note: str, series_id: str | None) -> list:
     )
 
 
+def _ambiguous_code_candidates(entries: list, series_id: str | None) -> list[dict]:
+    """Expose cross-series exact-code ambiguity instead of silently implying one model."""
+    if series_id:
+        return []
+    grouped: dict[str, dict] = {}
+    for entry in entries:
+        code = str(getattr(entry, "code", "") or "").strip()
+        series = str(getattr(entry, "series", "") or "").strip()
+        if not code or not series:
+            continue
+        key = norm(code)
+        group = grouped.setdefault(key, {"code": code, "candidates": {}})
+        brand = str(getattr(entry, "brand", "") or "").strip()
+        candidate_key = (norm(brand), norm(series))
+        group["candidates"].setdefault(candidate_key, {
+            "brand": brand,
+            "series": series,
+        })
+    ambiguous = []
+    for group in grouped.values():
+        candidates = group["candidates"]
+        if len(candidates) < 2:
+            continue
+        values = sorted(
+            candidates.values(),
+            key=lambda item: (norm(item["brand"]), norm(item["series"])),
+        )
+        ambiguous.append({"code": group["code"], "candidates": values})
+    return sorted(ambiguous, key=lambda item: norm(item["code"]))
+
+
 def _prepare_image(data: bytes) -> tuple[bytes, str]:
     """Validate and downscale an uploaded image; returns (bytes, mime)."""
     try:
@@ -225,7 +256,7 @@ def _prepare_image(data: bytes) -> tuple[bytes, str]:
         raise HTTPException(400, "无法识别这张图片，请换一张 JPG/PNG 照片") from exc
 
 
-def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note: str, image_reading: dict | None, fams: list[dict] | None = None, equipment_context: dict | None = None, conversation_history: list[dict] | None = None) -> str:
+def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note: str, image_reading: dict | None, fams: list[dict] | None = None, equipment_context: dict | None = None, conversation_history: list[dict] | None = None, ambiguous_codes: list[dict] | None = None) -> str:
     ref = json.dumps(
         [
             {k: e[k] for k in ("brand", "series", "code", "name", "cause", "remedy", "reset_label", "origin")}
@@ -238,6 +269,13 @@ def _build_prompt(codes: list[str], entries: list[dict], notes: list[dict], note
         f"用户查询的故障代码：{', '.join(codes) if codes else '（未识别到）'}",
         f"<reference>\n{ref}\n</reference>",
     ]
+    if ambiguous_codes:
+        parts.append(
+            "注意：以下故障代码在多个品牌/系列中均有记录，用户尚未明确选择设备型号。"
+            "必须把它们作为不同设备的候选解释，不能混用参数、接线或维修步骤；"
+            "先要求核对设备铭牌品牌和完整型号。\n"
+            + json.dumps(ambiguous_codes, ensure_ascii=False, indent=1)
+        )
     if equipment_context:
         parts.append(f"<equipment_context>\n{json.dumps(equipment_context, ensure_ascii=False, indent=1)}\n</equipment_context>")
     if conversation_history:
@@ -637,6 +675,19 @@ async def diagnose(
     # Apply source precedence only after exact code + series matching.
     # Pending cases are excluded by entry_objects(); approved cases follow curated manuals.
     code_entries = _rank_code_entries(code_entries, note, series_id)
+    ambiguous_codes = _ambiguous_code_candidates(code_entries, series_id)
+    if ambiguous_codes:
+        summaries = []
+        for item in ambiguous_codes:
+            models = "、".join(
+                f"{candidate['brand'] + '/' if candidate['brand'] else ''}{candidate['series']}"
+                for candidate in item["candidates"]
+            )
+            summaries.append(f"{item['code']}（{models}）")
+        warnings.append(
+            "检测到跨品牌/系列同码：" + "；".join(summaries)
+            + "。当前未选择明确型号，结果仅供候选参考；请核对设备铭牌后再采用参数和维修步骤。"
+        )
     entries = list(code_entries)
     if note:
         # Symptoms complement code lookup: a correct code can still have several possible
@@ -681,7 +732,10 @@ async def diagnose(
                         history_items = [m for m in raw_history if isinstance(m, dict) and m.get("role") in ("user", "assistant")][-12:]
                 except (TypeError, ValueError):
                     history_items = []
-            prompt = _build_prompt(use_codes, entry_dicts, site_notes, note, image_reading, fams, device_info, history_items)
+            prompt = _build_prompt(
+                use_codes, entry_dicts, site_notes, note, image_reading,
+                fams, device_info, history_items, ambiguous_codes,
+            )
             system_prompt = SMALL_SYSTEM_PROMPT if settings.small_model else SYSTEM_PROMPT
             if conversation_mode:
                 system_prompt += "\n\n" + CONVERSATION_INSTRUCTIONS
@@ -715,6 +769,7 @@ async def diagnose(
             "approximate_codes": approx if not codes else [],
             "series": series_id,
             "series_inferred": inferred_series,
+            "ambiguous_codes": ambiguous_codes,
             "image_reading": image_reading,
             "answer": answer,
             "safety": SAFETY_NOTE,
