@@ -800,7 +800,7 @@ class KnowledgeBase:
         )
         if has_start_inhibit_context:
             start_inhibit_groups = (
-                (("sto", "安全回路", "安全输入", "安全功能", "急停", "safe torque off", "safety input"), (
+                (("stoa", "stob", "sto安全", "sto输入", "sto断开", "安全回路", "安全输入", "安全功能", "急停", "safe torque off", "safety input"), (
                     "STO安全输入故障", "STOA与STOB状态不一致",
                     "安全功能检测出错误", "安全联锁未满足", "急停安全回路动作",
                     "safetyinputfault", "safetytorqueoff",
