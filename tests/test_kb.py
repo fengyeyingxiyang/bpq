@@ -357,3 +357,24 @@ def test_altivar_process_family_alias_stays_ambiguous_but_concrete_models_resolv
     assert kb.resolve_series("Altivar Process ATV930") == "ATV900"
     assert kb.resolve_series("ATV630HD15N4") == "ATV600"
     assert kb.resolve_series("ATV930C13N4C") == "ATV900"
+
+
+
+def test_search_text_distinguishes_input_and_output_phase_loss(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\\n"
+        "IPF|输入缺相|输入侧电源缺相或进线熔断器断开|检查上级电源和输入熔断器|\\n"
+        "OPF|输出缺相|输出侧缺相或电机电缆断线|检查变频器输出和电机电缆|\\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    input_hits = kb.search_text("输入端出现缺相后停机", limit=5)
+    output_hits = kb.search_text("电机侧出现缺相后停机", limit=5)
+    generic_hits = kb.search_text("缺相报警", limit=5)
+
+    assert input_hits and input_hits[0].code == "IPF", [(e.code, e.name) for e in input_hits]
+    assert output_hits and output_hits[0].code == "OPF", [(e.code, e.name) for e in output_hits]
+    assert {e.code for e in generic_hits} == {"IPF", "OPF"}
