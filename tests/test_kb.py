@@ -590,3 +590,46 @@ def test_search_text_generic_disconnect_wording_keeps_multiple_link_layers(tmp_p
     hits = kb.search_text("设备通信掉线", limit=5)
     assert {"CnF", "InF3", "SLF3"} <= {e.code for e in hits}
 
+def test_search_text_distinguishes_safety_external_fault_and_contactor_start_inhibits(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "SAFF|安全功能检测出错误|STOA和STOB安全输入状态不一致|检查STO安全回路和两路输入状态|\n"
+        "EPF1|外部故障输入激活|配置为ETF的外部故障输入处于活动状态|排除外部设备故障并检查ETF分配|\n"
+        "CrF3|AFE接触器反馈故障|主接触器开启命令发出后未收到接触器反馈|检查主接触器反馈电路和机械状态|\n"
+        "FCF1|输出接触器闭合错误|要求输出接触器打开时反馈仍显示闭合|检查输出接触器和反馈接线|\n"
+        "CrF1|预充电故障|预充电继电器控制错误或充电电阻损坏|检查预充电回路和供电稳定性|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    safety_hits = kb.search_text("STO安全输入断开后无法启动", limit=5)
+    external_hits = kb.search_text("ETF外部故障输入激活无法启动", limit=5)
+    main_contactor_hits = kb.search_text("主接触器命令发出后没有反馈启动不了", limit=5)
+    output_contactor_hits = kb.search_text("输出接触器保持闭合无法启动", limit=5)
+    precharge_hits = kb.search_text("预充电回路异常无法启动", limit=5)
+    generic_hits = kb.search_text("普通的变频器启动不了", limit=5)
+
+    assert safety_hits and safety_hits[0].code == "SAFF", [(e.code, e.name) for e in safety_hits]
+    assert external_hits and external_hits[0].code == "EPF1", [(e.code, e.name) for e in external_hits]
+    assert main_contactor_hits and main_contactor_hits[0].code == "CrF3", [(e.code, e.name) for e in main_contactor_hits]
+    assert output_contactor_hits and output_contactor_hits[0].code == "FCF1", [(e.code, e.name) for e in output_contactor_hits]
+    assert precharge_hits and precharge_hits[0].code == "CrF1", [(e.code, e.name) for e in precharge_hits]
+    assert generic_hits == []
+
+
+def test_search_text_generic_start_problem_does_not_guess_a_protection_path(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "SAFF|STO安全功能故障|安全输入状态不一致|检查安全回路|\n"
+        "EPF1|外部故障输入激活|外部故障输入处于活动状态|检查外部设备|\n"
+        "CrF3|主接触器反馈故障|主接触器命令与反馈不一致|检查接触器|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    assert kb.search_text("启动不了") == []
+

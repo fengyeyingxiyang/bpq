@@ -787,6 +787,46 @@ class KnowledgeBase:
                 for _, phrases_for_group in comms_groups:
                     phrases.extend(phrases_for_group)
 
+        # "Cannot start" is a symptom, not a diagnosis. Only refine it when
+        # the user also names a specific inhibit path: safety/STO, an external
+        # fault/interlock, an input/main contactor or precharge circuit, or an
+        # output contactor. A bare "won't start" must not guess which path failed.
+        has_start_inhibit_context = any(
+            cue in raw for cue in (
+                "启动不了", "无法启动", "不能启动", "不允许启动", "无法运行",
+                "不能运行", "运行不了", "不启动", "startfailure",
+                "cannotstart", "wontstart", "startinhibit", "runinhibit",
+            )
+        )
+        if has_start_inhibit_context:
+            start_inhibit_groups = (
+                (("stoa", "stob", "sto安全", "sto输入", "sto断开", "安全回路", "安全输入", "安全功能", "急停", "safe torque off", "safety input"), (
+                    "STO安全输入故障", "STOA与STOB状态不一致",
+                    "安全功能检测出错误", "安全联锁未满足", "急停安全回路动作",
+                    "safetyinputfault", "safetytorqueoff",
+                )),
+                (("外部故障输入", "外部故障", "外部联锁", "外部设备", "etf", "external fault", "interlock"), (
+                    "外部故障输入激活", "外部设备未就绪", "外部联锁未满足",
+                    "外部检测出错误", "externalfaultinput", "externalinterlocknotready",
+                )),
+                (("输入接触器", "主接触器", "afe接触器", "input contactor", "main contactor"), (
+                    "输入接触器动作超时", "主接触器反馈故障",
+                    "AFE接触器反馈故障", "接触器反馈不匹配",
+                    "inputcontactorfeedbackfault",
+                )),
+                (("预充电", "precharge"), (
+                    "预充电故障", "预充电电阻损坏", "prechargefault",
+                )),
+                (("输出接触器", "电机接触器", "output contactor", "motor contactor"), (
+                    "输出接触器打开错误", "输出接触器闭合错误",
+                    "输出接触器反馈异常", "outputcontactoropenfault",
+                    "outputcontactorclosefault",
+                )),
+            )
+            for cues, phrases_for_group in start_inhibit_groups:
+                if any(cue in raw for cue in cues):
+                    phrases.extend(phrases_for_group)
+
         phrases = list(dict.fromkeys(phrases))
 
         stop_phrases = {
