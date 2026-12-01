@@ -991,6 +991,16 @@ class KnowledgeBase:
         for e in self.entries:
             if series and e.series != series:
                 continue
+            if selected_analog_channel_ids:
+                entry_text = f"{e.name} {e.cause} {e.remedy}".lower()
+                entry_channels = {
+                    f"ai{number}" for number in range(1, 6)
+                    if re.search(rf"(?<![a-z0-9])ai{number}(?![a-z0-9])", entry_text)
+                }
+                # An explicit AI2 query must not be ranked against an entry that
+                # explicitly documents AI1 only, even if both share 4-20 mA wording.
+                if entry_channels and not (entry_channels & selected_analog_channel_ids):
+                    continue
             fields = {
                 "name": tokenize(e.name),
                 "cause": tokenize(e.cause),
