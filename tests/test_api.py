@@ -187,7 +187,7 @@ def test_drive_research_api(client):
     )
     visible_case_text = []
     for item in data["fault_cases"] + data["case_archive"]:
-        for key in ("title", "symptom", "note", "notes", "finding", "repair", "verification"):
+        for key in ("code_label", "title", "symptom", "note", "notes", "finding", "repair", "verification"):
             if isinstance(item.get(key), str):
                 visible_case_text.append(item[key])
         for key in ("possible_causes", "checks"):
