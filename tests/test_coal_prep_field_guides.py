@@ -255,7 +255,13 @@ def test_mm440_thermal_fault_codes_are_separate_diagnostic_paths():
     assert all(by_code[code]["grade"] == "A" for code in expected)
     assert all(by_code[code]["source"] == "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf" for code in expected)
 
-    searchable = {code: json.dumps(by_code[code], ensure_ascii=False) for code in expected}
+    searchable = {
+        code: json.dumps(
+            {key: by_code[code][key] for key in ("code", "title", "symptom", "possible_causes", "checks")},
+            ensure_ascii=False,
+        )
+        for code in expected
+    }
     for code, others in {
         "F0004": ("F0005", "F0011"),
         "F0005": ("F0004", "F0011"),
