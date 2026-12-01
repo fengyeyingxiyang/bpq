@@ -963,6 +963,10 @@ class KnowledgeBase:
             return found - stop_terms
 
         query_terms = set().union(*(tokenize(p) for p in phrases))
+        if has_normal_analog_reference_context:
+            # A confirmed healthy 4-20 mA loop must not match Live Zero merely
+            # because the query repeats the current-loop or AI channel notation.
+            query_terms.difference_update({"20ma", "ai1", "ai2", "ai3", "ai4", "ai5", "livezero"})
         if not query_terms:
             return []
 
