@@ -404,10 +404,10 @@ def test_search_text_distinguishes_input_and_dc_bus_undervoltage(tmp_path):
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "USF|输入欠压|输入侧进线电压偏低或上级电源跌落|检查输入三相电压和上级供电回路|\\n"
-        "F0003|直流母线欠压|直流母线电压过低或母线电压下降|检查整流回路和直流母线测量|\\n"
-        "BRF|制动回路异常|制动单元故障或制动电阻开路|检查制动单元和制动电阻|\\n",
+        "# series: DRIVE\n"
+        "USF|输入欠压|输入侧进线电压偏低或上级电源跌落|检查输入三相电压和上级供电回路|\n"
+        "F0003|直流母线欠压|直流母线电压过低或母线电压下降|检查整流回路和直流母线测量|\n"
+        "BRF|制动回路异常|制动单元故障或制动电阻开路|检查制动单元和制动电阻|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
@@ -428,13 +428,13 @@ def test_search_text_generic_undervoltage_keeps_input_and_dc_bus_candidates(tmp_
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "USF|输入欠电压|输入三相电压低于额定值|检查供电回路|\\n"
-        "F0003|直流母线欠压|母线电压低于阈值|检查整流回路|\\n",
+        "# series: DRIVE\n"
+        "USF|输入欠电压|输入三相电压低于额定值|检查供电回路|\n"
+        "F0003|直流母线欠压|母线电压低于阈值|检查整流回路|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
 
-    hits = kb.search_text("undervoltage", limit=5)
+    hits = kb.search_text("欠压报警", limit=5)
     assert {"USF", "F0003"} <= {e.code for e in hits}
 
