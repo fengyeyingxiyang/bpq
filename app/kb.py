@@ -562,6 +562,49 @@ class KnowledgeBase:
                 phrases.extend(input_undervoltage_phrases)
                 phrases.extend(dc_bus_undervoltage_phrases)
 
+        # Overvoltage can come from the incoming grid or from regenerated energy
+        # raising the DC link. These conditions can produce a similar bus-voltage
+        # reading, so use the stated supply side or operating stage to rank candidates;
+        # leave a generic "过压" query open to both.
+        input_overvoltage_cues = (
+            "输入", "进线", "电网", "电源", "供电", "主电源",
+            "input", "mains", "grid", "lineside", "supply",
+        )
+        dc_bus_overvoltage_cues = (
+            "直流母线", "直流总线", "母线", "dcbus", "dclink",
+            "减速", "再生", "回馈", "反拖", "制动",
+            "regenerative", "deceleration", "braking",
+        )
+        has_overvoltage_context = any(
+            cue in raw for cue in (
+                "过压", "过电压", "电压过高", "电压升高",
+                "overvoltage", "highvoltage",
+            )
+        )
+        if has_overvoltage_context:
+            has_input_overvoltage_context = any(cue in raw for cue in input_overvoltage_cues)
+            has_dc_bus_overvoltage_context = any(cue in raw for cue in dc_bus_overvoltage_cues)
+            input_overvoltage_phrases = (
+                "输入过压", "输入过电压", "进线过压", "进线电压过高",
+                "电网过压", "供电电源过压", "主电源过压", "电源电压过高",
+                "inputovervoltage", "mainsovervoltage", "gridovervoltage",
+            )
+            dc_bus_overvoltage_phrases = (
+                "直流母线过压", "直流母线过电压", "母线过压",
+                "母线电压过高", "直流总线过压", "减速过压",
+                "减速过电压", "再生过压", "回馈过压", "反拖过压",
+                "制动过压", "dcbusovervoltage", "dclinkovervoltage",
+                "regenerativeovervoltage", "decelerationovervoltage",
+            )
+            if has_input_overvoltage_context and not has_dc_bus_overvoltage_context:
+                phrases.extend(input_overvoltage_phrases)
+            elif has_dc_bus_overvoltage_context and not has_input_overvoltage_context:
+                phrases.extend(dc_bus_overvoltage_phrases)
+            else:
+                # Generic or mixed descriptions should preserve both diagnostic paths.
+                phrases.extend(input_overvoltage_phrases)
+                phrases.extend(dc_bus_overvoltage_phrases)
+
         phrases = list(dict.fromkeys(phrases))
 
         stop_phrases = {
