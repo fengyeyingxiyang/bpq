@@ -220,6 +220,37 @@ def test_drive_research_api(client):
     )
 
 
+def test_admin_manual_catalog_uses_chinese_links_and_titles():
+    from app.routes_docs import admin_catalog
+
+    items = admin_catalog()
+    assert items
+    by_series_title = {item["title"]: item for item in items}
+    assert any(
+        item["url"] == "https://www.se.com/cn/zh/download/document/EAV64324/"
+        for item in items if "ATV600" in item["series"]
+    )
+    assert any(
+        item["url"] == "https://www.se.com/cn/zh/download/document/NHA80762/"
+        for item in items if "ATV900" in item["series"]
+    )
+    assert any(
+        item["url"] == "https://www.invt.com.cn/product-detail-1013-27.html"
+        for item in items if item["series"] == "GD200A"
+    )
+    assert any(
+        item["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
+        for item in items if "PowerFlex" in item["series"]
+    )
+    exposed_urls = [item["url"] for item in items]
+    english_markers = ("/en/", "/en-us/", "/en-gb/", "/fr/", "/de/", "_en_", "-en-", "english", "manualslib.com", "runanauto.com", "deec.vn")
+    for url in exposed_urls:
+        assert not any(marker in url.lower() for marker in english_markers), url
+    title_english_markers = ("operation manual", "programming manual", "reference manual", "troubleshooting guide", "firmware manual", "inovance europe", "rockwell automation")
+    for item in items:
+        assert not any(marker in item["title"].lower() for marker in title_english_markers), item["title"]
+
+
 def test_main_menu_exposes_field_diagnosis_and_symptom_flows(client):
     html = client.get("/").text
     assert 'id="modeDrive"' in html
