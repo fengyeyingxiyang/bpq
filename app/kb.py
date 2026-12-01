@@ -966,6 +966,11 @@ class KnowledgeBase:
             return found - stop_terms
 
         query_terms = set().union(*(tokenize(p) for p in phrases))
+        if "fc360" in raw and "livezero" in raw:
+            # Danfoss FC 360 uses alarm 2 for its manufacturer-specific Live Zero
+            # condition. Prefer that named alarm path instead of generic Schneider
+            # AI-channel LFF entries that share 4-20 mA low-current terminology.
+            query_terms = tokenize("FC360 Live Zero错误")
         if selected_analog_channel_ids:
             # When the AI channel is explicit, suppress other channel IDs and
             # generic frequency-reference wording that may bias a different LFF row.
