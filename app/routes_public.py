@@ -557,8 +557,11 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
             "new.abb.com/drives/zh",
             "danfoss.com/zh-cn/service-and-support/downloads/",
             "www.inovance.com/",
-            "www.se.com/cn/zh/",
         )
+        or target.rstrip("/") in {
+            _SCHNEIDER_CHINESE_DOWNLOADS.rstrip("/"),
+            "https://www.se.com/cn/zh",
+        }
     ):
         label = "打开厂家中文资料入口 ↗"
     return target, label, note
