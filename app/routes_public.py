@@ -220,9 +220,10 @@ def _ambiguous_code_candidates(entries: list, series_id: str | None) -> list[dic
             continue
         key = norm(code)
         group = grouped.setdefault(key, {"code": code, "candidates": {}})
-        candidate_key = norm(series)
+        brand = str(getattr(entry, "brand", "") or "").strip()
+        candidate_key = (norm(brand), norm(series))
         group["candidates"].setdefault(candidate_key, {
-            "brand": str(getattr(entry, "brand", "") or "").strip(),
+            "brand": brand,
             "series": series,
         })
     ambiguous = []
