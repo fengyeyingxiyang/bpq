@@ -438,14 +438,15 @@ def test_search_text_generic_undervoltage_keeps_input_and_dc_bus_candidates(tmp_
     hits = kb.search_text("欠压报警", limit=5)
     assert {"USF", "F0003"} <= {e.code for e in hits}
 
+
 def test_search_text_distinguishes_grid_and_regenerative_overvoltage(tmp_path):
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "OSF|供电电源过压|进线电压过高或上电时电网电压异常|检查输入三相电压和供电线路|\\n"
-        "OBF|直流母线过电压|减速过快、再生回馈或外部负载反拖导致母线电压升高|核对减速时间和制动单元|\\n"
-        "BRF|制动回路异常|制动电阻开路或制动单元反馈故障|检查制动回路|\\n",
+        "# series: DRIVE\n"
+        "OSF|供电电源过压|进线电压过高或上电时电网电压异常|检查输入三相电压和供电线路|\n"
+        "OBF|直流母线过电压|减速过快、再生回馈或外部负载反拖导致母线电压升高|核对减速时间和制动单元|\n"
+        "BRF|制动回路异常|制动电阻开路或制动单元反馈故障|检查制动回路|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
