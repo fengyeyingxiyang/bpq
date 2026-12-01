@@ -212,31 +212,29 @@ def _ambiguous_code_candidates(entries: list, series_id: str | None) -> list[dic
     """Expose cross-series exact-code ambiguity instead of silently implying one model."""
     if series_id:
         return []
-    grouped: dict[str, dict[str, dict]] = {}
+    grouped: dict[str, dict] = {}
     for entry in entries:
         code = str(getattr(entry, "code", "") or "").strip()
         series = str(getattr(entry, "series", "") or "").strip()
         if not code or not series:
             continue
         key = norm(code)
+        group = grouped.setdefault(key, {"code": code, "candidates": {}})
         candidate_key = norm(series)
-        grouped.setdefault(key, {}).setdefault(candidate_key, {
+        group["candidates"].setdefault(candidate_key, {
             "brand": str(getattr(entry, "brand", "") or "").strip(),
             "series": series,
         })
     ambiguous = []
-    for candidates in grouped.values():
+    for group in grouped.values():
+        candidates = group["candidates"]
         if len(candidates) < 2:
             continue
         values = sorted(
             candidates.values(),
             key=lambda item: (norm(item["brand"]), norm(item["series"])),
         )
-        ambiguous.append({"code": str(next(
-            (getattr(entry, "code", "") for entry in entries
-             if norm(str(getattr(entry, "code", "") or "")) == next_key),
-            next_key,
-        )), "candidates": values})
+        ambiguous.append({"code": group["code"], "candidates": values})
     return sorted(ambiguous, key=lambda item: norm(item["code"]))
 
 
