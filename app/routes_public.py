@@ -45,10 +45,11 @@ def _explicit_code_tokens(raw: str) -> list[str]:
         if not token:
             continue
         numeric = token.isdigit() and 2 <= len(token) <= 5
-        alpha = token.isupper() and token.isalnum() and 2 <= len(token) <= 10
+        alpha = token.isalpha() and 2 <= len(token) <= 10 and (token.isupper() or (token.islower() and len(token) <= 5))
         mixed = any(ch.isdigit() for ch in token) and bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9.\-]{1,15}", token))
-        if (numeric or alpha or mixed) and token not in out:
-            out.append(token)
+        normalized = token.upper() if alpha else token
+        if (numeric or alpha or mixed) and normalized not in out:
+            out.append(normalized)
     return out[:8]
 
 
@@ -529,8 +530,17 @@ async def diagnose(
     # A dedicated code field may contain a valid code not yet present in the
     # built-in PSV tables (for example Siemens F0022 in the public case archive).
     # Preserve that exact token for document search; never fuzzy-correct it.
-    if not codes and not approx:
-        codes = _explicit_code_tokens(code)
+    # Keep every well-formed token entered in the dedicated code field.
+    # A mixed input may contain one code present in the PSV tables and another
+    # known only to the site/public-case archive; dropping the latter would make
+    # retrieval depend on whether the first token happened to be in the KB.
+    explicit_tokens = _explicit_code_tokens(code)
+    known_tokens = {item.lower().replace(" ", "").replace("-", "").replace("_", "").replace(".", "") for item in codes + approx}
+    for token in explicit_tokens:
+        key = token.lower().replace(" ", "").replace("-", "").replace("_", "").replace(".", "")
+        if key not in known_tokens:
+            codes.append(token)
+            known_tokens.add(key)
     # Fault codes are often embedded in the user's symptom description rather than the dedicated code field.
     note_codes, _ = kb.extract_codes(
         note, series_id, allow_bare_numbers=False

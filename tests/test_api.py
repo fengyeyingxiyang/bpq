@@ -86,6 +86,30 @@ def test_diagnose_unknown_code(client):
     assert j["mode"] == "none" and j["entries"] == []
 
 
+def test_explicit_code_tokens_accept_lowercase_short_alpha_codes():
+    from app.routes_public import _explicit_code_tokens
+
+    assert _explicit_code_tokens("ocf") == ["OCF"]
+    assert _explicit_code_tokens("f0022") == ["f0022"]
+
+
+def test_diagnose_preserves_and_searches_mixed_explicit_codes(client):
+    from app.deps import settings, store
+    from app.public_cases import seed_public_cases
+
+    seed_public_cases(store, settings.data_dir)
+    j = client.post(
+        "/api/diagnose",
+        data={"code": "OCF F0022", "series": "MM440"},
+    ).json()
+    assert j["codes"] == ["OCF", "F0022"]
+    assert j["series"] == "MM440"
+    assert any(
+        item["series"] == "MM440" and "F0022" in item["snippet"]
+        for item in j["notes"]
+    ), {"notes": j["notes"], "warnings": j["warnings"]}
+
+
 def test_empty_request_rejected(client):
     assert client.post("/api/diagnose", data={}).status_code == 400
 
