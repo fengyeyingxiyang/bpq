@@ -549,3 +549,44 @@ def test_search_text_generic_heat_wording_retains_all_thermal_targets(tmp_path):
     hits = kb.search_text("温度过高", limit=5)
     assert {"OtF1", "tJF", "BUHF"} <= {e.code for e in hits}
 
+def test_search_text_distinguishes_network_internal_panel_and_pc_communication(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "CnF|现场总线通信中断|现场总线模块与PLC通信中断|检查网络设置、总线接线和超时|\n"
+        "InF3|内部通信异常|变频器内部控制卡之间通信中断|检查内部连接和控制板|\n"
+        "SLF3|面板通信中断|与图形显示终端通信中断|检查终端连接和电缆|\n"
+        "SLF2|PC通信中断|与调试软件通信中断|检查PC连接电缆和超时|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    network_hits = kb.search_text("PLC现场总线掉线", limit=5)
+    internal_hits = kb.search_text("变频器内部卡间通信中断", limit=5)
+    panel_hits = kb.search_text("操作面板通信超时", limit=5)
+    pc_hits = kb.search_text("调试软件掉线", limit=5)
+    generic_hits = kb.search_text("通信中断", limit=5)
+
+    assert network_hits and network_hits[0].code == "CnF", [(e.code, e.name) for e in network_hits]
+    assert internal_hits and internal_hits[0].code == "InF3", [(e.code, e.name) for e in internal_hits]
+    assert panel_hits and panel_hits[0].code == "SLF3", [(e.code, e.name) for e in panel_hits]
+    assert pc_hits and pc_hits[0].code == "SLF2", [(e.code, e.name) for e in pc_hits]
+    assert {"CnF", "InF3", "SLF3", "SLF2"} <= {e.code for e in generic_hits}
+
+
+def test_search_text_generic_disconnect_wording_keeps_multiple_link_layers(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "CnF|现场总线通信中断|PLC现场总线通信中断|检查总线|\n"
+        "InF3|内部通信异常|内部控制板通信中断|检查内部连接|\n"
+        "SLF3|面板通信中断|图形显示终端断开|检查终端|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    hits = kb.search_text("设备通信掉线", limit=5)
+    assert {"CnF", "InF3", "SLF3"} <= {e.code for e in hits}
+
