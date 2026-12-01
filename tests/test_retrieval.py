@@ -508,3 +508,15 @@ def test_build_prompt_warns_model_not_to_mix_cross_brand_code_candidates():
     )
     assert "不能混用参数、接线或维修步骤" in prompt
     assert "ACS880" in prompt and "PowerFlex 755" in prompt
+
+
+def test_ambiguous_code_candidates_distinguish_brands_even_when_series_label_matches():
+    from app.routes_public import _ambiguous_code_candidates
+    from app.kb import Entry
+
+    abb = Entry("General VFD", "OCF", "输出过电流", "加速中过流", "延长加速时间", "", "", brand="ABB")
+    ab = Entry("General VFD", "OCF", "输出过电流", "电缆对地短路", "检查绝缘", "", "", brand="AB")
+
+    result = _ambiguous_code_candidates([abb, ab], None)
+    assert len(result) == 1
+    assert {item["brand"] for item in result[0]["candidates"]} == {"ABB", "AB"}
