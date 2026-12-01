@@ -875,7 +875,7 @@ class KnowledgeBase:
                     "输出频率与速度反馈偏差", "斜坡跟随错误",
                     "load not following", "slip error",
                 )),
-                (("编码器机械耦合", "编码器联轴器", "编码器机械连接",
+                (("编码器机械耦合", "编码器机械联轴器", "编码器联轴器", "编码器机械连接",
                   "encoder coupling", "encoder connection"), (
                     "编码器机械连接故障", "编码器机械耦合故障",
                     "编码器联轴器断裂", "encoder coupling fault",
