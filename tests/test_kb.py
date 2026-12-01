@@ -682,12 +682,12 @@ def test_search_text_distinguishes_analog_live_zero_from_valid_zero_frequency_re
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "LFF1|AI1 4-20mA信号丢失|模拟量输入AI1电流低于最小阈值，频率给定信号无效|检查AI1回路、PLC模拟量输出和LFL1参数|\\n"
-        "LFF2|AI2 4-20mA信号丢失|模拟量输入AI2电流低于最小阈值|检查AI2回路和LFL2参数|\\n"
-        "AI2F|AI2输入故障|AI2输入信号不一致|检查AI2接线和信号值|\\n"
-        "2|Live Zero错误|4-20mA端子53或54输入低于输入低限值|检查电流回路、输入模式和低限值参数|\\n"
-        "HSP|最高频率限制|高速频率参数限制了频率给定上限|核对HSP与TFR设置|\\n",
+        "# series: DRIVE\n"
+        "LFF1|AI1 4-20mA信号丢失|模拟量输入AI1电流低于最小阈值，频率给定信号无效|检查AI1回路、PLC模拟量输出和LFL1参数|\n"
+        "LFF2|AI2 4-20mA信号丢失|模拟量输入AI2电流低于最小阈值|检查AI2回路和LFL2参数|\n"
+        "AI2F|AI2输入故障|AI2输入信号不一致|检查AI2接线和信号值|\n"
+        "2|Live Zero错误|4-20mA端子53或54输入低于输入低限值|检查电流回路、输入模式和低限值参数|\n"
+        "HSP|最高频率限制|高速频率参数限制了频率给定上限|核对HSP与TFR设置|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
@@ -711,9 +711,9 @@ def test_search_text_normal_analog_loop_does_not_expand_to_live_zero_fault(tmp_p
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "LFF1|AI1 4-20mA信号丢失|模拟量输入AI1电流低于阈值|检查AI1接线|\\n"
-        "HSP|最高频率限制|高速频率参数限制了输出频率|核对HSP参数|\\n",
+        "# series: DRIVE\n"
+        "LFF1|AI1 4-20mA信号丢失|模拟量输入AI1电流低于阈值|检查AI1接线|\n"
+        "HSP|最高频率限制|高速频率参数限制了输出频率|核对HSP参数|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
