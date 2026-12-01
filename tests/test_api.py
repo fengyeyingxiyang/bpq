@@ -180,6 +180,11 @@ def test_drive_research_api(client):
     assert manuals["PowerFlex 7000中压变频器故障排查指南 7000-TG002"]["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
     assert "7000-TG002" in manuals["PowerFlex 7000中压变频器故障排查指南 7000-TG002"]["url_note"]
     assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url_label"].startswith("打开厂家中文版")
+    assert manuals["PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）"]["url"].endswith("6000-um002_-zh-p.pdf")
+    assert any(x["source"].startswith("https://www.danfoss.com/zh-cn/") for x in data["case_archive"] if x["series"] == "FC302")
+    assert any("ad.siemens.com.cn/service/answer/" in x["source"] for x in data["case_archive"])
+    assert all("/us/en/" not in x["url"] for x in data["manuals"])
+    assert all("/us/en/" not in x["source"] for x in data["fault_cases"] + data["case_archive"])
 
 
 def test_main_menu_exposes_field_diagnosis_and_symptom_flows(client):
