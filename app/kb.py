@@ -40,8 +40,13 @@ _TOKEN_RE = re.compile(
 
 
 def norm(code: str) -> str:
-    """Normalize a code for lookup: lower case, drop spaces/dashes/dots."""
-    return re.sub(r"[\s\-_.]", "", code).lower()
+    """Normalize a code while preserving numeric subcode separators such as E002.1."""
+    value = re.sub(r"[\s_-]", "", code).lower()
+    # In these formats the dot separates distinct fault identities (E002.1 != E0021).
+    # Other legacy punctuation, such as Mitsubishi E.OC1, remains optional.
+    if re.fullmatch(r"[a-z][a-z0-9]{0,5}\.\d{1,3}", value):
+        return value
+    return value.replace(".", "")
 
 
 @dataclass
