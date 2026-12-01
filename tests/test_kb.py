@@ -462,3 +462,46 @@ def test_search_text_distinguishes_grid_and_regenerative_overvoltage(tmp_path):
     assert "BRF" not in {e.code for e in generic_hits}
     assert brake_hits and brake_hits[0].code == "BRF", [(e.code, e.name) for e in brake_hits]
 
+def test_search_text_distinguishes_motor_drive_process_and_brake_overload(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "OLF|电机过载|电机电流持续过大触发电机热保护|核对电机热保护额定电流和机械负载|\n"
+        "TLOF|变频器过载|变频器热状态达到过载阈值|检查变频器容量、散热和环境温度|\n"
+        "OLC|过程过载|工艺负荷超过过程设定值|检查工艺负荷和过程过载参数|\n"
+        "BOF|制动电阻过载|制动电阻热状态超限|检查制动电阻功率和热状态|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    motor_hits = kb.search_text("电机过载报警", limit=5)
+    drive_hits = kb.search_text("变频器本体过载报警", limit=5)
+    process_hits = kb.search_text("工艺过程负荷过大", limit=5)
+    brake_hits = kb.search_text("制动电阻过载", limit=5)
+    generic_hits = kb.search_text("过载报警", limit=5)
+
+    assert motor_hits and motor_hits[0].code == "OLF", [(e.code, e.name) for e in motor_hits]
+    assert drive_hits and drive_hits[0].code == "TLOF", [(e.code, e.name) for e in drive_hits]
+    assert process_hits and process_hits[0].code == "OLC", [(e.code, e.name) for e in process_hits]
+    assert brake_hits and brake_hits[0].code == "BOF", [(e.code, e.name) for e in brake_hits]
+    assert {"OLF", "TLOF", "OLC", "BOF"} <= {e.code for e in generic_hits}
+
+
+def test_search_text_does_not_turn_overcurrent_into_overload(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "OCF|过电流|输出电流瞬时超过硬件限值|检查电机电缆和负载|\n"
+        "OLF|电机过载|电机电流长期过大导致热保护动作|核对电机热保护设置|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    overcurrent_hits = kb.search_text("过流报警", limit=5)
+    overload_hits = kb.search_text("电机过载", limit=5)
+
+    assert overcurrent_hits and overcurrent_hits[0].code == "OCF", [(e.code, e.name) for e in overcurrent_hits]
+    assert overload_hits and overload_hits[0].code == "OLF", [(e.code, e.name) for e in overload_hits]
+
