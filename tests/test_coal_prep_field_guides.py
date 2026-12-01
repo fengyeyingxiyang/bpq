@@ -247,6 +247,7 @@ def test_mm440_thermal_fault_codes_are_separate_diagnostic_paths():
 
     expected = {"F0004", "F0005", "F0011"}
     assert expected <= set(by_code)
+    assert not any(row["code"] == "F0004 / F0005 / F0011" for row in rows)
     assert not any("/" in row["code"] for row in rows if row["code"] in expected)
     assert "风扇不工作" in " ".join(by_code["F0004"]["possible_causes"])
     assert "工作周期" in " ".join(by_code["F0005"]["possible_causes"])
