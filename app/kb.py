@@ -720,6 +720,73 @@ class KnowledgeBase:
                 for _, phrases_for_group in thermal_groups:
                     phrases.extend(phrases_for_group)
 
+        # Communication failures have different diagnostic paths depending on
+        # whether the link is an external fieldbus/network, an internal drive link,
+        # an HMI/display terminal, or PC commissioning software. Do not turn an
+        # explicitly named endpoint into a generic internal hardware fault.
+        network_comms_cues = (
+            "网络", "现场总线", "plc", "modbus", "canopen", "以太网",
+            "ethernet", "profinet", "profibus", "fieldbus", "network",
+        )
+        internal_comms_cues = (
+            "内部", "卡间", "控制板", "模块间", "internal",
+            "controlboard", "optioncardinternal",
+        )
+        panel_comms_cues = (
+            "面板", "图形终端", "显示终端", "hmi", "远程显示", "远程终端",
+            "panel", "displayterminal", "graphicterminal",
+        )
+        pc_comms_cues = (
+            "pc", "电脑", "somove", "powersuite", "调试软件", "上位机软件",
+            "debugsoftware", "commissioningsoftware",
+        )
+        has_comms_disruption_context = any(
+            cue in raw for cue in (
+                "通信", "通讯", "掉线", "失联", "断连", "中断", "超时",
+                "无法连接", "连不上", "丢包", "timeout", "disconnected",
+                "offline", "connectionlost",
+            )
+        )
+        if has_comms_disruption_context:
+            comms_groups = (
+                (network_comms_cues, (
+                    "网络通信中断", "网络掉线", "现场总线通信中断",
+                    "现场总线掉线", "PLC通信中断", "Modbus通信中断",
+                    "Modbus通信超时", "CANopen通信中断", "以太网通信中断",
+                    "EthernetIP通信中断", "PROFINET通信中断",
+                    "fieldbuscommunicationloss", "networkcommunicationtimeout",
+                )),
+                (internal_comms_cues, (
+                    "内部通信中断", "内部卡间通信故障", "控制板卡间通信中断",
+                    "选件卡内部通信中断", "模块间通信中断",
+                    "internalcommunicationerror", "internalcommunicationloss",
+                )),
+                (panel_comms_cues, (
+                    "面板通信中断", "HMI通信中断", "显示终端通信中断",
+                    "图形终端掉线", "远程显示终端断开",
+                    "panelcommunicationtimeout", "hmicommunicationlost",
+                    "displayterminaloffline",
+                )),
+                (pc_comms_cues, (
+                    "PC通信中断", "电脑调试软件通信中断",
+                    "调试软件通信中断", "调试软件掉线", "上位机软件通信超时",
+                    "SoMove通信中断", "PowerSuite通信中断",
+                    "pccommunicationtimeout", "somoveconnectionlost",
+                )),
+            )
+            matched_comms_groups = [
+                phrases_for_group for cues, phrases_for_group in comms_groups
+                if any(cue in raw for cue in cues)
+            ]
+            if matched_comms_groups:
+                # If multiple endpoints are named, retain every named diagnostic path.
+                for phrases_for_group in matched_comms_groups:
+                    phrases.extend(phrases_for_group)
+            else:
+                # Generic communication loss should not guess the failing link layer.
+                for _, phrases_for_group in comms_groups:
+                    phrases.extend(phrases_for_group)
+
         phrases = list(dict.fromkeys(phrases))
 
         stop_phrases = {
