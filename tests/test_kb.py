@@ -678,3 +678,46 @@ def test_search_text_generic_encoder_problem_keeps_all_encoder_candidates(tmp_pa
     hits = kb.search_text("encoder fault", limit=5)
     assert {"SPF", "EnF", "AnF", "ECF"} <= {e.code for e in hits}
 
+def test_search_text_distinguishes_analog_live_zero_from_valid_zero_frequency_reference(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "LFF1|AI1 4-20mA信号丢失|模拟量输入AI1电流低于最小阈值，频率给定信号无效|检查AI1回路、PLC模拟量输出和LFL1参数|\n"
+        "LFF2|AI2 4-20mA信号丢失|模拟量输入AI2电流低于最小阈值|检查AI2回路和LFL2参数|\n"
+        "AI2F|AI2输入故障|AI2输入信号不一致|检查AI2接线和信号值|\n"
+        "2|Live Zero错误|4-20mA端子53或54输入低于输入低限值|检查电流回路、输入模式和低限值参数|\n"
+        "HSP|最高频率限制|高速频率参数限制了频率给定上限|核对HSP与TFR设置|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    ai2_loss_hits = kb.search_text("AI2的4-20mA频率给定信号断线", limit=5)
+    ai1_low_hits = kb.search_text("AI1模拟量电流低于最小阈值", limit=5)
+    generic_live_zero_hits = kb.search_text("模拟量给定信号丢失低于阈值", limit=5)
+    danfoss_hits = kb.search_text("FC360 Live Zero 4-20mA给定回路低于阈值", limit=5)
+    zero_setpoint_hits = kb.search_text("频率给定为0Hz", limit=5)
+    frequency_limit_hits = kb.search_text("最高频率限制导致输出频率受限", limit=5)
+
+    assert ai2_loss_hits and ai2_loss_hits[0].code == "LFF2", [(e.code, e.name) for e in ai2_loss_hits]
+    assert ai1_low_hits and ai1_low_hits[0].code == "LFF1", [(e.code, e.name) for e in ai1_low_hits]
+    assert {"LFF1", "LFF2"} <= {e.code for e in generic_live_zero_hits}
+    assert danfoss_hits and danfoss_hits[0].code == "2", [(e.code, e.name) for e in danfoss_hits]
+    assert not zero_setpoint_hits or zero_setpoint_hits[0].code not in {"LFF1", "LFF2", "AI2F", "2"}
+    assert frequency_limit_hits and frequency_limit_hits[0].code == "HSP"
+
+
+def test_search_text_normal_analog_loop_does_not_expand_to_live_zero_fault(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\n"
+        "LFF1|AI1 4-20mA信号丢失|模拟量输入AI1电流低于阈值|检查AI1接线|\n"
+        "HSP|最高频率限制|高速频率参数限制了输出频率|核对HSP参数|\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    hits = kb.search_text("频率给定为0Hz但4-20mA回路正常", limit=5)
+    assert not hits or hits[0].code != "LFF1"
+

@@ -895,6 +895,53 @@ class KnowledgeBase:
                 for _, phrases_for_group in encoder_groups:
                     phrases.extend(phrases_for_group)
 
+        # An analog reference that is electrically lost is different from a
+        # valid zero-Hz setpoint or a configured frequency limit. Require explicit
+        # signal-loss/low-current wording before adding 4-20 mA live-zero diagnostics.
+        analog_reference_cues = (
+            "4-20ma", "4–20ma", "4～20ma", "4~20ma", "模拟量输入",
+            "模拟量给定", "模拟量信号", "ai1", "ai2", "ai3", "ai4", "ai5",
+            "analoginput", "analogreference", "livezero",
+        )
+        analog_reference_fault_cues = (
+            "丢失", "断线", "断开", "无信号", "低于阈值", "低于最小",
+            "电流过低", "信号无效", "信号丢失", "输入异常",
+            "signalloss", "signallost", "inputcurrentlow", "belowthreshold",
+            "livezero", "missingcurrent", "openloop",
+        )
+        has_analog_reference_context = any(cue in raw for cue in analog_reference_cues)
+        has_analog_reference_fault = any(cue in raw for cue in analog_reference_fault_cues)
+        has_normal_analog_reference_context = any(
+            cue in raw for cue in ("回路正常", "信号正常", "电流正常", "normalinput", "signalisnormal")
+        )
+        selected_analog_channel_ids: set[str] = set()
+        if has_analog_reference_context and has_analog_reference_fault and not has_normal_analog_reference_context:
+            analog_channels = (
+                ("ai1", ("AI1 4-20mA信号丢失", "AI1输入信号丢失", "AI1电流低于阈值", "LFF1")),
+                ("ai2", ("AI2 4-20mA信号丢失", "AI2输入信号丢失", "AI2电流低于阈值", "AI2输入故障", "LFF2", "AI2F")),
+                ("ai3", ("AI3 4-20mA信号丢失", "AI3输入信号丢失", "AI3电流低于阈值", "LFF3")),
+                ("ai4", ("AI4 4-20mA信号丢失", "AI4输入信号丢失", "AI4电流低于阈值", "LFF4")),
+                ("ai5", ("AI5 4-20mA信号丢失", "AI5输入信号丢失", "AI5电流低于阈值", "LFF5")),
+            )
+            selected_analog_channel_ids = {
+                cue for cue, _ in analog_channels if cue in raw
+            }
+            if selected_analog_channel_ids:
+                # An explicit AI channel should rank only its own fault entries;
+                # do not add generic phrases that can favor another channel.
+                for cue, phrases_for_channel in analog_channels:
+                    if cue in selected_analog_channel_ids:
+                        phrases.extend(phrases_for_channel)
+            else:
+                # Without a channel number, keep all AI live-zero candidates.
+                for _, phrases_for_channel in analog_channels:
+                    phrases.extend(phrases_for_channel)
+                phrases.extend((
+                    "模拟量频率给定信号丢失", "4-20mA给定回路低于阈值",
+                    "4-20mA输入电流低于最小阈值", "Live Zero", "Live Zero error",
+                    "livezero", "livezeroerror", "analog reference signal loss",
+                ))
+
         phrases = list(dict.fromkeys(phrases))
 
         stop_phrases = {
@@ -919,6 +966,27 @@ class KnowledgeBase:
             return found - stop_terms
 
         query_terms = set().union(*(tokenize(p) for p in phrases))
+        if "fc360" in raw and "livezero" in raw:
+            # Danfoss FC 360 uses alarm 2 for its manufacturer-specific Live Zero
+            # condition. Prefer that named alarm path instead of generic Schneider
+            # AI-channel LFF entries that share 4-20 mA low-current terminology.
+            query_terms = tokenize("FC360 Live Zero错误")
+        if selected_analog_channel_ids:
+            # When the AI channel is explicit, suppress other channel IDs and
+            # generic frequency-reference wording that may bias a different LFF row.
+            query_terms.difference_update({"ai1", "ai2", "ai3", "ai4", "ai5"} - selected_analog_channel_ids)
+            query_terms = {
+                term for term in query_terms
+                if "频率" not in term and "给定" not in term
+            }
+        if has_normal_analog_reference_context:
+            # A confirmed healthy 4-20 mA loop must not match Live Zero merely
+            # because the query repeats the current-loop or AI channel notation.
+            query_terms.difference_update({
+                "20ma", "ai1", "ai2", "ai3", "ai4", "ai5", "livezero",
+                "频率", "频率给", "率给定", "给定", "频率给定", "给定值",
+                "模拟量", "信号", "参考值",
+            })
         if not query_terms:
             return []
 
@@ -928,6 +996,16 @@ class KnowledgeBase:
         for e in self.entries:
             if series and e.series != series:
                 continue
+            if selected_analog_channel_ids:
+                entry_text = f"{e.name} {e.cause} {e.remedy}".lower()
+                entry_channels = {
+                    f"ai{number}" for number in range(1, 6)
+                    if re.search(rf"(?<![a-z0-9])ai{number}(?![a-z0-9])", entry_text)
+                }
+                # An explicit AI2 query must not be ranked against an entry that
+                # explicitly documents AI1 only, even if both share 4-20 mA wording.
+                if entry_channels and not (entry_channels & selected_analog_channel_ids):
+                    continue
             fields = {
                 "name": tokenize(e.name),
                 "cause": tokenize(e.cause),
