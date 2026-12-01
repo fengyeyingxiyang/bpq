@@ -53,6 +53,44 @@ def _explicit_code_tokens(raw: str) -> list[str]:
     return out[:8]
 
 
+_DOTTED_NUMERIC_CODE_RE = re.compile(
+    r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]{0,5}\.\d{1,3}(?![A-Za-z0-9])"
+)
+_LABELLED_DOTTED_CODE_RE = re.compile(
+    r"(?:故障(?:代码|码)?|报警(?:代码|码)?|报|显示|fault(?:\s+code)?|alarm(?:\s+code)?|error(?:\s+code)?|code)"
+    r"\s*[:：#]?\s*"
+    r"([A-Za-z][A-Za-z0-9]{0,5}\.\d{1,3})(?![A-Za-z0-9])",
+    re.I,
+)
+
+
+def _code_identity(token: str) -> str:
+    value = re.sub(r"[\s_-]", "", str(token or "")).lower()
+    if re.fullmatch(r"[a-z][a-z0-9]{0,5}\.\d{1,3}", value):
+        return value
+    return value.replace(".", "")
+
+
+def _append_unique_codes(target: list[str], values: list[str]) -> None:
+    seen = {_code_identity(item) for item in target}
+    for value in values:
+        token = str(value or "").strip()
+        key = _code_identity(token)
+        if token and key and key not in seen:
+            target.append(token)
+            seen.add(key)
+
+
+def _dotted_numeric_code_tokens(raw: str) -> list[str]:
+    """Extract explicit dotted numeric subcodes from a panel/OCR result."""
+    return list(dict.fromkeys(match.group(0).upper() for match in _DOTTED_NUMERIC_CODE_RE.finditer(raw or "")))
+
+
+def _labelled_dotted_code_tokens(raw: str) -> list[str]:
+    """Extract dotted subcodes from free text only when a fault/alarm label introduces them."""
+    return list(dict.fromkeys(match.group(1).upper() for match in _LABELLED_DOTTED_CODE_RE.finditer(raw or "")))
+
+
 def _fault_params(entries: list[dict]) -> list[str]:
     """Parameter names/codes mentioned in the fault entries, e.g. '[进线接触器动作超时] LCT' -> both parts.
 
@@ -535,9 +573,9 @@ async def diagnose(
     # known only to the site/public-case archive; dropping the latter would make
     # retrieval depend on whether the first token happened to be in the KB.
     explicit_tokens = _explicit_code_tokens(code)
-    known_tokens = {item.lower().replace(" ", "").replace("-", "").replace("_", "").replace(".", "") for item in codes + approx}
+    known_tokens = {_code_identity(item) for item in codes + approx}
     for token in explicit_tokens:
-        key = token.lower().replace(" ", "").replace("-", "").replace("_", "").replace(".", "")
+        key = _code_identity(token)
         if key not in known_tokens:
             codes.append(token)
             known_tokens.add(key)
@@ -545,7 +583,11 @@ async def diagnose(
     note_codes, _ = kb.extract_codes(
         note, series_id, allow_bare_numbers=False
     )  # avoid treating years/voltages/frequencies in symptoms as numeric fault codes
-    codes += [item for item in note_codes if item not in codes]
+    _append_unique_codes(codes, note_codes)
+    # Some brands use meaningful dotted numeric subcodes (for example MD520
+    # E002.1). Keep them when explicitly introduced as an alarm/fault code even
+    # when that exact code exists only in the public/site case archive, not the PSV KB.
+    _append_unique_codes(codes, _labelled_dotted_code_tokens(note))
 
     # --- read the photo -------------------------------------------------
     if img_bytes:
@@ -557,9 +599,10 @@ async def diagnose(
                     log.warning("photo OCR failed: %s", exc)
                     text = ""
                 found, near = kb.extract_codes(text, series_id)
+                _append_unique_codes(found, _dotted_numeric_code_tokens(text))
                 got_any = bool(found or near)
-                codes += [c for c in found if c not in codes]
-                approx += [c for c in near if c not in approx and c not in codes]
+                _append_unique_codes(codes, found)
+                _append_unique_codes(approx, near)
                 image_reading = {"description": "（文字识别）" + " ".join(text.split())[:120], "codes": found or near} if text else None
                 if not got_any:
                     warnings.append("没有从照片里认出库中有的故障代码，请对准面板再拍一张，或手动输入代码。")
@@ -573,9 +616,13 @@ async def diagnose(
                 log.warning("image reading failed: %s", exc)
                 warnings.append("照片识别失败，请手动输入故障代码。")
             if image_reading:
-                found, near = kb.extract_codes(" ".join(str(c) for c in image_reading.get("codes", [])), series_id)
-                codes += [c for c in found if c not in codes]
-                approx += [c for c in near if c not in approx and c not in codes]
+                recognized_codes = " ".join(str(c) for c in image_reading.get("codes", []))
+                found, near = kb.extract_codes(recognized_codes, series_id)
+                # The vision model has already isolated the panel's code field;
+                # preserve its well-formed tokens even when they are absent from PSV.
+                _append_unique_codes(found, _explicit_code_tokens(recognized_codes))
+                _append_unique_codes(codes, found)
+                _append_unique_codes(approx, near)
                 if not series_id:
                     series_id = kb.resolve_series(str(image_reading.get("brand_series", "")))
 

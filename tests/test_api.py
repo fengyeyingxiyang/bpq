@@ -177,3 +177,52 @@ def test_sw_caches_field_research_api_and_bumps_shell_version(client):
     sw = client.get("/sw.js").text
     assert 'fa-shell-v3' in sw
     assert '"/api/drive-research"' in sw
+
+
+def test_diagnose_note_keeps_unindexed_dotted_subcode_for_public_case_search(client):
+    from app.deps import settings, store
+    from app.public_cases import seed_public_cases
+
+    seed_public_cases(store, settings.data_dir)
+    response = client.post(
+        "/api/diagnose",
+        data={"series": "MD520", "note": "MD520 故障代码：E002.1"},
+    )
+    data = response.json()
+    assert response.status_code == 200
+    assert data["codes"] == ["E002.1"]
+    assert any(
+        item["series"] == "MD520" and "E002.1" in item["snippet"]
+        for item in data["notes"]
+    ), {"notes": data["notes"], "warnings": data["warnings"]}
+
+
+def test_diagnose_photo_keeps_unindexed_dotted_subcode_from_vision(client, monkeypatch):
+    from app import routes_public
+    from app.deps import settings, store
+    from app.public_cases import seed_public_cases
+
+    seed_public_cases(store, settings.data_dir)
+
+    class FakeVision:
+        can_see = True
+        enabled = False
+
+        async def chat(self, *args, **kwargs):
+            return '{"codes":["E002.1"],"brand_series":"MD520","description":"MD520 面板显示 E002.1"}'
+
+    monkeypatch.setattr(routes_public, "llm", FakeVision())
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 40), "white").save(buf, "PNG")
+    response = client.post(
+        "/api/diagnose",
+        data={"series": "MD520"},
+        files={"image": ("panel.png", buf.getvalue(), "image/png")},
+    )
+    data = response.json()
+    assert response.status_code == 200
+    assert data["codes"] == ["E002.1"]
+    assert any(
+        item["series"] == "MD520" and "E002.1" in item["snippet"]
+        for item in data["notes"]
+    ), {"notes": data["notes"], "warnings": data["warnings"]}

@@ -24,16 +24,29 @@ RESET_LABELS = {
 
 # letters+digits (OCF, SCF1, F07801), dotted (E.OC1), dashed (F-001, Err-02) and plain numbers (2310, ABB/Danfoss)
 _TOKEN_RE = re.compile(
-    r"[A-Za-z]\.[A-Za-z0-9]{2,5}"
-    r"|[A-Za-z]{1,4}[\-\s]\d{1,5}(?![A-Za-z0-9])"
-    r"|[A-Za-z][A-Za-z0-9]{1,5}(?:\.[A-Za-z])?"
-    r"|(?<![\d.])\d{2,5}(?![\d.])"
+    # Prefix + dot + alphanumeric suffix (for example Mitsubishi E.OC1 / A.05).
+    r"(?<![A-Za-z0-9])[A-Za-z]\.[A-Za-z0-9]{2,5}(?![A-Za-z0-9])"
+    # Prefix/alphanumeric family + dot + numeric subcode (for example MD520 E002.1).
+    r"|(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]{1,5}\.\d{1,3}(?![A-Za-z0-9])"
+    # Hyphenated or separated fault codes (for example F-001 / Err-02).
+    r"|(?<![A-Za-z0-9])[A-Za-z]{1,4}[\-\s]\d{1,5}(?![A-Za-z0-9])"
+    # Plain alphanumeric codes. Do not accept a truncated prefix before extra
+    # letters, digits, or a dot (F078010 must not be read as F07801).
+    r"|(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]{1,5}(?:\.[A-Za-z])?(?![A-Za-z0-9.])"
+    # Standalone numeric codes only; numbers embedded in model names like ACS880
+    # are not fault codes.
+    r"|(?<![A-Za-z0-9.])\d{2,5}(?![A-Za-z0-9.])"
 )
 
 
 def norm(code: str) -> str:
-    """Normalize a code for lookup: lower case, drop spaces/dashes/dots."""
-    return re.sub(r"[\s\-_.]", "", code).lower()
+    """Normalize a code while preserving numeric subcode separators such as E002.1."""
+    value = re.sub(r"[\s_-]", "", code).lower()
+    # In these formats the dot separates distinct fault identities (E002.1 != E0021).
+    # Other legacy punctuation, such as Mitsubishi E.OC1, remains optional.
+    if re.fullmatch(r"[a-z][a-z0-9]{0,5}\.\d{1,3}", value):
+        return value
+    return value.replace(".", "")
 
 
 @dataclass
@@ -384,6 +397,11 @@ class KnowledgeBase:
                 continue
             if len(n) < 3 or n.isdigit():
                 continue  # never fuzzy-match numbers: 2311 is not a typo of 2310
+            if "." in token:
+                # Dot-delimited subcodes carry identity (for example E002.1).
+                # If that exact subcode is unknown, never rewrite it to a nearby
+                # base code such as E002; keep it unknown for case/document lookup.
+                continue
             # A duplicated adjacent character is a common typing slip (OCFF -> OCF).
             # Prefer this deterministic correction before fuzzy ranking; it cannot
             # choose between two different catalogue codes.
