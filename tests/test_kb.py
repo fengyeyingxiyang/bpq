@@ -637,12 +637,12 @@ def test_search_text_distinguishes_overspeed_and_encoder_feedback_fault_modes(tm
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "SOF|电机过速|根据速度反馈或估计速度检测到转速超过TFR设定阈值|检查电机参数、负载和TFR/HSP设置|\\n"
-        "SPF|编码器反馈丢失|编码器断线或无脉冲输入信号|检查编码器、电缆和脉冲输入|\\n"
-        "EnF|编码器反馈故障|测得速度与估计速度之间的偏差超过允许值|检查编码器配置、信号和电源|\\n"
-        "AnF|负载不跟随|输出频率与速度反馈之间的偏差不正确|检查电机参数、机械耦合及编码器接线|\\n"
-        "ECF|编码器连接故障|编码器机械联轴器断裂或连接损坏|检查编码器机械耦合和连接|\\n",
+        "# series: DRIVE\n"
+        "SOF|电机过速|根据速度反馈或估计速度检测到转速超过TFR设定阈值|检查电机参数、负载和TFR/HSP设置|\n"
+        "SPF|编码器反馈丢失|编码器断线或无脉冲输入信号|检查编码器、电缆和脉冲输入|\n"
+        "EnF|编码器反馈故障|测得速度与估计速度之间的偏差超过允许值|检查编码器配置、信号和电源|\n"
+        "AnF|负载不跟随|输出频率与速度反馈之间的偏差不正确|检查电机参数、机械耦合及编码器接线|\n"
+        "ECF|编码器连接故障|编码器机械联轴器断裂或连接损坏|检查编码器机械耦合和连接|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
@@ -666,11 +666,11 @@ def test_search_text_generic_encoder_problem_keeps_all_encoder_candidates(tmp_pa
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "SPF|编码器反馈丢失|编码器没有脉冲输入|检查反馈线路|\\n"
-        "EnF|编码器反馈故障|测得速度与估计速度偏差超限|检查编码器参数|\\n"
-        "AnF|负载不跟随|输出频率与速度反馈不匹配|检查机械耦合|\\n"
-        "ECF|编码器连接故障|编码器机械连接损坏|检查联轴器|\\n",
+        "# series: DRIVE\n"
+        "SPF|编码器反馈丢失|编码器没有脉冲输入|检查反馈线路|\n"
+        "EnF|编码器反馈故障|测得速度与估计速度偏差超限|检查编码器参数|\n"
+        "AnF|负载不跟随|输出频率与速度反馈不匹配|检查机械耦合|\n"
+        "ECF|编码器连接故障|编码器机械连接损坏|检查联轴器|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
