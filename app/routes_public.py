@@ -568,6 +568,76 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
         label = "打开厂家中文资料入口 ↗"
     return target, label, note
 
+
+_DRIVE_ENGLISH_TERMS = (
+    ("MICROMASTER 440 Operating Instructions", "MICROMASTER 440 操作说明书"),
+    ("SINAMICS G120C Operating Instructions", "SINAMICS G120C 操作说明书"),
+    ("VLT AutomationDrive", "VLT AutomationDrive 系列变频器"),
+    ("Diagnostics and Troubleshooting Guide", "故障诊断与排查指南"),
+    ("Troubleshooting Guide", "故障排查指南"),
+    ("Warning and Alarm Code List", "警告和报警代码表"),
+    ("Operating Instructions", "操作说明书"),
+    ("Operating Guide", "操作指南"),
+    ("Quick Guide", "快速指南"),
+    ("Primary Control Program", "基本控制程序"),
+    ("Firmware Manual", "固件手册"),
+    ("Fault tracing", "故障追踪"),
+    ("Warning messages", "警告信息"),
+    ("Medium Voltage", "中压"),
+    ("Air-Cooled", "风冷型"),
+    ("Perfect Harmony", "完美谐波系列"),
+    ("Simply Start", "简易启动"),
+    ("Diag\\. data", "诊断数据"),
+    ("Diagnostics", "诊断"),
+    ("Fault Queue", "故障队列"),
+    ("Gate or System Test", "门极或系统测试"),
+    ("System Fault", "系统故障"),
+    ("Power Cell Fault", "功率单元故障"),
+    ("Live zero error", "模拟量零点监测异常"),
+    ("Live zero", "模拟量零点监测"),
+    ("DC link overvoltage warning", "直流母线过压警告"),
+    ("DC link undervoltage warning", "直流母线欠压警告"),
+    ("DC not charged", "直流母线未充电"),
+    ("DC overvoltage", "直流过压"),
+    ("DC undervoltage", "直流欠压"),
+    ("Inverter Overtemperature", "变频器过温"),
+    ("Inverter I2t", "变频器 I²t 过载"),
+    ("Motor Overtemperature", "电机过温"),
+    ("No motor", "未接电机"),
+    ("U phase loss", "U 相缺失"),
+    ("V phase loss", "V 相缺失"),
+    ("W phase loss", "W 相缺失"),
+    ("Earth \\(ground\\) fault", "接地故障"),
+    ("Earth leakage", "接地漏电"),
+    ("Earth Fault", "接地故障"),
+    ("Mains Overvoltage", "电源过压"),
+    ("Overvoltage warning", "过压警告"),
+    ("Undervoltage warning", "欠压警告"),
+    ("overvoltage", "过压"),
+    ("undervoltage", "欠压"),
+    ("phase loss", "缺相"),
+    ("Warning", "警告"),
+    ("Alarm", "报警"),
+    ("Trip lock", "跳闸锁定"),
+    ("Fault", "故障"),
+    ("Frame", "机架"),
+)
+
+
+def _translate_drive_visible_text(value):
+    """Translate English descriptive phrases while preserving model names and fault codes."""
+    if isinstance(value, str):
+        result = value
+        for english, chinese in _DRIVE_ENGLISH_TERMS:
+            result = re.sub(english, chinese, result, flags=re.IGNORECASE)
+        return result
+    if isinstance(value, list):
+        return [_translate_drive_visible_text(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _translate_drive_visible_text(item) for key, item in value.items()}
+    return value
+
+
 def _localize_drive_source(item: dict, url_key: str) -> dict:
     """Return a catalog item with Chinese links and Chinese-facing source labels."""
     row = dict(item)
@@ -592,6 +662,11 @@ def _localize_drive_source(item: dict, url_key: str) -> dict:
     row[f"{url_key}_label"] = label
     if note:
         row[f"{url_key}_note"] = note
+
+    # Translate English fragments in the visible titles, symptoms and explanations.
+    for key in ("title", "symptom", "note", "notes", "finding", "repair", "verification", "site_priority", "possible_causes", "checks"):
+        if key in row:
+            row[key] = _translate_drive_visible_text(row[key])
 
     brand = str(row.get("brand", "") or "")
     brand_labels = {
