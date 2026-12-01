@@ -472,3 +472,39 @@ def test_short_alphabetic_code_remains_exact_when_explicit_in_document_metadata(
 
     hits = store.search(["OBF"], "", "ATV600")
     assert hits and hits[0]["title"] == "已核实的现场维修案例"
+
+
+def test_ambiguous_code_candidates_report_cross_series_brand_candidates():
+    from app.routes_public import _ambiguous_code_candidates
+    from app.kb import Entry
+
+    abb = Entry("ACS880", "OCF", "输出过电流", "加速中过流", "延长加速时间", "", "", brand="ABB")
+    ab = Entry("PowerFlex 755", "OCF", "输出过电流", "电缆对地短路", "检查绝缘", "", "", brand="AB")
+    other_code = Entry("ATV320", "OLF", "电机过载", "负载过大", "检查负载", "", "", brand="Schneider")
+
+    result = _ambiguous_code_candidates([abb, ab, other_code], None)
+    assert result == [{
+        "code": "OCF",
+        "candidates": [
+            {"brand": "AB", "series": "PowerFlex 755"},
+            {"brand": "ABB", "series": "ACS880"},
+        ],
+    }]
+    assert _ambiguous_code_candidates([abb, ab], "ACS880") == []
+
+
+def test_build_prompt_warns_model_not_to_mix_cross_brand_code_candidates():
+    from app.routes_public import _build_prompt
+
+    prompt = _build_prompt(
+        ["OCF"], [], [], "", None,
+        ambiguous_codes=[{
+            "code": "OCF",
+            "candidates": [
+                {"brand": "ABB", "series": "ACS880"},
+                {"brand": "AB", "series": "PowerFlex 755"},
+            ],
+        }],
+    )
+    assert "不能混用参数、接线或维修步骤" in prompt
+    assert "ACS880" in prompt and "PowerFlex 755" in prompt
