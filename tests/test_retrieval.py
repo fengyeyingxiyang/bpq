@@ -440,3 +440,18 @@ def test_extract_codes_handles_dotted_numeric_suffix_and_rejects_truncated_token
     assert kb.extract_codes("E002.2", "TEST") == ([], [])
     assert kb.extract_codes("F078010", "TEST") == ([], [])
     assert kb.extract_codes("设备型号 ACS880", "TEST") == ([], [])
+
+
+def test_site_search_keeps_dotted_subcodes_separate_from_plain_codes(tmp_path):
+    store = LocalStore(tmp_path)
+    store.create_doc(
+        title="MD520 E002.1 案例", kind="case", series="MD520",
+        codes=["E002.1"], text="E002.1 硬件过流，检查输出短路。",
+    )
+    store.create_doc(
+        title="其他设备 E0021 案例", kind="case", series="MD520",
+        codes=["E0021"], text="E0021 另一种故障代码。",
+    )
+
+    hits = store.search(["E002.1"], "", "MD520", limit=10)
+    assert [item["title"] for item in hits] == ["MD520 E002.1 案例"]
