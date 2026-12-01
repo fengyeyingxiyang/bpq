@@ -164,7 +164,7 @@ def test_drive_research_api(client):
     assert all(x["url"].startswith("https://") for x in data["manuals"])
     assert all(x["source"].startswith("https://") for x in data["fault_cases"])
 
-    manuals = {x["title"]: x for x in data["manuals"]}
+    manuals = {x.get("title_original", x["title"]): x for x in data["manuals"]}
     assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64317/"
     assert manuals["MICROMASTER 440 操作手册"]["url"] == "https://support.industry.siemens.com/cs/attachments/17142454/MM440_OPI_cn.pdf"
     assert manuals["ATV610 安装手册 EAV64381"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64386/"
@@ -177,6 +177,14 @@ def test_drive_research_api(client):
     assert "750-PM001" in manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["url_note"]
     assert manuals["汇川官方资料下载入口（含MD520快速安装与调试手册）"]["url"] == "https://www.inovance.com/product/details?productId=320"
     assert manuals["Goodrive200A VFD Operation Manual V2.9"]["url"] == "https://www.invt.com.cn/product-detail-1013-27.html"
+    assert "英威腾" in manuals["Goodrive200A VFD Operation Manual V2.9"]["title"]
+    assert "PowerFlex 750 系列" in manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["title"]
+    assert "PowerFlex 6000G 中压变频器" in manuals["PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）"]["title"]
+    assert all(any("\u3400" <= ch <= "\u9fff" for ch in item["title"]) for item in data["manuals"])
+    assert all(
+        not item.get("source_title") or any("\u3400" <= ch <= "\u9fff" for ch in item["source_title"])
+        for item in data["case_archive"]
+    )
 
     archive = {x["case_id"]: x for x in data["case_archive"]}
     assert archive["fc360-live-zero-danfoss-guide-2026"]["source"].endswith("AQ275643041267zh-CN1201.pdf")
