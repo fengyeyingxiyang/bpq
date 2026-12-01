@@ -935,8 +935,8 @@ class KnowledgeBase:
                     phrases.extend(phrases_for_channel)
             phrases.extend((
                 "模拟量频率给定信号丢失", "4-20mA给定回路低于阈值",
-                "4-20mA输入电流低于最小阈值", "Live Zero error",
-                "livezeroerror", "analog reference signal loss",
+                "4-20mA输入电流低于最小阈值", "Live Zero", "Live Zero error",
+                "livezero", "livezeroerror", "analog reference signal loss",
             ))
 
         phrases = list(dict.fromkeys(phrases))
