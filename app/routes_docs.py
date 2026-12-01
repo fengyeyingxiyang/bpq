@@ -19,7 +19,7 @@ from .store import StoreError
 from .deps import candidates, kb, llm, log, settings, snaps, store
 from .core import _bad, _note, _read_limited, _refresh_entries, _to_int, admin
 from .extract_jobs import _accept, _maybe_auto_extract, _scan_and_extract, _start_extract, _start_ocr, _tasks
-from .routes_public import _fault_params, _site_search
+from .routes_public import _fault_params, _site_search, _localize_drive_source
 
 
 @admin.post("/docs/{doc_id}/ocr")
@@ -226,7 +226,8 @@ def admin_catalog() -> list[dict]:
     except (OSError, ValueError):
         items = []
     have = {d["title"] for d in store.list_docs()}
-    return [{**it, "imported": it["title"] in have} for it in items]
+    localized = [_localize_drive_source(it, "url") for it in items if isinstance(it, dict)]
+    return [{**it, "imported": it.get("title_original", it["title"]) in have or it["title"] in have} for it in localized]
 
 
 @admin.post("/import-url")

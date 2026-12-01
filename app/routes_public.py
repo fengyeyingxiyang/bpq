@@ -5,6 +5,7 @@ import asyncio
 import io
 import json
 import re
+from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -369,6 +370,400 @@ def series() -> JSONResponse:
     return JSONResponse(kb.series_list(), headers={"Cache-Control": "no-store"})
 
 
+_ROCKWELL_CHINESE_LIBRARY = "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
+_SIEMENS_CHINESE_SUPPORT = "https://support.industry.siemens.com/cs/cn/zh/"
+_ABB_CHINESE_DRIVES = "https://new.abb.com/drives/zh?country=CN"
+_DANFOSS_CHINESE_DOWNLOADS = "https://www.danfoss.com/zh-cn/service-and-support/downloads/"
+_SCHNEIDER_CHINESE_DOWNLOADS = "https://www.se.com/cn/zh/download/"
+
+
+def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
+    """Return a Chinese manufacturer page/document, never a guessed translation."""
+    raw = str(url or "").strip()
+    if not raw:
+        return raw, "", ""
+
+    parts = urlsplit(raw)
+    host = (parts.hostname or "").lower()
+    path = parts.path
+    details = f"{context} {raw}".lower()
+    target = raw
+    note = ""
+
+    # Schneider references sometimes have different document numbers by language.
+    # Map only language pairs confirmed by the manufacturer's document tables.
+    if host.endswith("se.com"):
+        doc_match = re.search(r"/(?:download/document|doc)/([^/]+)/?", path, re.IGNORECASE)
+        doc_ref = doc_match.group(1).upper() if doc_match else ""
+        schneider_cn_refs = {
+            "EAV64381": "EAV64386",  # ATV610 installation manual
+            "EAV64387": "EAV64393",  # ATV610 programming manual
+            "EAV64301": "EAV64317",  # ATV630/650 installation manual
+            "EAV64318": "EAV64324",  # ATV600 programming manual
+            "NHA80757": "NHA80762",  # ATV900 programming manual
+            "NHA80932": "NHA80937",  # ATV930/950 installation manual
+        }
+        if (
+            "/tw/zh/" in path.lower()
+            or "/cn/zh/" in path.lower()
+            or re.search(r"(?:^|[_-])cn(?:[_\-.]|$)", path.lower())
+            or "中文" in context
+        ):
+            # Already a Chinese document/page in the catalog; do not demote it to a search page.
+            pass
+        elif doc_ref in schneider_cn_refs:
+            cn_ref = schneider_cn_refs[doc_ref]
+            target = f"https://www.se.com/cn/zh/download/document/{cn_ref}/"
+            note = f"已换成厂家目录确认的中文版文档编号 {cn_ref}；与英文原件编号不同，请核对手册修订版。"
+        elif doc_match:
+            target = _SCHNEIDER_CHINESE_DOWNLOADS
+            note = f"未确认出版号 {doc_ref} 有对应的中文版原件，已转到施耐德中文资料下载中心；可按型号或出版号 {doc_ref} 检索。"
+        elif re.search(r"/(?:us|my|in|ph|za|eg|hk)/(?:en|zh)(?=/)", path, re.IGNORECASE):
+            localized_path = re.sub(
+                r"/(?:us|my|in|ph|za|eg|hk)/(?:en|zh)(?=/)",
+                "/cn/zh",
+                path,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            target = urlunsplit((parts.scheme, parts.netloc, localized_path, parts.query, parts.fragment))
+        elif "/ww/en/" in path.lower():
+            localized_path = re.sub(r"/ww/en/", "/cn/zh/", path, count=1, flags=re.IGNORECASE)
+            target = urlunsplit((parts.scheme, parts.netloc, localized_path, parts.query, parts.fragment))
+
+    elif host.endswith("siemens.com.cn"):
+        # Siemens China's service community is already in Chinese.
+        pass
+
+    elif host.endswith("siemens.com"):
+        if "/cs/cn/zh/" in path.lower():
+            pass
+        elif "g120c" in details:
+            target = "https://support.industry.siemens.com/cs/attachments/109744756/G120C_FSD_F_cmpct_op_instr_1116_zh-CHS.pdf"
+            note = "已切换为西门子官方中文版 G120C 简明操作说明；该版本对应 FSD–FSF 外形尺寸，请核对具体机架及固件版本。"
+        elif "mm440" in details or "mm4" in details:
+            target = "https://support.industry.siemens.com/cs/attachments/17142454/MM440_OPI_cn.pdf"
+            note = "已切换为西门子官方中文版 MM440 操作说明书；原英文专项故障说明不一定有同版中文件，请按故障编号核对。"
+        else:
+            target = _SIEMENS_CHINESE_SUPPORT
+            note = "未确认存在同版中文版原件，已转到西门子中文技术支持入口；可按型号、故障编号或原资料编号检索。"
+
+    elif ("siemens" in details or "sinamics" in details) and "gh180" in details:
+        target = _SIEMENS_CHINESE_SUPPORT
+        note = "原来源为英文资料或第三方镜像，已切换到西门子中文技术支持入口；可按 GH180、6SR5 或资料编号检索。"
+
+    elif host.endswith("abb.com") or host.endswith("abb.com.cn"):
+        if "acs580" in details:
+            target = "https://library.e.abb.com/public/2aca7fc08722463ca4969d62ae69893e/3AXD50000016430_ZH_ACS580_FW_H_A5.pdf"
+            note = "已切换为 ABB 官方中文版 ACS580 固件手册；请核对中文版本修订号和控制程序版本。"
+        elif "acs880" in details and ("linklist" in details or "硬件" in details or "3axd50000009104" in details):
+            target = "https://library.e.abb.com/public/0db6ca82dd714c29b7ab993c8216da55/ACS880-01_HW_CN_revB.pdf"
+            note = "已切换为 ABB 官方中文版 ACS880-01 硬件手册（资料代码 3AXD50000009104）；仅适用于 ACS880-01。"
+        elif "acs880" in details:
+            target = _ABB_CHINESE_DRIVES
+            note = "未确认原固件手册存在可直接访问的同版中文 PDF，已转 ABB 中文传动资料入口。可在 ABB 资料库检索 ACS880 基本控制程序固件手册，中文资料代码 3AXD50000009105；须核对控制单元和固件版本。"
+        else:
+            target = _ABB_CHINESE_DRIVES
+            note = "已切换到 ABB 中文传动官网；请按完整型号进入产品资料栏目查询。"
+
+    elif host.endswith("danfoss.com"):
+        if "fc360" in details and ("diagnostic" in details or "troubleshooting" in details or "en-001301" in details):
+            target = "https://assets.danfoss.com/documents/270655/AQ275643041267zh-CN1201.pdf"
+            note = "已换成丹佛斯官方中文版 FC360 快速指南（含诊断和故障排除章节）；中文资料修订版为 MG06A841，请核对设备版本。"
+        elif "fc360" in details and ("quick guide" in details or "en-000201" in details):
+            target = "https://assets.danfoss.com/documents/270636/AQ275643041267zh-CN0201.pdf"
+            note = "已换成丹佛斯官方中文版 FC360 快速指南；请核对手册修订版。"
+        elif "fc302" in details or "fc301" in details or "aq267037727118" in details:
+            target = "https://www.danfoss.com/zh-cn/products/dds/low-voltage-drives/vlt-drives/vlt-automationdrive-fc-301-fc-302/"
+            note = "已切换到丹佛斯 FC301/FC302 中文产品与文档页面，可在资料区域查找对应中文手册。"
+
+    elif host.endswith("inovance.eu") or host.endswith("inovance.com"):
+        if "md520" in details:
+            target = "https://www.inovance.com/product/details?productId=320"
+            note = "已切换到汇川 MD520 中文产品页；可在“资料下载”区域选择中文版文档。"
+        else:
+            target = "https://www.inovance.com/"
+            note = "原链接为英文资料页或海外站点，已切换到汇川技术中文官网；请按设备系列进入产品和资料下载栏目。"
+
+    elif host.endswith("invt.com") and not host.endswith("invt.com.cn"):
+        if "gd200a" in details:
+            target = "https://www.invt.com.cn/product-detail-1013-27.html"
+            note = "已切换到英威腾 GD200A 中文产品页，可在资料下载/服务支持区域查找中文版手册。"
+        else:
+            target = "https://www.invt.com.cn/"
+            note = "已切换到英威腾中文官网。"
+
+    elif host.endswith("rockwellautomation.com"):
+        target = _ROCKWELL_CHINESE_LIBRARY
+        publication = re.search(
+            r"\b(?:750-(?:PM|RM)\d{3}|6000-(?:TD|UM|IN)\d{3}[A-Z]?|7000-(?:TG|UM)\d{3}[A-Z]?)\b",
+            f"{context} {raw}",
+            re.IGNORECASE,
+        )
+        if publication:
+            note = f"未核实到与原英文修订版一致的中文版 PDF，已切换到罗克韦尔中文文献库；请搜索出版号 {publication.group(0).upper()} 并核对修订号。"
+        else:
+            note = "已切换到罗克韦尔中文文献库，可按产品型号或出版号查找中文资料。"
+
+    # English third-party pages can bypass the manufacturer-host branches above.
+    # Use the brand carried by the catalog row to send them to a Chinese official portal.
+    if target == raw:
+        english_marker = bool(re.search(
+            r"(?:/en(?:-us|-gb)?/|/fr/|/de/|(?:^|[_/-])en(?:[_/-]|$)|english)",
+            f"{host}{path}".lower(),
+        ))
+        if english_marker:
+            if "abb" in details:
+                target = _ABB_CHINESE_DRIVES
+                note = "原来源为英文或第三方页面，已切换到 ABB 中文传动资料入口；请按设备型号和原资料标题检索。"
+            elif "siemens" in details or "sinamics" in details:
+                target = _SIEMENS_CHINESE_SUPPORT
+                note = "原来源为英文或第三方页面，已切换到西门子中文技术支持入口；请按型号和资料编号检索。"
+            elif "danfoss" in details or "vlt" in details:
+                target = _DANFOSS_CHINESE_DOWNLOADS
+                note = "原来源为英文或第三方页面，已切换到丹佛斯中文资料下载中心；请按产品系列和资料编号检索。"
+            elif "inovance" in details or "汇川" in details:
+                target = "https://www.inovance.com/"
+                note = "原来源为英文或第三方页面，已切换到汇川技术中文官网。"
+            elif "invt" in details or "英威腾" in details:
+                target = "https://www.invt.com.cn/"
+                note = "原来源为英文或第三方页面，已切换到英威腾中文官网。"
+            elif "rockwell" in details or "powerflex" in details or re.search(r"\bAB\b", context, re.IGNORECASE):
+                target = _ROCKWELL_CHINESE_LIBRARY
+                note = "原来源为英文或第三方页面，已切换到罗克韦尔中文文献库；请按型号或出版号检索。"
+            elif "schneider" in details or "施耐德" in details or "altivar" in details:
+                target = "https://www.se.com/cn/zh/"
+                note = "原来源为英文或第三方页面，已切换到施耐德电气中国官网。"
+
+    is_chinese = (
+        target != raw
+        or "/cn/zh/" in target.lower()
+        or "/zh-cn/" in target.lower()
+        or ".com.cn/" in target.lower()
+        or "zh-cn" in target.lower()
+        or "_zh_" in target.lower()
+        or "_cn." in target.lower()
+        or "/tw/zh/" in target.lower()
+        or "schneider-electric.cn/zh/" in target.lower()
+    )
+    label = "打开厂家中文版资料 ↗" if is_chinese else "打开原始资料 ↗"
+    if target != raw and (
+        any(
+            marker in target.lower()
+            for marker in (
+                "literature-library.html",
+                "product/details",
+                "invt.com.cn/",
+                "support.industry.siemens.com/cs/cn/zh/",
+                "new.abb.com/drives/zh",
+                "danfoss.com/zh-cn/service-and-support/downloads/",
+                "www.inovance.com/",
+            )
+        )
+        or target.rstrip("/") in {
+            _SCHNEIDER_CHINESE_DOWNLOADS.rstrip("/"),
+            "https://www.se.com/cn/zh",
+        }
+    ):
+        label = "打开厂家中文资料入口 ↗"
+    return target, label, note
+
+
+_DRIVE_ENGLISH_TERMS = (
+    ("MICROMASTER 440 Operating Instructions", "MICROMASTER 440 操作说明书"),
+    ("SINAMICS G120C Operating Instructions", "SINAMICS G120C 操作说明书"),
+    ("VLT AutomationDrive", "VLT AutomationDrive 系列变频器"),
+    ("Diagnostics and Troubleshooting Guide", "故障诊断与排查指南"),
+    ("Troubleshooting Guide", "故障排查指南"),
+    ("Warning and Alarm Code List", "警告和报警代码表"),
+    ("Operating Instructions", "操作说明书"),
+    ("Operating Guide", "操作指南"),
+    ("Quick Guide", "快速指南"),
+    ("Primary Control Program", "基本控制程序"),
+    ("Firmware Manual", "固件手册"),
+    ("Fault tracing", "故障追踪"),
+    ("Warning messages", "警告信息"),
+    ("Medium Voltage", "中压"),
+    ("Air-Cooled", "风冷型"),
+    ("Perfect Harmony", "完美谐波系列"),
+    ("Simply Start", "简易启动"),
+    ("Diag\\. data", "诊断数据"),
+    ("Diagnostics", "诊断"),
+    ("Fault Queue", "故障队列"),
+    ("Gate or System Test", "门极或系统测试"),
+    ("System Fault", "系统故障"),
+    ("Power Cell Fault", "功率单元故障"),
+    ("Live zero error", "模拟量零点监测异常"),
+    ("Live zero", "模拟量零点监测"),
+    ("DC link overvoltage warning", "直流母线过压警告"),
+    ("DC link undervoltage warning", "直流母线欠压警告"),
+    ("DC not charged", "直流母线未充电"),
+    ("DC overvoltage", "直流过压"),
+    ("DC undervoltage", "直流欠压"),
+    ("Inverter Overtemperature", "变频器过温"),
+    ("Inverter I2t", "变频器 I²t 过载"),
+    ("Motor Overtemperature", "电机过温"),
+    ("No motor", "未接电机"),
+    ("U phase loss", "U 相缺失"),
+    ("V phase loss", "V 相缺失"),
+    ("W phase loss", "W 相缺失"),
+    ("Earth \\(ground\\) fault", "接地故障"),
+    ("Earth leakage", "接地漏电"),
+    ("Earth Fault", "接地故障"),
+    ("Mains Overvoltage", "电源过压"),
+    ("Overvoltage warning", "过压警告"),
+    ("Undervoltage warning", "欠压警告"),
+    ("overvoltage", "过压"),
+    ("undervoltage", "欠压"),
+    ("phase loss", "缺相"),
+    ("Warning", "警告"),
+    ("Alarm", "报警"),
+    ("Trip lock", "跳闸锁定"),
+    ("Fault", "故障"),
+    ("Frame", "机架"),
+)
+
+
+def _translate_drive_visible_text(value):
+    """Translate English descriptive phrases while preserving model names and fault codes."""
+    if isinstance(value, str):
+        result = value
+        for english, chinese in _DRIVE_ENGLISH_TERMS:
+            result = re.sub(english, chinese, result, flags=re.IGNORECASE)
+        return result
+    if isinstance(value, list):
+        return [_translate_drive_visible_text(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _translate_drive_visible_text(item) for key, item in value.items()}
+    return value
+
+
+def _localize_drive_source(item: dict, url_key: str) -> dict:
+    """Return a catalog item with Chinese links and Chinese-facing source labels."""
+    row = dict(item)
+    model_values = row.get("models", [])
+    model_text = " ".join(str(x) for x in model_values if x) if isinstance(model_values, list) else str(model_values or "")
+    context = " ".join(
+        str(value)
+        for value in (
+            row.get("brand", ""),
+            row.get("series", ""),
+            model_text,
+            row.get("model", ""),
+            row.get("title", ""),
+            row.get("kind", ""),
+            row.get("source_title", ""),
+            row.get(url_key, ""),
+        )
+        if value
+    )
+    localized, label, note = _chinese_source_link(row.get(url_key, ""), context)
+    row[url_key] = localized
+    row[f"{url_key}_label"] = label
+    if note:
+        row[f"{url_key}_note"] = note
+
+    # Translate English fragments in the visible titles, symptoms and explanations.
+    for key in ("title", "symptom", "note", "notes", "finding", "repair", "verification", "site_priority", "possible_causes", "checks"):
+        if key in row:
+            original_value = row[key]
+            translated_value = _translate_drive_visible_text(original_value)
+            if key == "title" and translated_value != original_value:
+                row.setdefault("title_original", original_value)
+            row[key] = translated_value
+    if row.get("code"):
+        row["code_label"] = _translate_drive_visible_text(str(row["code"]))
+
+    brand = str(row.get("brand", "") or "")
+    brand_labels = {
+        "施耐德": "施耐德电气",
+        "西门子": "西门子",
+        "ABB": "ABB",
+        "丹佛斯": "丹佛斯",
+        "汇川": "汇川技术",
+        "英威腾": "英威腾",
+        "AB": "罗克韦尔自动化（AB）",
+        "Rockwell Automation / AB": "罗克韦尔自动化（AB）",
+    }
+    brand_label = brand_labels.get(brand)
+    if not brand_label:
+        details = context.lower()
+        brand_label = next(
+            (name for token, name in (
+                ("schneider", "施耐德电气"), ("altivar", "施耐德电气"),
+                ("siemens", "西门子"), ("sinamics", "西门子"),
+                ("abb", "ABB"), ("danfoss", "丹佛斯"), ("vlt", "丹佛斯"),
+                ("inovance", "汇川技术"), ("invt", "英威腾"),
+                ("rockwell", "罗克韦尔自动化（AB）"), ("powerflex", "罗克韦尔自动化（AB）"),
+            ) if token in details),
+            "厂家",
+        )
+
+    # Original source names remain available for traceability, while the public card
+    # displays a Chinese label instead of an English-only manufacturer page title.
+    source_title = str(row.get("source_title", "") or "")
+    if source_title and re.search(r"[A-Za-z]{4,}", source_title):
+        row["source_title_original"] = source_title
+        row["source_title"] = (
+            f"{brand_label}官方中文版资料"
+            if label == "打开厂家中文版资料 ↗"
+            else f"{brand_label}中文资料入口"
+        )
+
+    translated_titles = {
+        "Goodrive200A VFD Operation Manual V2.9": "英威腾 Goodrive200A 变频器操作手册 V2.9（中文资料入口）",
+        "ACS880 Primary Control Program Firmware Manual": "ABB ACS880 基本控制程序固件手册（中文资料入口）",
+        "PowerFlex 750-Series AC Drives Programming Manual 750-PM001": "罗克韦尔 PowerFlex 750 系列交流变频器编程手册 750-PM001（中文资料入口）",
+        "PowerFlex 750-Series Reference Manual 750-RM002": "罗克韦尔 PowerFlex 750 系列参考手册 750-RM002（中文资料入口）",
+        "Rockwell Medium Voltage AC Drives官方文档中心": "罗克韦尔中压交流变频器中文文献入口",
+        "VLT AutomationDrive FC 360 Diagnostics and Troubleshooting Guide MG06A802（官方PDF）": "丹佛斯 FC360 中文故障诊断资料（原资料编号 MG06A802）",
+        "FC360 Diagnostics and Troubleshooting Guide MG06A802（官方PDF，故障码表）": "丹佛斯 FC360 中文故障诊断资料 MG06A802（包含故障码表）",
+        "VLT AutomationDrive FC 360 Quick Guide（官方PDF）": "丹佛斯 FC360 中文快速指南",
+        "PowerFlex 6000G Firmware, Parameters, and Troubleshooting Manual 6000-TD004E-EN-P（官方PDF）": "罗克韦尔 PowerFlex 6000G 固件、参数与故障排查手册 6000-TD004（中文资料入口）",
+        "PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）": "罗克韦尔 PowerFlex 6000G 中压变频器用户手册 6000-UM002（中文资料入口）",
+        "PowerFlex 6000 Medium Voltage VFD Commissioning Manual 6000-IN007B-EN-P（官方PDF）": "罗克韦尔 PowerFlex 6000 中压变频器调试手册 6000-IN007（中文资料入口）",
+        "PowerFlex 7000 B框架ForGe控制用户手册 7000-UM150": "罗克韦尔 PowerFlex 7000 B框架 ForGe 控制用户手册 7000-UM150（中文资料入口）",
+        "PowerFlex 7000 Medium Voltage AC Drive Troubleshooting Guide 7000-TG002（仅候选系列适用）": "罗克韦尔 PowerFlex 7000 中压变频器故障排查指南 7000-TG002（中文文献库入口）",
+        "Rockwell Automation PowerFlex 755 官方产品与技术文档入口": "罗克韦尔 PowerFlex 755 中文产品与技术文档入口",
+        "汇川 MD290 产品样本接线图（官方 Inovance Europe 产品手册；端子布局仅作接线索引）": "汇川 MD290 产品样本与接线图（中文官网资料入口；端子布局仅作接线索引）",
+        "GH180 Type 6SR5风冷机操作手册 A5E39390112（第三方镜像）": "西门子 GH180 6SR5 风冷型变频器操作手册 A5E39390112（中文资料入口）",
+        "SINAMICS Perfect Harmony GH180 Type 6SR5 Air-Cooled Operating Instructions A5E39390112（第三方镜像）": "西门子 SINAMICS GH180 6SR5 风冷型操作说明书 A5E39390112（中文资料入口）",
+        "ATV600 英文编程手册（官方 V14，EAV64318，2026-05）": "ATV600 中文编程手册（官方中文版 V12，EAV64324；与英文 V14 版本不同）",
+        "ATV900 英文编程手册（官方 V14，NHA80757，2026-05）": "ATV900 中文编程手册（官方中文版 NHA80762；请核对版本）",
+        "ABB ACS880 Primary Control Program Firmware Manual（英文，控制宏/端子定义须匹配固件）": "ABB ACS880 基本控制程序固件手册（中文资料入口；核对控制宏、端子和固件版本）",
+        "PowerFlex 750-Series AC Drives Programming Manual（官方文档检索入口）": "罗克韦尔 PowerFlex 750 系列交流变频器编程手册（中文文献库入口）",
+        "PowerFlex 750-Series AC Drives Programming Manual 750-PM001（官方PDF，含故障诊断）": "罗克韦尔 PowerFlex 750 系列交流变频器编程手册 750-PM001（中文文献库入口）",
+        "PowerFlex 750-Series AC Drives Reference Manual 750-RM002（官方PDF）": "罗克韦尔 PowerFlex 750 系列参考手册 750-RM002（中文文献库入口）",
+        "PowerFlex 7000 Medium Voltage AC Drive Troubleshooting Guide 7000-TG002（仅候选系列适用）": "罗克韦尔 PowerFlex 7000 中压变频器故障排查指南 7000-TG002（中文文献库入口）",
+        "PowerFlex 7000 Medium Voltage AC Drives官方技术文档中心（含6000/7000资料）": "罗克韦尔 PowerFlex 7000 中压变频器中文技术文档入口（含6000/7000资料）",
+        "Rockwell PowerFlex 6000/7000 Medium Voltage AC Drives官方文档中心": "罗克韦尔 PowerFlex 6000/7000 中压变频器中文文献入口",
+        "PowerFlex 6000G Firmware, Parameters, and Troubleshooting Manual 6000-TD004E-EN-P（官方PDF）": "罗克韦尔 PowerFlex 6000G 固件、参数与故障排查手册 6000-TD004（中文文献库入口）",
+        "PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）": "罗克韦尔 PowerFlex 6000G 中压变频器用户手册 6000-UM002（中文文献库入口）",
+        "PowerFlex 6000 Medium Voltage VFD Commissioning Manual 6000-IN007B-EN-P（官方PDF）": "罗克韦尔 PowerFlex 6000 中压变频器调试手册 6000-IN007（中文文献库入口）",
+        "GD200A 系列变频器用户手册 V2.7（英威腾官方PDF）": "英威腾 GD200A 系列变频器用户手册 V2.7（中文资料入口）",
+        "MD520 通用变频器安装指南（汇川官方 PDF，英文）": "汇川 MD520 通用变频器安装指南（中文资料入口；原资料为英文版）",
+        "MD290 产品样本接线图（官方 Inovance Europe 产品手册；端子布局仅作接线索引）": "汇川 MD290 产品样本与接线图（中文官网资料入口；端子布局仅作接线索引）",
+        "Siemens ProductCERT：GH180安全公告（覆盖6SR5订货号家族）": "西门子 GH180 产品安全公告（中文技术支持入口）",
+    }
+    title = str(row.get("title", "") or "")
+    title_original = str(row.get("title_original") or title)
+    if title_original in translated_titles:
+        row["title_original"] = title_original
+        row["title"] = translated_titles[title_original]
+    elif title != title_original:
+        row["title_original"] = title_original
+    return row
+
+
+def _without_external_source_links(item: dict) -> dict:
+    """Keep source records private to the repository; never expose case URLs via the public API."""
+    public_item = dict(item)
+    for key in list(public_item):
+        if key == "source" or key.startswith("source_") or key == "url" or key.startswith("url_"):
+            public_item.pop(key, None)
+    return public_item
+
+
 @public.get("/api/drive-research")
 def drive_research() -> JSONResponse:
     """Model-specific field-drive manuals and sourced fault guidance for the public query page."""
@@ -383,6 +778,10 @@ def drive_research() -> JSONResponse:
     manuals = research.get("manuals", [])
     cases = research.get("fault_cases", [])
     equipment = fleet.get("equipment", [])
+    if not isinstance(manuals, list) or not isinstance(cases, list) or not isinstance(equipment, list):
+        raise HTTPException(503, "现场变频器资料库格式不正确")
+    manuals = [_localize_drive_source(item, "url") for item in manuals if isinstance(item, dict)]
+    cases = [_localize_drive_source(item, "source") for item in cases if isinstance(item, dict)]
     try:
         archive_path = data_file(settings.data_dir, "cases/public_inverter_cases.jsonl")
         archive_rows = load_public_cases(archive_path)
@@ -392,7 +791,7 @@ def drive_research() -> JSONResponse:
     archive = []
     for item in archive_rows:
         archive.append(
-            {
+            _localize_drive_source({
                 "case_id": item.get("case_id", ""),
                 "brand": item.get("brand", ""),
                 "series": item.get("series", ""),
@@ -414,10 +813,12 @@ def drive_research() -> JSONResponse:
                 "site_priority": item.get("site_priority", ""),
                 "application_tags": item.get("application_tags", []),
                 "finding_status": item.get("finding_status", ""),
-            }
+            }, "source")
         )
-    if not isinstance(manuals, list) or not isinstance(cases, list) or not isinstance(equipment, list):
-        raise HTTPException(503, "现场变频器资料库格式不正确")
+    # The raw JSON/JSONL files retain provenance URLs for maintainers, but public
+    # fault-diagnosis and case-library responses intentionally contain no external links.
+    cases = [_without_external_source_links(item) for item in cases]
+    archive = [_without_external_source_links(item) for item in archive]
     return JSONResponse(
         {
             "equipment": equipment,

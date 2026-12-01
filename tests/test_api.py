@@ -162,7 +162,113 @@ def test_drive_research_api(client):
     assert any(x["series"] == "MM440" and x["code"] == "F0022" for x in data["case_archive"])
     assert all(x["grade"] in {"A", "B", "C"} for x in data["manuals"] + data["fault_cases"])
     assert all(x["url"].startswith("https://") for x in data["manuals"])
-    assert all(x["source"].startswith("https://") for x in data["fault_cases"])
+    for item in data["fault_cases"] + data["case_archive"]:
+        assert not any(
+            key == "source" or key.startswith("source_") or key == "url" or key.startswith("url_")
+            for key in item
+        )
+
+    manuals = {x.get("title_original", x["title"]): x for x in data["manuals"]}
+    assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64317/"
+    assert manuals["MICROMASTER 440 操作手册"]["url"] == "https://support.industry.siemens.com/cs/attachments/17142454/MM440_OPI_cn.pdf"
+    assert manuals["ATV610 安装手册 EAV64381"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64386/"
+    assert manuals["ATV610 编程手册 EAV64387 V09"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64393/"
+    assert manuals["SINAMICS G120C 操作说明书"]["url"] == "https://support.industry.siemens.com/cs/attachments/109744756/G120C_FSD_F_cmpct_op_instr_1116_zh-CHS.pdf"
+    assert manuals["SINAMICS G120C 操作说明书"]["url"].endswith("G120C_FSD_F_cmpct_op_instr_1116_zh-CHS.pdf")
+    assert manuals["ACS880 Primary Control Program Firmware Manual"]["url"] == "https://new.abb.com/drives/zh?country=CN"
+    assert "3AXD50000009105" in manuals["ACS880 Primary Control Program Firmware Manual"]["url_note"]
+    assert manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
+    assert "750-PM001" in manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["url_note"]
+    assert manuals["汇川官方资料下载入口（含MD520快速安装与调试手册）"]["url"] == "https://www.inovance.com/product/details?productId=320"
+    assert manuals["Goodrive200A VFD Operation Manual V2.9"]["url"] == "https://www.invt.com.cn/product-detail-1013-27.html"
+    assert "英威腾" in manuals["Goodrive200A VFD Operation Manual V2.9"]["title"]
+    assert "PowerFlex 750 系列" in manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["title"]
+    assert "PowerFlex 6000G 中压变频器" in manuals["PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）"]["title"]
+    assert all(any("\u3400" <= ch <= "\u9fff" for ch in item["title"]) for item in data["manuals"])
+    visible_case_text = []
+    for item in data["fault_cases"] + data["case_archive"]:
+        for key in ("code_label", "title", "symptom", "note", "notes", "finding", "repair", "verification"):
+            if isinstance(item.get(key), str):
+                visible_case_text.append(item[key])
+        for key in ("possible_causes", "checks"):
+            visible_case_text.extend(x for x in item.get(key, []) if isinstance(x, str))
+    untranslated_phrases = (
+        "Inverter Overtemperature", "Inverter I2t", "Motor Overtemperature",
+        "DC link overvoltage", "DC link undervoltage", "DC not charged",
+        "Live zero error", "No motor", "U phase loss", "V phase loss", "W phase loss",
+        "System Fault", "Power Cell Fault", "Operating Instructions", "Operating Guide",
+        "Warning and Alarm Code List", "Earth (ground) fault", "Earth leakage",
+        "Troubleshooting Guide", "Firmware Manual", "Primary Control Program",
+    )
+    for text_value in visible_case_text:
+        for phrase in untranslated_phrases:
+            assert phrase.lower() not in text_value.lower(), {"phrase": phrase, "text": text_value}
+
+
+    archive = {x["case_id"]: x for x in data["case_archive"]}
+    assert archive["fc360-live-zero-danfoss-guide-2026"]["title"]
+    assert archive["fc360-live-zero-danfoss-guide-2026"]["symptom"]
+    assert manuals["PowerFlex 7000中压变频器故障排查指南 7000-TG002"]["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
+    assert "7000-TG002" in manuals["PowerFlex 7000中压变频器故障排查指南 7000-TG002"]["url_note"]
+    assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url_label"].startswith("打开厂家中文版")
+    assert manuals["PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）"]["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
+    assert "6000-UM002" in manuals["PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）"]["url_note"]
+    assert all(
+        item["url"] == "https://support.industry.siemens.com/cs/cn/zh/"
+        for item in manuals.values()
+        if "GH180" in " ".join(item["models"])
+    )
+    for item in data["manuals"]:
+        assert not any(locale in item["url"] for locale in ("/us/en/", "/my/en/", "/in/en/"))
+    exposed_urls = [item["url"] for item in data["manuals"]]
+    english_markers = ("/en/", "/en-us/", "/en-gb/", "/fr/", "/de/", "_en_", "-en-", "english", "manualslib.com", "runanauto.com", "deec.vn")
+    for url in exposed_urls:
+        assert not any(marker in url.lower() for marker in english_markers), url
+
+
+def test_drive_ui_hides_manufacturer_tab_and_external_case_links(client):
+    html = client.get("/").text
+    assert 'data-drive-tab="cases"' in html
+    assert 'data-drive-tab="archive"' in html
+    assert 'data-drive-tab="manuals"' not in html
+
+    render_start = html.index("function driveRender()")
+    render_end = html.index("$('modeDrive').onclick", render_start)
+    drive_renderer = html[render_start:render_end]
+    assert "item.source" not in drive_renderer
+    assert "item.url" not in drive_renderer
+    assert "driveSource" not in drive_renderer
+
+
+def test_admin_manual_catalog_uses_chinese_links_and_titles():
+    from app.routes_docs import admin_catalog
+
+    items = admin_catalog()
+    assert items
+    by_series_title = {item["title"]: item for item in items}
+    assert any(
+        item["url"] == "https://www.se.com/cn/zh/download/document/EAV64324/"
+        for item in items if "ATV600" in item["series"]
+    )
+    assert any(
+        item["url"] == "https://www.se.com/cn/zh/download/document/NHA80762/"
+        for item in items if "ATV900" in item["series"]
+    )
+    assert any(
+        item["url"] == "https://www.invt.com.cn/product-detail-1013-27.html"
+        for item in items if item["series"] == "GD200A"
+    )
+    assert any(
+        item["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
+        for item in items if "PowerFlex" in item["series"]
+    )
+    exposed_urls = [item["url"] for item in items]
+    english_markers = ("/en/", "/en-us/", "/en-gb/", "/fr/", "/de/", "_en_", "-en-", "english", "manualslib.com", "runanauto.com", "deec.vn")
+    for url in exposed_urls:
+        assert not any(marker in url.lower() for marker in english_markers), url
+    title_english_markers = ("operation manual", "programming manual", "reference manual", "troubleshooting guide", "firmware manual", "inovance europe", "rockwell automation")
+    for item in items:
+        assert not any(marker in item["title"].lower() for marker in title_english_markers), item["title"]
 
 
 def test_main_menu_exposes_field_diagnosis_and_symptom_flows(client):
@@ -268,3 +374,37 @@ def test_diagnose_reports_cross_brand_duplicate_code_without_model_selection(cli
         ],
     }]
     assert any("请核对设备铭牌" in warning for warning in data["warnings"])
+
+def test_main_page_layout_has_legacy_fallbacks(client):
+    html = client.get("/").text
+    style = html.split("<style>", 1)[1].split("</style>", 1)[0]
+    script = html.split("<script>", 2)[-1].split("</script>", 1)[0]
+
+    # Avoid CSS Grid: older browsers should still get a predictable two-column layout.
+    assert "display: grid" not in style
+    assert "grid-template-columns" not in style
+    assert "grid-column:" not in style
+    assert "@supports (display:flex)" in style
+    assert ".nogap .btns" in style
+
+    # Keep a plain-color declaration before every CSS-variable-driven declaration.
+    assert "background: #ffffff; background: var(--card)" in style
+    assert "color: #1b2430; color: var(--text)" in style
+
+    # Old browsers without these Web APIs should use the local compatibility layer.
+    assert "function LegacyPromise" in script
+    assert "window.fetch = function" in script
+    assert "Element.prototype.closest" in script
+    assert "window.URLSearchParams = function" in script
+    assert "HTMLCanvasElement.prototype.toBlob" in script
+
+def test_tools_page_layout_has_legacy_fallbacks(client):
+    html = client.get("/tools.html").text
+    style = html.split("<style>", 1)[1].split("</style>", 1)[0]
+
+    assert "display: grid" not in style
+    assert "grid-template-columns" not in style
+    assert ".row2 > label" in style
+    assert ".tabs button" in style
+    assert "@supports (display:flex)" in style
+    assert "background: #f3f5f8; background: var(--bg)" in style
