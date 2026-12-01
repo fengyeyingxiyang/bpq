@@ -298,3 +298,37 @@ def test_drive_research_warning_type_is_searchable_and_visible():
     assert "item.kind, item.message_type, item.brand" in html
     assert "厂家定义：警告消息（非故障跳闸）" in html
 
+def test_fc360_fault_guidance_splits_dc_voltage_and_motor_phase_codes():
+    path = ROOT / "data" / "research" / "coal_prep_drive_research.json"
+    research = json.loads(path.read_text(encoding="utf-8"))
+    rows = [row for row in research["fault_cases"] if "FC360" in row["models"]]
+    by_code = {row["code"]: row for row in rows}
+
+    expected = {"3", "7", "8", "30", "31", "32"}
+    assert expected <= set(by_code)
+    assert "7 / 8 DC overvoltage / undervoltage" not in by_code
+    assert "3 / 30 / 31 / 32 No motor / motor phase loss" not in by_code
+    assert by_code["3"]["message_type"] == "warning"
+    assert by_code["7"]["message_type"] == "warning_alarm"
+    assert by_code["8"]["message_type"] == "warning_alarm"
+    assert all(by_code[code]["message_type"] == "alarm_trip_lock" for code in ("30", "31", "32"))
+    assert "中间直流回路电压超过规定限值" in " ".join(by_code["7"]["possible_causes"])
+    assert "低于电压警告低限" in " ".join(by_code["8"]["possible_causes"])
+    assert "未连接电机" in by_code["3"]["symptom"]
+    assert "U相缺失" in by_code["30"]["symptom"]
+    assert "V相缺失" in by_code["31"]["symptom"]
+    assert "W相缺失" in by_code["32"]["symptom"]
+    assert all(by_code[code]["grade"] == "A" for code in expected)
+    assert all(by_code[code]["source"] == "https://assets.danfoss.com/documents/latest/270583/AQ275643041267en-001301.pdf" for code in expected)
+    for code in expected:
+        assert "MG06A802" in by_code[code]["note"]
+        assert "印刷页52" in by_code[code]["note"]
+
+
+def test_fc360_warning_alarm_and_trip_lock_types_are_searchable_and_visible():
+    html = (ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "item.message_type" in html
+    assert "厂家定义：警告消息（非故障跳闸）" in html
+    assert "厂家定义：警告/报警（无 Trip lock）" in html
+    assert "厂家定义：报警并 Trip lock" in html
+
