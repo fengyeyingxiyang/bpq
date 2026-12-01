@@ -24,10 +24,18 @@ RESET_LABELS = {
 
 # letters+digits (OCF, SCF1, F07801), dotted (E.OC1), dashed (F-001, Err-02) and plain numbers (2310, ABB/Danfoss)
 _TOKEN_RE = re.compile(
-    r"[A-Za-z]\.[A-Za-z0-9]{2,5}"
-    r"|[A-Za-z]{1,4}[\-\s]\d{1,5}(?![A-Za-z0-9])"
-    r"|[A-Za-z][A-Za-z0-9]{1,5}(?:\.[A-Za-z])?"
-    r"|(?<![\d.])\d{2,5}(?![\d.])"
+    # Prefix + dot + alphanumeric suffix (for example Mitsubishi E.OC1 / A.05).
+    r"(?<![A-Za-z0-9])[A-Za-z]\.[A-Za-z0-9]{2,5}(?![A-Za-z0-9])"
+    # Prefix/alphanumeric family + dot + numeric subcode (for example MD520 E002.1).
+    r"|(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]{1,5}\.\d{1,3}(?![A-Za-z0-9])"
+    # Hyphenated or separated fault codes (for example F-001 / Err-02).
+    r"|(?<![A-Za-z0-9])[A-Za-z]{1,4}[\-\s]\d{1,5}(?![A-Za-z0-9])"
+    # Plain alphanumeric codes. Do not accept a truncated prefix before extra
+    # letters, digits, or a dot (F078010 must not be read as F07801).
+    r"|(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]{1,5}(?:\.[A-Za-z])?(?![A-Za-z0-9.])"
+    # Standalone numeric codes only; numbers embedded in model names like ACS880
+    # are not fault codes.
+    r"|(?<![A-Za-z0-9.])\d{2,5}(?![A-Za-z0-9.])"
 )
 
 
