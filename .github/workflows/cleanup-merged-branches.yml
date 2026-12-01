@@ -19,244 +19,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const expected = [
-  {
-    "name": "codex/ambiguous-model-resolution",
-    "sha": "420c24e6772459d96d372f684012c6220d5e9da7"
-  },
-  {
-    "name": "codex/atomic-repair-submission-2026-11-29",
-    "sha": "a8eef190bbc8fa55ca96081b724fccafb16a6b62"
-  },
-  {
-    "name": "codex/audit-acs580-2330-manual-scope",
-    "sha": "d45f27a734068e8f6f09a56a5af3e81b1bae78f1"
-  },
-  {
-    "name": "codex/audit-case-code-source-alignment",
-    "sha": "f324d2f2e6e1b4f12585e357b8239e9df577fd05"
-  },
-  {
-    "name": "codex/audit-case-source-authority",
-    "sha": "bb6fc32b9e1222d4239f3e46c9d70830a51db46d"
-  },
-  {
-    "name": "codex/audit-public-case-evidence-grades",
-    "sha": "0122effd5c1e2d049f2f971661dcbbb648dbe0fb"
-  },
-  {
-    "name": "codex/catalog-cache-refresh",
-    "sha": "c640d4372165dc5780b0ef6a025c7671c01d5aba"
-  },
-  {
-    "name": "codex/catalog-series-search",
-    "sha": "3a3a8e90c8811eb8c978b398feb2ea0637419f10"
-  },
-  {
-    "name": "codex/chinese-official-source-links-2026-12-01",
-    "sha": "da61ef05295eac337046ee3fd5bbf6285cf86a65"
-  },
-  {
-    "name": "codex/chinese-symptom-phrase-ranking",
-    "sha": "6dc02815a7ddb97880ce695666f6c4ce5bee23f3"
-  },
-  {
-    "name": "codex/clarify-atv-cnf-protocol-timeout",
-    "sha": "73488a224b658cfce02cf88ed950b44cd7b3ddb1"
-  },
-  {
-    "name": "codex/coal-prep-operation-wiring-guides",
-    "sha": "9ab7c7d67a0dd3e059d326108b20150458d48f30"
-  },
-  {
-    "name": "codex/conversational-repair-learning-2026-11-29",
-    "sha": "d04caebb4473b5d41c2fdd587bc69334761d7abe"
-  },
-  {
-    "name": "codex/cross-brand-code-isolation-tests",
-    "sha": "5b79e9dbb4436b2c947dd0c4f96a527acd513231"
-  },
-  {
-    "name": "codex/disambiguate-analog-reference-loss-and-zero-setpoint-2026-12-01",
-    "sha": "edc58bc33192829b17b61b255c6d72a5ddce578d"
-  },
-  {
-    "name": "codex/disambiguate-grid-and-regenerative-overvoltage-2026-12-01",
-    "sha": "21e81804d2c46e8e6f971c0a23ea55690f4ad954"
-  },
-  {
-    "name": "codex/disambiguate-input-dc-bus-undervoltage-2026-12-01",
-    "sha": "a487f89997fbeee3779d5c7843eaf4c1e2b9a869"
-  },
-  {
-    "name": "codex/disambiguate-input-output-phase-loss-symptoms-2026-12-01",
-    "sha": "4f163d9d33feb1dd1271df33da2e1e3c2a1f9f1c"
-  },
-  {
-    "name": "codex/disambiguate-input-output-short-circuit-symptoms-2026-12-01",
-    "sha": "4b8c34e6a39c120a739d0ac99943d35ea0de4bdb"
-  },
-  {
-    "name": "codex/disambiguate-motor-drive-brake-cabinet-overheat-2026-12-01",
-    "sha": "1ca1f642775d3c2e406d3f37e2a506b7a3e29b1a"
-  },
-  {
-    "name": "codex/disambiguate-motor-drive-process-overload-2026-12-01",
-    "sha": "ce758807b8f87c9dff017e859df77d163a1aeb2d"
-  },
-  {
-    "name": "codex/disambiguate-network-internal-panel-pc-comms-2026-12-01",
-    "sha": "de3db26dd267b63692e3180d4157ce0ba7c4f941"
-  },
-  {
-    "name": "codex/disambiguate-overspeed-and-encoder-feedback-2026-12-01",
-    "sha": "4aef55c64e7f69efa90966f26d48278c9a87a0d9"
-  },
-  {
-    "name": "codex/disambiguate-start-inhibit-and-contactor-feedback-2026-12-01",
-    "sha": "2e98a4a2a3f4f9a3ac5d8b67e3281b6a5e59fbd9"
-  },
-  {
-    "name": "codex/expand-drive-fleet-acs880-pf755-mv",
-    "sha": "6a77c24f4542aae0158619da490b432f59667aa0"
-  },
-  {
-    "name": "codex/field-relevant-case-cleanup",
-    "sha": "c2e33340fb57e1e7112d36fb3e5b2a3383c8cbef"
-  },
-  {
-    "name": "codex/filter-incidental-short-code-hits-b-2026-12-01",
-    "sha": "c0348ce2a52463988f58d9a2055f68f9f4d4a5fe"
-  },
-  {
-    "name": "codex/fix-admin-search-test-model-scope",
-    "sha": "6589577cf3c3a810788fc26a94b4d727366fcb97"
-  },
-  {
-    "name": "codex/fix-ambiguous-base-model-aliases-2026-12-01",
-    "sha": "41e27ea2dcb95e306960a872618976328cbd5c0b"
-  },
-  {
-    "name": "codex/fix-dotted-fault-code-tokenization-2026-12-01",
-    "sha": "ace97f3e81cac60e7f0b52b1b2367d1f8573a362"
-  },
-  {
-    "name": "codex/fix-drive-search-accuracy",
-    "sha": "26fd4482cf93d622b9683bf90f17c20af8f3a815"
-  },
-  {
-    "name": "codex/guard-ambiguous-fault-code-correction",
-    "sha": "bc16f036ea4e5ea7b790b32007aa72d5c4391409"
-  },
-  {
-    "name": "codex/improve-cross-brand-duplicate-code-ranking-2026-12-01",
-    "sha": "c7d0b90d2608dae2fa712f27c247f8570d20a044"
-  },
-  {
-    "name": "codex/include-multi-series-manuals-in-search-2026-12-01",
-    "sha": "e81cabb2c1e539a0bcc0d0268e43cd0112e56aa7"
-  },
-  {
-    "name": "codex/infer-series-from-query",
-    "sha": "ec5ca4664133b583fcf5dd27a9b1290b515f80d4"
-  },
-  {
-    "name": "codex/intelligent-diagnosis-2026-11-29",
-    "sha": "60c539d25c7b84f1f82059db63af7de4520d0131"
-  },
-  {
-    "name": "codex/manual-detection-ambiguity",
-    "sha": "1028a5da7f793d7161bcf58b5d004d748b40b6ed"
-  },
-  {
-    "name": "codex/model-brand-recognition",
-    "sha": "8a6f8c11f303615c1b4305a9dc424c5b7ffec381"
-  },
-  {
-    "name": "codex/preserve-mixed-explicit-fault-codes",
-    "sha": "cbbd1264b85d96a31b5ad8b1d06333f002a113b2"
-  },
-  {
-    "name": "codex/public-inverter-cases-mm440-2026-11-29",
-    "sha": "3b6a57e7dc227ec48c27876043b0de6c5f7b9760"
-  },
-  {
-    "name": "codex/rank-exact-code-in-site-search",
-    "sha": "27c253de20e16bee3540c4d34114fdded60b225c"
-  },
-  {
-    "name": "codex/rank-source-trust-levels",
-    "sha": "ac9842b4e3b71879e21d3989d7bbb43f1aa6f2f1"
-  },
-  {
-    "name": "codex/refine-atv-cnf-interface-scope",
-    "sha": "88807dddfa5800d648e383b69459d6a221597dc1"
-  },
-  {
-    "name": "codex/remove-legacy-mm440-grouped-thermal-row-2026-12-01",
-    "sha": "f321dfdff9f6dc3bad97c3df607581e4e0ffa44b"
-  },
-  {
-    "name": "codex/retrieval-accuracy-batch",
-    "sha": "09f5b0bd1c13fb2329996553dac4ce89d9d790f6"
-  },
-  {
-    "name": "codex/retrieval-accuracy-complete",
-    "sha": "e4ae00d987aad10138506deb950ed10ba3c89cf7"
-  },
-  {
-    "name": "codex/retrieval-joint-relevance",
-    "sha": "bada13345153db1e406d5f941bcdcd4efd8d8c18"
-  },
-  {
-    "name": "codex/safe-fixes-2026-11-29",
-    "sha": "3fc0f3d83440164f6774669abac8913298e6628e"
-  },
-  {
-    "name": "codex/schneider-atv600-900-71-cases-2026-11-29",
-    "sha": "f581444b974d13202db9c77c50604a3d0bd3a780"
-  },
-  {
-    "name": "codex/show-code-correction-transparency",
-    "sha": "8ea59ee553782024c8baf2e90e706671ac1482aa"
-  },
-  {
-    "name": "codex/split-danfoss-fc360-dc-and-motor-phase-alerts-2026-12-01",
-    "sha": "a826afac3bc676341cd7235204f238074d036b70"
-  },
-  {
-    "name": "codex/split-distinct-public-fault-codes",
-    "sha": "557653163c63e0875694daa0e2c5e8bd3fb94ca6"
-  },
-  {
-    "name": "codex/split-gd200a-stage-specific-fault-guidance-2026-12-01",
-    "sha": "63eeb8e771f11fd83238667ef4baf335f19dbab2"
-  },
-  {
-    "name": "codex/split-mm440-thermal-and-acs880-dc-warning-guidance-2026-12-01",
-    "sha": "78c1ab1bf0632d7c7f54beafa3911caaab158bd8"
-  },
-  {
-    "name": "codex/strict-model-scoped-site-search",
-    "sha": "eb0f954f30f50d31a79c94fccd89aac3af18907d"
-  },
-  {
-    "name": "codex/support-chinese-code-list-separator-2026-12-01",
-    "sha": "dc1c1f79f25e2b5367bcad24a893e5813b5d9e31"
-  },
-  {
-    "name": "codex/verify-md520-official-manual-sources",
-    "sha": "2123bfa705777acd39af3d5388235dafa5a9766a"
-  },
-  {
-    "name": "feature/local-ota-updates",
-    "sha": "39f282453a285370049ccab5e13b11acb83fc2be"
-  },
-  {
-    "name": "feature/onedir-delta-ota",
-    "sha": "c6c228e053a811fc3e8d50952d5984296f47a1d6"
-  }
-];
+            const expected = [{"name":"codex/ambiguous-model-resolution","sha":"420c24e6772459d96d372f684012c6220d5e9da7"},{"name":"codex/atomic-repair-submission-2026-11-29","sha":"a8eef190bbc8fa55ca96081b724fccafb16a6b62"},{"name":"codex/audit-acs580-2330-manual-scope","sha":"d45f27a734068e8f6f09a56a5af3e81b1bae78f1"},{"name":"codex/audit-case-code-source-alignment","sha":"f324d2f2e6e1b4f12585e357b8239e9df577fd05"},{"name":"codex/audit-case-source-authority","sha":"bb6fc32b9e1222d4239f3e46c9d70830a51db46d"},{"name":"codex/audit-public-case-evidence-grades","sha":"0122effd5c1e2d049f2f971661dcbbb648dbe0fb"},{"name":"codex/catalog-cache-refresh","sha":"c640d4372165dc5780b0ef6a025c7671c01d5aba"},{"name":"codex/catalog-series-search","sha":"3a3a8e90c8811eb8c978b398feb2ea0637419f10"},{"name":"codex/chinese-official-source-links-2026-12-01","sha":"da61ef05295eac337046ee3fd5bbf6285cf86a65"},{"name":"codex/chinese-symptom-phrase-ranking","sha":"6dc02815a7ddb97880ce695666f6c4ce5bee23f3"},{"name":"codex/clarify-atv-cnf-protocol-timeout","sha":"73488a224b658cfce02cf88ed950b44cd7b3ddb1"},{"name":"codex/coal-prep-operation-wiring-guides","sha":"9ab7c7d67a0dd3e059d326108b20150458d48f30"},{"name":"codex/conversational-repair-learning-2026-11-29","sha":"d04caebb4473b5d41c2fdd587bc69334761d7abe"},{"name":"codex/cross-brand-code-isolation-tests","sha":"5b79e9dbb4436b2c947dd0c4f96a527acd513231"},{"name":"codex/disambiguate-analog-reference-loss-and-zero-setpoint-2026-12-01","sha":"edc58bc33192829b17b61b255c6d72a5ddce578d"},{"name":"codex/disambiguate-grid-and-regenerative-overvoltage-2026-12-01","sha":"21e81804d2c46e8e6f971c0a23ea55690f4ad954"},{"name":"codex/disambiguate-input-dc-bus-undervoltage-2026-12-01","sha":"a487f89997fbeee3779d5c7843eaf4c1e2b9a869"},{"name":"codex/disambiguate-input-output-phase-loss-symptoms-2026-12-01","sha":"4f163d9d33feb1dd1271df33da2e1e3c2a1f9f1c"},{"name":"codex/disambiguate-input-output-short-circuit-symptoms-2026-12-01","sha":"4b8c34e6a39c120a739d0ac99943d35ea0de4bdb"},{"name":"codex/disambiguate-motor-drive-brake-cabinet-overheat-2026-12-01","sha":"1ca1f642775d3c2e406d3f37e2a506b7a3e29b1a"},{"name":"codex/disambiguate-motor-drive-process-overload-2026-12-01","sha":"ce758807b8f87c9dff017e859df77d163a1aeb2d"},{"name":"codex/disambiguate-network-internal-panel-pc-comms-2026-12-01","sha":"de3db26dd267b63692e3180d4157ce0ba7c4f941"},{"name":"codex/disambiguate-overspeed-and-encoder-feedback-2026-12-01","sha":"4aef55c64e7f69efa90966f26d48278c9a87a0d9"},{"name":"codex/disambiguate-start-inhibit-and-contactor-feedback-2026-12-01","sha":"2e98a4a2a3f4f9a3ac5d8b67e3281b6a5e59fbd9"},{"name":"codex/expand-drive-fleet-acs880-pf755-mv","sha":"6a77c24f4542aae0158619da490b432f59667aa0"},{"name":"codex/field-relevant-case-cleanup","sha":"c2e33340fb57e1e7112d36fb3e5b2a3383c8cbef"},{"name":"codex/filter-incidental-short-code-hits-b-2026-12-01","sha":"c0348ce2a52463988f58d9a2055f68f9f4d4a5fe"},{"name":"codex/fix-admin-search-test-model-scope","sha":"6589577cf3c3a810788fc26a94b4d727366fcb97"},{"name":"codex/fix-ambiguous-base-model-aliases-2026-12-01","sha":"41e27ea2dcb95e306960a872618976328cbd5c0b"},{"name":"codex/fix-dotted-fault-code-tokenization-2026-12-01","sha":"ace97f3e81cac60e7f0b52b1b2367d1f8573a362"},{"name":"codex/fix-drive-search-accuracy","sha":"26fd4482cf93d622b9683bf90f17c20af8f3a815"},{"name":"codex/guard-ambiguous-fault-code-correction","sha":"bc16f036ea4e5ea7b790b32007aa72d5c4391409"},{"name":"codex/improve-cross-brand-duplicate-code-ranking-2026-12-01","sha":"c7d0b90d2608dae2fa712f27c247f8570d20a044"},{"name":"codex/include-multi-series-manuals-in-search-2026-12-01","sha":"e81cabb2c1e539a0bcc0d0268e43cd0112e56aa7"},{"name":"codex/infer-series-from-query","sha":"ec5ca4664133b583fcf5dd27a9b1290b515f80d4"},{"name":"codex/intelligent-diagnosis-2026-11-29","sha":"60c539d25c7b84f1f82059db63af7de4520d0131"},{"name":"codex/manual-detection-ambiguity","sha":"1028a5da7f793d7161bcf58b5d004d748b40b6ed"},{"name":"codex/model-brand-recognition","sha":"8a6f8c11f303615c1b4305a9dc424c5b7ffec381"},{"name":"codex/preserve-mixed-explicit-fault-codes","sha":"cbbd1264b85d96a31b5ad8b1d06333f002a113b2"},{"name":"codex/public-inverter-cases-mm440-2026-11-29","sha":"3b6a57e7dc227ec48c27876043b0de6c5f7b9760"},{"name":"codex/rank-exact-code-in-site-search","sha":"27c253de20e16bee3540c4d34114fdded60b225c"},{"name":"codex/rank-source-trust-levels","sha":"ac9842b4e3b71879e21d3989d7bbb43f1aa6f2f1"},{"name":"codex/refine-atv-cnf-interface-scope","sha":"88807dddfa5800d648e383b69459d6a221597dc1"},{"name":"codex/remove-legacy-mm440-grouped-thermal-row-2026-12-01","sha":"f321dfdff9f6dc3bad97c3df607581e4e0ffa44b"},{"name":"codex/retrieval-accuracy-batch","sha":"09f5b0bd1c13fb2329996553dac4ce89d9d790f6"},{"name":"codex/retrieval-accuracy-complete","sha":"e4ae00d987aad10138506deb950ed10ba3c89cf7"},{"name":"codex/retrieval-joint-relevance","sha":"bada13345153db1e406d5f941bcdcd4efd8d8c18"},{"name":"codex/safe-fixes-2026-11-29","sha":"3fc0f3d83440164f6774669abac8913298e6628e"},{"name":"codex/schneider-atv600-900-71-cases-2026-11-29","sha":"f581444b974d13202db9c77c50604a3d0bd3a780"},{"name":"codex/show-code-correction-transparency","sha":"8ea59ee553782024c8baf2e90e706671ac1482aa"},{"name":"codex/split-danfoss-fc360-dc-and-motor-phase-alerts-2026-12-01","sha":"a826afac3bc676341cd7235204f238074d036b70"},{"name":"codex/split-distinct-public-fault-codes","sha":"557653163c63e0875694daa0e2c5e8bd3fb94ca6"},{"name":"codex/split-gd200a-stage-specific-fault-guidance-2026-12-01","sha":"63eeb8e771f11fd83238667ef4baf335f19dbab2"},{"name":"codex/split-mm440-thermal-and-acs880-dc-warning-guidance-2026-12-01","sha":"78c1ab1bf0632d7c7f54beafa3911caaab158bd8"},{"name":"codex/strict-model-scoped-site-search","sha":"eb0f954f30f50d31a79c94fccd89aac3af18907d"},{"name":"codex/support-chinese-code-list-separator-2026-12-01","sha":"dc1c1f79f25e2b5367bcad24a893e5813b5d9e31"},{"name":"codex/verify-md520-official-manual-sources","sha":"2123bfa705777acd39af3d5388235dafa5a9766a"},{"name":"feature/local-ota-updates","sha":"39f282453a285370049ccab5e13b11acb83fc2be"},{"name":"feature/onedir-delta-ota","sha":"c6c228e053a811fc3e8d50952d5984296f47a1d6"}];
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             let deleted = 0;
@@ -265,17 +28,13 @@ jobs:
 
             for (const item of expected) {
               try {
-                const current = await github.rest.repos.getBranch({
-                  owner, repo, branch: item.name
-                });
+                const current = await github.rest.repos.getBranch({ owner, repo, branch: item.name });
                 if (current.data.commit.sha !== item.sha) {
                   core.warning(`Skip ${item.name}: branch head changed since audit.`);
                   skipped++;
                   continue;
                 }
-                await github.rest.git.deleteRef({
-                  owner, repo, ref: `heads/${item.name}`
-                });
+                await github.rest.git.deleteRef({ owner, repo, ref: `heads/${item.name}` });
                 core.notice(`Deleted ${item.name}`);
                 deleted++;
               } catch (error) {
@@ -297,9 +56,6 @@ jobs:
                 ['Skipped (missing or changed)', String(skipped)],
                 ['Errors', String(errors.length)]
               ])
-              .addList(errors.map(name => `Failed: ${name}`))
               .write();
 
-            if (errors.length) {
-              core.setFailed(`Failed to delete ${errors.length} branch(es).`);
-            }
+            if (errors.length) core.setFailed(`Failed to delete ${errors.length} branch(es).`);
