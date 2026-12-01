@@ -5,6 +5,7 @@ import asyncio
 import io
 import json
 import re
+from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -369,6 +370,163 @@ def series() -> JSONResponse:
     return JSONResponse(kb.series_list(), headers={"Cache-Control": "no-store"})
 
 
+_ROCKWELL_CHINESE_LIBRARY = "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
+_SIEMENS_CHINESE_SUPPORT = "https://support.industry.siemens.com/cs/cn/zh/"
+
+
+def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
+    """Prefer a verified Chinese manufacturer page/document for public source links."""
+    raw = str(url or "").strip()
+    if not raw:
+        return raw, "", ""
+
+    parts = urlsplit(raw)
+    host = (parts.hostname or "").lower()
+    path = parts.path
+    details = f"{context} {raw}".lower()
+    target = raw
+    note = ""
+
+    # Keep the exact Schneider document/FAQ ID and switch only the locale route.
+    if host.endswith("se.com"):
+        localized_path, count = re.subn(
+            r"/(?:us|my|in|tw)/(?:en|zh)(?=/)",
+            "/cn/zh",
+            path,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+        if count:
+            target = urlunsplit((parts.scheme, parts.netloc, localized_path, parts.query, parts.fragment))
+
+    elif host.endswith("siemens.com") or host.endswith("siemens.com.cn"):
+        if "/cs/cn/zh/" in path.lower():
+            pass
+        elif "g120c" in details:
+            target = "https://support.industry.siemens.com/cs/attachments/109818116/G120C_op_instr_0223_zh-CHS.pdf"
+            note = "已切换为西门子官方中文版 G120C 操作说明书；请核对设备硬件和固件版本。"
+        elif "mm440" in details:
+            target = "https://support.industry.siemens.com/cs/attachments/17142454/MM440_OPI_cn.pdf"
+            if any(token in details for token in ("f0001", "f0003", "f00022", "process_f0003", "how_to_solve")):
+                note = "已切换为西门子官方中文版 MM440 操作说明书；原链接指向的专项故障说明未确认有同版中文件，请按故障编号核对。"
+        else:
+            target = _SIEMENS_CHINESE_SUPPORT
+            note = "未找到已核验的同版中文原件，已转到西门子中文技术支持入口；可按型号或原资料编号检索。"
+
+    elif "siemens" in details and "gh180" in details:
+        target = _SIEMENS_CHINESE_SUPPORT
+        note = "已切换到西门子中文技术支持入口；可按 GH180、6SR5 或原资料编号检索。"
+
+    elif host.endswith("abb.com") or host.endswith("abb.com.cn"):
+        if "acs580" in details:
+            target = "https://library.e.abb.com/public/2aca7fc08722463ca4969d62ae69893e/3AXD50000016430_ZH_ACS580_FW_H_A5.pdf"
+            note = "已切换为 ABB 官方中文版 ACS580 固件手册；请留意中文版本修订号。"
+        elif "acs880" in details and ("linklist" in details or "硬件" in details or "3axd50000009104" in details):
+            target = "https://library.e.abb.com/public/0db6ca82dd714c29b7ab993c8216da55/ACS880-01_HW_CN_revB.pdf"
+            note = "已切换为 ABB 官方中文版 ACS880-01 硬件手册。"
+        elif "acs880" in details:
+            target = "https://library.e.abb.com/public/82f1e85c66a34b3db637b24dc7459e59/CN_ACS880_FW_manual_revD.pdf"
+            note = "已切换为 ABB 官方中文版 ACS880 主控制程序固件手册；请核对控制程序版本。"
+
+    elif host.endswith("danfoss.com"):
+        if "fc360" in details or "aq275643041267" in details:
+            target = "https://assets.danfoss.com/documents/270650/AQ275643041267zh-CN0601.pdf"
+            note = "已切换为丹佛斯官方 FC360 中文版资料；请核对手册版本与设备版本。"
+        elif "fc302" in details or "fc301" in details or "aq267037727118" in details:
+            target = "https://www.danfoss.com/zh-cn/products/dds/low-voltage-drives/vlt-drives/vlt-automationdrive-fc-301-fc-302/"
+            note = "已切换到丹佛斯 FC301/FC302 中文产品与文档页面，可在文档区域查找中文版资料。"
+
+    elif host.endswith("inovance.eu") or host.endswith("inovance.com"):
+        if "code-search" in path.lower() or ("md290" in details and "md520" in details):
+            target = "https://www.inovance.com/"
+            note = "已切换到汇川技术中文官网；可按设备系列进入产品与服务支持栏目查询。"
+        elif "md520" in details:
+            target = "https://www.inovance.com/product/details?productId=320"
+            note = "已切换到汇川 MD520 中文产品页面，可从资料下载区域查找中文版手册。"
+        else:
+            target = "https://www.inovance.com/"
+            note = "已切换到汇川技术中文官网。"
+
+    elif host.endswith("invt.com") and not host.endswith("invt.com.cn"):
+        if "gd200a" in details:
+            target = "https://www.invt.com.cn/product-detail-1013-27.html"
+            note = "已切换到英威腾 GD200A 中文产品页面，可从资料下载/服务支持区域查找中文版手册。"
+        else:
+            target = "https://www.invt.com.cn/"
+            note = "已切换到英威腾中文官网。"
+
+    elif host.endswith("rockwellautomation.com"):
+        if re.search(r"/(?:pm|rm)/750-(?:pm001|rm002)_-en-p\.pdf$", path, re.IGNORECASE):
+            target = re.sub(r"-en-p\.pdf$", "-zh-p.pdf", raw, flags=re.IGNORECASE)
+            note = "已切换为罗克韦尔对应出版号的中文版 PDF；请核对版本修订号。"
+        elif re.search(r"/um/6000-um002_-en-p\.pdf$", path, re.IGNORECASE):
+            target = re.sub(r"-en-p\.pdf$", "-zh-p.pdf", raw, flags=re.IGNORECASE)
+            note = "已切换为罗克韦尔官方中文版 6000-UM002；该中文版本可能早于原英文修订版。"
+        else:
+            target = _ROCKWELL_CHINESE_LIBRARY
+            publication = re.search(
+                r"\b(?:750-(?:PM|RM)\d{3}|6000-(?:TD|UM|IN)\d{3}|7000-(?:TG|UM)\d{3})\b",
+                f"{context} {raw}",
+                re.IGNORECASE,
+            )
+            if publication:
+                note = f"未确认有对应的中文同版 PDF，已切换到罗克韦尔中文文献库；请搜索出版号 {publication.group(0).upper()}。"
+            else:
+                note = "已切换到罗克韦尔中文文献库，可按产品型号或出版号查找中文资料。"
+
+    chinese = target != raw or (
+        "/cn/zh/" in target.lower()
+        or "/zh-cn/" in target.lower()
+        or ".com.cn/" in target.lower()
+        or "-zh-p.pdf" in target.lower()
+        or "zh-cn" in target.lower()
+        or "_zh_" in target.lower()
+        or "_cn." in target.lower()
+        or "/tw/zh/" in target.lower()
+        or "schneider-electric.cn/zh/" in target.lower()
+    )
+    label = "打开厂家中文版资料 ↗" if chinese else "打开原始资料 ↗"
+    if target != raw and any(
+        marker in target.lower()
+        for marker in (
+            "literature-library.html",
+            "product/details",
+            "invt.com.cn/product-detail",
+            "support.industry.siemens.com/cs/cn/zh/",
+            "www.inovance.com/",
+            "invt.com.cn/",
+        )
+    ):
+        label = "打开厂家中文资料入口 ↗"
+    return target, label, note
+
+
+def _localize_drive_source(item: dict, url_key: str) -> dict:
+    """Return a catalog item with a Chinese-first public source link."""
+    row = dict(item)
+    model_values = row.get("models", [])
+    model_text = " ".join(str(x) for x in model_values if x) if isinstance(model_values, list) else str(model_values or "")
+    context = " ".join(
+        str(value)
+        for value in (
+            row.get("brand", ""),
+            row.get("series", ""),
+            model_text,
+            row.get("model", ""),
+            row.get("title", ""),
+            row.get("kind", ""),
+            row.get(url_key, ""),
+        )
+        if value
+    )
+    localized, label, note = _chinese_source_link(row.get(url_key, ""), context)
+    row[url_key] = localized
+    row[f"{url_key}_label"] = label
+    if note:
+        row[f"{url_key}_note"] = note
+    return row
+
+
 @public.get("/api/drive-research")
 def drive_research() -> JSONResponse:
     """Model-specific field-drive manuals and sourced fault guidance for the public query page."""
@@ -383,6 +541,10 @@ def drive_research() -> JSONResponse:
     manuals = research.get("manuals", [])
     cases = research.get("fault_cases", [])
     equipment = fleet.get("equipment", [])
+    if not isinstance(manuals, list) or not isinstance(cases, list) or not isinstance(equipment, list):
+        raise HTTPException(503, "现场变频器资料库格式不正确")
+    manuals = [_localize_drive_source(item, "url") for item in manuals if isinstance(item, dict)]
+    cases = [_localize_drive_source(item, "source") for item in cases if isinstance(item, dict)]
     try:
         archive_path = data_file(settings.data_dir, "cases/public_inverter_cases.jsonl")
         archive_rows = load_public_cases(archive_path)
@@ -392,7 +554,7 @@ def drive_research() -> JSONResponse:
     archive = []
     for item in archive_rows:
         archive.append(
-            {
+            _localize_drive_source({
                 "case_id": item.get("case_id", ""),
                 "brand": item.get("brand", ""),
                 "series": item.get("series", ""),
@@ -414,10 +576,8 @@ def drive_research() -> JSONResponse:
                 "site_priority": item.get("site_priority", ""),
                 "application_tags": item.get("application_tags", []),
                 "finding_status": item.get("finding_status", ""),
-            }
+            }, "source")
         )
-    if not isinstance(manuals, list) or not isinstance(cases, list) or not isinstance(equipment, list):
-        raise HTTPException(503, "现场变频器资料库格式不正确")
     return JSONResponse(
         {
             "equipment": equipment,
