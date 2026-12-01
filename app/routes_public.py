@@ -553,7 +553,7 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
     return target, label, note
 
 def _localize_drive_source(item: dict, url_key: str) -> dict:
-    """Return a catalog item with a Chinese-first public source link."""
+    """Return a catalog item with Chinese links and Chinese-facing source labels."""
     row = dict(item)
     model_values = row.get("models", [])
     model_text = " ".join(str(x) for x in model_values if x) if isinstance(model_values, list) else str(model_values or "")
@@ -576,6 +576,63 @@ def _localize_drive_source(item: dict, url_key: str) -> dict:
     row[f"{url_key}_label"] = label
     if note:
         row[f"{url_key}_note"] = note
+
+    brand = str(row.get("brand", "") or "")
+    brand_labels = {
+        "施耐德": "施耐德电气",
+        "西门子": "西门子",
+        "ABB": "ABB",
+        "丹佛斯": "丹佛斯",
+        "汇川": "汇川技术",
+        "英威腾": "英威腾",
+        "AB": "罗克韦尔自动化（AB）",
+        "Rockwell Automation / AB": "罗克韦尔自动化（AB）",
+    }
+    brand_label = brand_labels.get(brand)
+    if not brand_label:
+        details = context.lower()
+        brand_label = next(
+            (name for token, name in (
+                ("schneider", "施耐德电气"), ("altivar", "施耐德电气"),
+                ("siemens", "西门子"), ("sinamics", "西门子"),
+                ("abb", "ABB"), ("danfoss", "丹佛斯"), ("vlt", "丹佛斯"),
+                ("inovance", "汇川技术"), ("invt", "英威腾"),
+                ("rockwell", "罗克韦尔自动化（AB）"), ("powerflex", "罗克韦尔自动化（AB）"),
+            ) if token in details),
+            "厂家",
+        )
+
+    # Original source names remain available for traceability, while the public card
+    # displays a Chinese label instead of an English-only manufacturer page title.
+    source_title = str(row.get("source_title", "") or "")
+    if source_title and re.search(r"[A-Za-z]{4,}", source_title):
+        row["source_title_original"] = source_title
+        row["source_title"] = (
+            f"{brand_label}官方中文版资料"
+            if label == "打开厂家中文版资料 ↗"
+            else f"{brand_label}中文资料入口"
+        )
+
+    translated_titles = {
+        "Goodrive200A VFD Operation Manual V2.9": "英威腾 Goodrive200A 变频器操作手册 V2.9（中文资料入口）",
+        "ACS880 Primary Control Program Firmware Manual": "ABB ACS880 基本控制程序固件手册（中文资料入口）",
+        "PowerFlex 750-Series AC Drives Programming Manual 750-PM001": "罗克韦尔 PowerFlex 750 系列交流变频器编程手册 750-PM001（中文资料入口）",
+        "PowerFlex 750-Series Reference Manual 750-RM002": "罗克韦尔 PowerFlex 750 系列参考手册 750-RM002（中文资料入口）",
+        "Rockwell Medium Voltage AC Drives官方文档中心": "罗克韦尔中压交流变频器中文文献入口",
+        "VLT AutomationDrive FC 360 Diagnostics and Troubleshooting Guide MG06A802（官方PDF）": "丹佛斯 FC360 中文故障诊断资料（原资料编号 MG06A802）",
+        "VLT AutomationDrive FC 360 Quick Guide（官方PDF）": "丹佛斯 FC360 中文快速指南",
+        "PowerFlex 6000G Firmware, Parameters, and Troubleshooting Manual 6000-TD004E-EN-P（官方PDF）": "罗克韦尔 PowerFlex 6000G 固件、参数与故障排查手册 6000-TD004（中文资料入口）",
+        "PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）": "罗克韦尔 PowerFlex 6000G 中压变频器用户手册 6000-UM002（中文资料入口）",
+        "PowerFlex 6000 Medium Voltage VFD Commissioning Manual 6000-IN007B-EN-P（官方PDF）": "罗克韦尔 PowerFlex 6000 中压变频器调试手册 6000-IN007（中文资料入口）",
+        "PowerFlex 7000 B框架ForGe控制用户手册 7000-UM150": "罗克韦尔 PowerFlex 7000 B框架 ForGe 控制用户手册 7000-UM150（中文资料入口）",
+        "GH180 Type 6SR5风冷机操作手册 A5E39390112（第三方镜像）": "西门子 GH180 6SR5 风冷型变频器操作手册 A5E39390112（中文资料入口）",
+        "SINAMICS Perfect Harmony GH180 Type 6SR5 Air-Cooled Operating Instructions A5E39390112（第三方镜像）": "西门子 SINAMICS GH180 6SR5 风冷型操作说明书 A5E39390112（中文资料入口）",
+        "Siemens ProductCERT GH180产品安全公告（覆盖6SR5 MLFB家族）": "西门子 GH180 产品安全公告（中文技术支持入口）",
+    }
+    title = str(row.get("title", "") or "")
+    if title in translated_titles:
+        row["title_original"] = title
+        row["title"] = translated_titles[title]
     return row
 
 
