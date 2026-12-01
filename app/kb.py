@@ -392,6 +392,11 @@ class KnowledgeBase:
                 continue
             if len(n) < 3 or n.isdigit():
                 continue  # never fuzzy-match numbers: 2311 is not a typo of 2310
+            if "." in token:
+                # Dot-delimited subcodes carry identity (for example E002.1).
+                # If that exact subcode is unknown, never rewrite it to a nearby
+                # base code such as E002; keep it unknown for case/document lookup.
+                continue
             # A duplicated adjacent character is a common typing slip (OCFF -> OCF).
             # Prefer this deterministic correction before fuzzy ranking; it cannot
             # choose between two different catalogue codes.
