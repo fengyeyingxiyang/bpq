@@ -520,3 +520,59 @@ def test_ambiguous_code_candidates_distinguish_brands_even_when_series_label_mat
     result = _ambiguous_code_candidates([abb, ab], None)
     assert len(result) == 1
     assert {item["brand"] for item in result[0]["candidates"]} == {"ABB", "AB"}
+
+
+
+def test_store_search_includes_explicit_multi_series_documents_only_for_members(tmp_path):
+    store = LocalStore(tmp_path)
+    shared = store.create_doc(
+        title="ATV600/ATV900 共用接线 FAQ",
+        kind="manual",
+        series="ATV600/ATV900",
+        codes=["OBF"],
+        text="OBF 直流母线过压，检查减速阶段和母线电压。",
+    )
+    other = store.create_doc(
+        title="ATV610 专用手册",
+        kind="manual",
+        series="ATV610",
+        codes=["OBF"],
+        text="OBF 直流母线过压，检查直流母线电压。",
+    )
+
+    assert [item["doc_id"] for item in store.search(["OBF"], "", "ATV600")] == [shared["id"]]
+    assert [item["doc_id"] for item in store.search(["OBF"], "", "ATV900")] == [shared["id"]]
+    assert [item["doc_id"] for item in store.search(["OBF"], "", "ATV610")] == [other["id"]]
+    assert store.search(["OBF"], "", "ATV320") == []
+
+
+def test_site_search_keeps_multi_series_manual_for_each_canonical_model(monkeypatch, tmp_path):
+    from app import routes_public
+
+    store = LocalStore(tmp_path)
+    store.create_doc(
+        title="ATV630/ATV930 共用 FAQ",
+        kind="manual",
+        series="ATV630/ATV930",
+        codes=["OBF"],
+        text="OBF 直流母线过压，核对母线电压和减速设置。",
+    )
+    store.create_doc(
+        title="ATV610 专用资料",
+        kind="manual",
+        series="ATV610",
+        codes=["OBF"],
+        text="OBF 直流母线过压，检查直流母线电压。",
+    )
+
+    monkeypatch.setattr(routes_public, "store", store)
+    # Use the real KB resolver: ATV630 belongs to ATV600 and ATV930 to ATV900.
+    hits_600 = routes_public._site_search(["OBF"], [], "OBF", "ATV600", 5)
+    hits_900 = routes_public._site_search(["OBF"], [], "OBF", "ATV900", 5)
+    hits_610 = routes_public._site_search(["OBF"], [], "OBF", "ATV610", 5)
+
+    assert [item["title"] for item in hits_600] == ["ATV630/ATV930 共用 FAQ"]
+    assert [item["title"] for item in hits_900] == ["ATV630/ATV930 共用 FAQ"]
+    assert [item["title"] for item in hits_610] == ["ATV610 专用资料"]
+    assert hits_600[0]["brand"] == "施耐德"
+    assert hits_600[0]["applicability_label"] == "与所选系列一致"

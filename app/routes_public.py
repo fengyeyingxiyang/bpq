@@ -117,6 +117,22 @@ def _entry_source_rank(origin: str) -> int:
     return {"manual": 0, "case": 1, "local": 2, "auto": 3}.get(origin, 4)
 
 
+_SERIES_SCOPE_SPLIT_RE = re.compile(r"[/／,，、;；|+&]+")
+
+
+def _document_series_ids(raw: str) -> set[str]:
+    """Canonical series IDs represented by a document's single- or multi-series tag."""
+    resolver = getattr(kb, "resolve_series", None)
+    out: set[str] = set()
+    for part in _SERIES_SCOPE_SPLIT_RE.split(str(raw or "")):
+        value = part.strip()
+        if not value:
+            continue
+        canonical = resolver(value) if callable(resolver) else None
+        out.add(norm(canonical or value))
+    return out
+
+
 def _site_search(codes: list[str], entries: list[dict], text: str, series_id: str | None, limit: int, params: list[str] | None = None) -> list[dict]:
     # Carry brand/model context into the document query. The selected series is
     # a hard filter; when no model is selected, only a single unambiguous series
@@ -134,9 +150,17 @@ def _site_search(codes: list[str], entries: list[dict], text: str, series_id: st
         info = series_info.get(only_series, {})
         scope_terms.extend([info.get("id", ""), info.get("title", ""), info.get("brand", "")])
     query_text = " ".join([text, names, *scope_terms]).strip()
+    search_kwargs = {
+        "params": _fault_params(entries) if params is None else params,
+        "snippet_size": 550 if settings.small_model else 800,
+    }
+    # Let the document index canonicalize individual members of compound tags
+    # such as "ATV630/ATV930" without weakening the selected-model boundary.
+    resolver = getattr(kb, "resolve_series", None)
+    if callable(resolver):
+        search_kwargs["series_resolver"] = resolver
     results = store.search(
-        codes, query_text, series_id, max(limit * 3, limit),
-        params=_fault_params(entries) if params is None else params, snippet_size=550 if settings.small_model else 800,
+        codes, query_text, series_id, max(limit * 3, limit), **search_kwargs,
     )
     source_rank = {"manual": 0, "case": 1, "wiring": 2, "drawing": 2, "note": 3}
     trust_labels = {
@@ -148,15 +172,25 @@ def _site_search(codes: list[str], entries: list[dict], text: str, series_id: st
     }
     scoped_results = []
     for item in results:
-        item_series = norm(item.get("series", ""))
-        # Defend the model boundary here as well as in LocalStore: a generic or
-        # differently-scoped document must never leak into a selected-model result.
-        if series_id and item_series != norm(series_id):
+        item_series_ids = _document_series_ids(item.get("series", ""))
+        # Defend the model boundary here as well as in LocalStore. A document
+        # tagged for ATV600/ATV900 applies to either series, but not to ATV610.
+        if series_id and norm(series_id) not in item_series_ids:
             continue
-        info = series_info.get(item_series, {})
-        brand = info.get("brand", "")
-        series_match = bool(item_series and item_series in candidate_series)
-        brand_match = bool(brand and norm(brand) in candidate_brands)
+        matching_ids = item_series_ids & candidate_series
+        info = selected_info if series_id and norm(series_id) in item_series_ids else (
+            series_info.get(sorted(matching_ids)[0], {}) if matching_ids
+            else series_info.get(sorted(item_series_ids)[0], {}) if item_series_ids
+            else {}
+        )
+        brands = sorted({
+            series_info[sid].get("brand", "").strip()
+            for sid in item_series_ids
+            if sid in series_info and series_info[sid].get("brand", "").strip()
+        })
+        brand = selected_info.get("brand", "") if series_id and norm(series_id) in item_series_ids else "、".join(brands)
+        series_match = bool(matching_ids) or bool(series_id and norm(series_id) in item_series_ids)
+        brand_match = bool({norm(value) for value in brands} & candidate_brands)
         item["brand"] = brand
         item["model_scope"] = "已标注系列" if item.get("series") else "未标注型号（通用资料）"
         item["trust_label"] = trust_labels.get(item.get("kind"), "未分类资料")
