@@ -755,8 +755,6 @@ def _localize_drive_source(item: dict, url_key: str) -> dict:
     return row
 
 
-@public.get("/api/drive-research")
-
 def _without_external_source_links(item: dict) -> dict:
     """Keep source records private to the repository; never expose case URLs via the public API."""
     public_item = dict(item)
@@ -766,6 +764,7 @@ def _without_external_source_links(item: dict) -> dict:
     return public_item
 
 
+@public.get("/api/drive-research")
 def drive_research() -> JSONResponse:
     """Model-specific field-drive manuals and sourced fault guidance for the public query page."""
     try:
