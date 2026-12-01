@@ -505,3 +505,47 @@ def test_search_text_does_not_turn_overcurrent_into_overload(tmp_path):
     assert overcurrent_hits and overcurrent_hits[0].code == "OCF", [(e.code, e.name) for e in overcurrent_hits]
     assert overload_hits and overload_hits[0].code == "OLF", [(e.code, e.name) for e in overload_hits]
 
+def test_search_text_distinguishes_motor_drive_brake_and_cabinet_overheat(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\\n"
+        "OtF1|PTC电机过热|电机1上的PTC探头检测到过热|检查电机负载、PTC探头和电机通风|\\n"
+        "tJF|IGBT功率级过热|变频器IGBT结温过高|检查变频器负载、通风和开关频率|\\n"
+        "BUHF|制动单元过热|制动单元内部温度过高或机柜热开关动作|检查制动单元机柜风扇和通风|\\n"
+        "BOF|制动电阻过载|制动电阻热状态超限|检查制动电阻功率和热状态|\\n"
+        "CHF|机柜过热|机柜热开关动作或机柜风扇无反馈|检查机柜风扇、热开关和柜内温度|\\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    motor_hits = kb.search_text("电机PTC探头过热", limit=5)
+    drive_hits = kb.search_text("变频器IGBT温度过高", limit=5)
+    brake_unit_hits = kb.search_text("制动单元过热报警", limit=5)
+    brake_resistor_hits = kb.search_text("制动电阻过热", limit=5)
+    cabinet_hits = kb.search_text("机柜风扇异常导致柜内过热", limit=5)
+    generic_hits = kb.search_text("过热报警", limit=5)
+
+    assert motor_hits and motor_hits[0].code == "OtF1", [(e.code, e.name) for e in motor_hits]
+    assert drive_hits and drive_hits[0].code == "tJF", [(e.code, e.name) for e in drive_hits]
+    assert brake_unit_hits and brake_unit_hits[0].code == "BUHF", [(e.code, e.name) for e in brake_unit_hits]
+    assert brake_resistor_hits and brake_resistor_hits[0].code == "BOF", [(e.code, e.name) for e in brake_resistor_hits]
+    assert cabinet_hits and cabinet_hits[0].code == "CHF", [(e.code, e.name) for e in cabinet_hits]
+    assert {"OtF1", "tJF", "BUHF", "BOF", "CHF"} <= {e.code for e in generic_hits}
+
+
+def test_search_text_generic_heat_wording_retains_all_thermal_targets(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\\n"
+        "OtF1|PTC电机过热|电机PTC探头过热|检查电机探头|\\n"
+        "tJF|IGBT过热|功率级温度过高|检查散热|\\n"
+        "BUHF|制动单元过热|制动单元内部温度过高|检查通风|\\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    hits = kb.search_text("温度过高", limit=5)
+    assert {"OtF1", "tJF", "BUHF"} <= {e.code for e in hits}
+
