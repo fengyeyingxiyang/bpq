@@ -690,7 +690,7 @@ class KnowledgeBase:
                 )),
                 (drive_thermal_cues, (
                     "变频器过热", "驱动器过热", "逆变器过热", "IGBT过热",
-                    "功率模块过热", "功率级过热", "AFE模块过热",
+                    "功率模块过热", "功率级过热", "IGBT结温过高", "IGBT温度过高", "功率级温度过高", "AFE模块过热",
                     "散热器温度过高", "driveoverheat", "inverteroverheat",
                     "powerstageoverheat",
                 )),
