@@ -38,6 +38,28 @@ MAX_PDF_PAGES = 2000
 
 _CJK = re.compile(r"[一-鿿]+")
 _LATIN = re.compile(r"[a-z0-9]{2,}")
+_SERIES_SCOPE_SPLIT = re.compile(r"[/／,，、;；|+&]+")
+
+
+def _series_scope_matches(document_series: str, selected_series: str, resolver=None) -> bool:
+    """Whether a document tagged for one or more explicit series applies to the selection."""
+    wanted = norm(selected_series or "")
+    if not wanted:
+        return True
+    for part in _SERIES_SCOPE_SPLIT.split(str(document_series or "")):
+        candidate = part.strip()
+        if not candidate:
+            continue
+        if norm(candidate) == wanted:
+            return True
+        if callable(resolver):
+            try:
+                canonical = resolver(candidate)
+            except (TypeError, ValueError):
+                canonical = None
+            if canonical and norm(canonical) == wanted:
+                return True
+    return False
 
 # Short alphabetic identifiers (OBF/OCF/USF, etc.) are common abbreviations
 # outside drive diagnostics. Require nearby code-label or fault-specific context
@@ -715,6 +737,7 @@ class LocalStore:
         limit: int = 5,
         params: list[str] | None = None,
         snippet_size: int = 700,
+        series_resolver=None,
     ) -> list[dict]:
         """Find the most relevant documents/pages.
 
@@ -753,9 +776,10 @@ class LocalStore:
             for it in self._items:
                 doc = self._docs[it["doc_id"]]
                 doc_series = doc.get("series") or ""
-                # A selected model is a hard scope: documents without an
-                # explicit series cannot be assumed to apply to that model.
-                if series and (not doc_series or norm(doc_series) != norm(series)):
+                # A selected model is a hard scope: untagged documents remain
+                # excluded, but documents explicitly tagged for several series
+                # are eligible for each listed model (including known aliases).
+                if series and (not doc_series or not _series_scope_matches(doc_series, series, series_resolver)):
                     continue
                 body = it["text"]
                 score = 0.0
