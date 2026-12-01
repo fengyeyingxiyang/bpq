@@ -496,7 +496,7 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
     elif host.endswith("rockwellautomation.com"):
         target = _ROCKWELL_CHINESE_LIBRARY
         publication = re.search(
-            r"\b(?:750-(?:PM|RM)\d{3}|6000-(?:TD|UM|IN)\d{3}|7000-(?:TG|UM)\d{3})\b",
+            r"\b(?:750-(?:PM|RM)\d{3}|6000-(?:TD|UM|IN)\d{3}[A-Z]?|7000-(?:TG|UM)\d{3}[A-Z]?)\b",
             f"{context} {raw}",
             re.IGNORECASE,
         )
