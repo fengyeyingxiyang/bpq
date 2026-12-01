@@ -185,6 +185,25 @@ def test_drive_research_api(client):
         not item.get("source_title") or any("\u3400" <= ch <= "\u9fff" for ch in item["source_title"])
         for item in data["case_archive"]
     )
+    visible_case_text = []
+    for item in data["fault_cases"] + data["case_archive"]:
+        for key in ("title", "symptom", "note", "notes", "finding", "repair", "verification"):
+            if isinstance(item.get(key), str):
+                visible_case_text.append(item[key])
+        for key in ("possible_causes", "checks"):
+            visible_case_text.extend(x for x in item.get(key, []) if isinstance(x, str))
+    untranslated_phrases = (
+        "Inverter Overtemperature", "Inverter I2t", "Motor Overtemperature",
+        "DC link overvoltage", "DC link undervoltage", "DC not charged",
+        "Live zero error", "No motor", "U phase loss", "V phase loss", "W phase loss",
+        "System Fault", "Power Cell Fault", "Operating Instructions", "Operating Guide",
+        "Warning and Alarm Code List", "Earth (ground) fault", "Earth leakage",
+        "Troubleshooting Guide", "Firmware Manual", "Primary Control Program",
+    )
+    for text_value in visible_case_text:
+        for phrase in untranslated_phrases:
+            assert phrase.lower() not in text_value.lower(), {"phrase": phrase, "text": text_value}
+
 
     archive = {x["case_id"]: x for x in data["case_archive"]}
     assert archive["fc360-live-zero-danfoss-guide-2026"]["source"].endswith("AQ275643041267zh-CN1201.pdf")
