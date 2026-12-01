@@ -895,6 +895,50 @@ class KnowledgeBase:
                 for _, phrases_for_group in encoder_groups:
                     phrases.extend(phrases_for_group)
 
+        # An analog reference that is electrically lost is different from a
+        # valid zero-Hz setpoint or a configured frequency limit. Require explicit
+        # signal-loss/low-current wording before adding 4-20 mA live-zero diagnostics.
+        analog_reference_cues = (
+            "4-20ma", "4–20ma", "4～20ma", "4~20ma", "模拟量输入",
+            "模拟量给定", "模拟量信号", "ai1", "ai2", "ai3", "ai4", "ai5",
+            "analoginput", "analogreference", "livezero",
+        )
+        analog_reference_fault_cues = (
+            "丢失", "断线", "断开", "无信号", "低于阈值", "低于最小",
+            "电流过低", "信号无效", "信号丢失", "输入异常",
+            "signalloss", "signallost", "inputcurrentlow", "belowthreshold",
+            "livezero", "missingcurrent", "openloop",
+        )
+        has_analog_reference_context = any(cue in raw for cue in analog_reference_cues)
+        has_analog_reference_fault = any(cue in raw for cue in analog_reference_fault_cues)
+        has_normal_analog_reference_context = any(
+            cue in raw for cue in ("回路正常", "信号正常", "电流正常", "normalinput", "signalisnormal")
+        )
+        if has_analog_reference_context and has_analog_reference_fault and not has_normal_analog_reference_context:
+            analog_channels = (
+                ("ai1", ("AI1 4-20mA信号丢失", "AI1输入信号丢失", "AI1电流低于阈值", "LFF1")),
+                ("ai2", ("AI2 4-20mA信号丢失", "AI2输入信号丢失", "AI2电流低于阈值", "AI2输入故障", "LFF2", "AI2F")),
+                ("ai3", ("AI3 4-20mA信号丢失", "AI3输入信号丢失", "AI3电流低于阈值", "LFF3")),
+                ("ai4", ("AI4 4-20mA信号丢失", "AI4输入信号丢失", "AI4电流低于阈值", "LFF4")),
+                ("ai5", ("AI5 4-20mA信号丢失", "AI5输入信号丢失", "AI5电流低于阈值", "LFF5")),
+            )
+            selected_channels = [
+                phrases_for_channel for cue, phrases_for_channel in analog_channels
+                if cue in raw
+            ]
+            if selected_channels:
+                for phrases_for_channel in selected_channels:
+                    phrases.extend(phrases_for_channel)
+            else:
+                # The user names an analog live-zero issue but not the AI channel.
+                for _, phrases_for_channel in analog_channels:
+                    phrases.extend(phrases_for_channel)
+            phrases.extend((
+                "模拟量频率给定信号丢失", "4-20mA给定回路低于阈值",
+                "4-20mA输入电流低于最小阈值", "Live Zero error",
+                "livezeroerror", "analog reference signal loss",
+            ))
+
         phrases = list(dict.fromkeys(phrases))
 
         stop_phrases = {
