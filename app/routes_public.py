@@ -65,7 +65,10 @@ _LABELLED_DOTTED_CODE_RE = re.compile(
 
 
 def _code_identity(token: str) -> str:
-    return re.sub(r"[\s._-]", "", str(token or "")).lower()
+    value = re.sub(r"[\s_-]", "", str(token or "")).lower()
+    if re.fullmatch(r"[a-z][a-z0-9]{0,5}\.\d{1,3}", value):
+        return value
+    return value.replace(".", "")
 
 
 def _append_unique_codes(target: list[str], values: list[str]) -> None:
@@ -570,9 +573,9 @@ async def diagnose(
     # known only to the site/public-case archive; dropping the latter would make
     # retrieval depend on whether the first token happened to be in the KB.
     explicit_tokens = _explicit_code_tokens(code)
-    known_tokens = {item.lower().replace(" ", "").replace("-", "").replace("_", "").replace(".", "") for item in codes + approx}
+    known_tokens = {_code_identity(item) for item in codes + approx}
     for token in explicit_tokens:
-        key = token.lower().replace(" ", "").replace("-", "").replace("_", "").replace(".", "")
+        key = _code_identity(token)
         if key not in known_tokens:
             codes.append(token)
             known_tokens.add(key)
