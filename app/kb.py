@@ -612,7 +612,7 @@ class KnowledgeBase:
         motor_overload_cues = ("电机", "马达", "motor")
         drive_overload_cues = ("变频器", "驱动器", "逆变器", "drive", "inverter")
         process_overload_cues = ("过程", "工艺", "process")
-        brake_overload_cues = ("制动电阻", "制动单元", "brakingresistor", "brakeresistor")
+        brake_overload_cues = ("制动电阻", "brakingresistor", "brakeresistor")
         has_overload_context = any(
             cue in raw for cue in (
                 "过载", "超负荷", "过负荷", "负载过大", "负荷过大", "负荷过重",
@@ -635,7 +635,7 @@ class KnowledgeBase:
                     "processoverload",
                 )),
                 (brake_overload_cues, (
-                    "制动电阻过载", "制动单元过载", "制动电阻热过载",
+                    "制动电阻过载", "制动电阻热过载",
                     "brakingresistoroverload", "brakeresistoroverload",
                 )),
             )
