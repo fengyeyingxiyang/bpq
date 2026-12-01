@@ -393,7 +393,7 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
     # Schneider references sometimes have different document numbers by language.
     # Map only language pairs confirmed by the manufacturer's document tables.
     if host.endswith("se.com"):
-        doc_match = re.search(r"/download/document/([^/]+)/?", path, re.IGNORECASE)
+        doc_match = re.search(r"/(?:download/document|doc)/([^/]+)/?", path, re.IGNORECASE)
         doc_ref = doc_match.group(1).upper() if doc_match else ""
         schneider_cn_refs = {
             "EAV64381": "EAV64386",  # ATV610 installation manual
@@ -454,6 +454,9 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
         elif "acs880" in details:
             target = _ABB_CHINESE_DRIVES
             note = "未确认原固件手册存在可直接访问的同版中文 PDF，已转 ABB 中文传动资料入口。可在 ABB 资料库检索 ACS880 基本控制程序固件手册，中文资料代码 3AXD50000009105；须核对控制单元和固件版本。"
+        else:
+            target = _ABB_CHINESE_DRIVES
+            note = "已切换到 ABB 中文传动官网；请按完整型号进入产品资料栏目查询。"
 
     elif host.endswith("danfoss.com"):
         if "fc360" in details and ("diagnostic" in details or "troubleshooting" in details or "en-001301" in details):
@@ -627,7 +630,22 @@ def _localize_drive_source(item: dict, url_key: str) -> dict:
         "PowerFlex 7000 B框架ForGe控制用户手册 7000-UM150": "罗克韦尔 PowerFlex 7000 B框架 ForGe 控制用户手册 7000-UM150（中文资料入口）",
         "GH180 Type 6SR5风冷机操作手册 A5E39390112（第三方镜像）": "西门子 GH180 6SR5 风冷型变频器操作手册 A5E39390112（中文资料入口）",
         "SINAMICS Perfect Harmony GH180 Type 6SR5 Air-Cooled Operating Instructions A5E39390112（第三方镜像）": "西门子 SINAMICS GH180 6SR5 风冷型操作说明书 A5E39390112（中文资料入口）",
-        "Siemens ProductCERT GH180产品安全公告（覆盖6SR5 MLFB家族）": "西门子 GH180 产品安全公告（中文技术支持入口）",
+        "ATV600 英文编程手册（官方 V14，EAV64318，2026-05）": "ATV600 中文编程手册（官方中文版 V12，EAV64324；与英文 V14 版本不同）",
+        "ATV900 英文编程手册（官方 V14，NHA80757，2026-05）": "ATV900 中文编程手册（官方中文版 NHA80762；请核对版本）",
+        "ABB ACS880 Primary Control Program Firmware Manual（英文，控制宏/端子定义须匹配固件）": "ABB ACS880 基本控制程序固件手册（中文资料入口；核对控制宏、端子和固件版本）",
+        "PowerFlex 750-Series AC Drives Programming Manual（官方文档检索入口）": "罗克韦尔 PowerFlex 750 系列交流变频器编程手册（中文文献库入口）",
+        "PowerFlex 750-Series AC Drives Programming Manual 750-PM001（官方PDF，含故障诊断）": "罗克韦尔 PowerFlex 750 系列交流变频器编程手册 750-PM001（中文文献库入口）",
+        "PowerFlex 750-Series AC Drives Reference Manual 750-RM002（官方PDF）": "罗克韦尔 PowerFlex 750 系列参考手册 750-RM002（中文文献库入口）",
+        "PowerFlex 7000 Medium Voltage AC Drive Troubleshooting Guide 7000-TG002（仅候选系列适用）": "罗克韦尔 PowerFlex 7000 中压变频器故障排查指南 7000-TG002（中文文献库入口）",
+        "PowerFlex 7000 Medium Voltage AC Drives官方技术文档中心（含6000/7000资料）": "罗克韦尔 PowerFlex 7000 中压变频器中文技术文档入口（含6000/7000资料）",
+        "Rockwell PowerFlex 6000/7000 Medium Voltage AC Drives官方文档中心": "罗克韦尔 PowerFlex 6000/7000 中压变频器中文文献入口",
+        "PowerFlex 6000G Firmware, Parameters, and Troubleshooting Manual 6000-TD004E-EN-P（官方PDF）": "罗克韦尔 PowerFlex 6000G 固件、参数与故障排查手册 6000-TD004（中文文献库入口）",
+        "PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）": "罗克韦尔 PowerFlex 6000G 中压变频器用户手册 6000-UM002（中文文献库入口）",
+        "PowerFlex 6000 Medium Voltage VFD Commissioning Manual 6000-IN007B-EN-P（官方PDF）": "罗克韦尔 PowerFlex 6000 中压变频器调试手册 6000-IN007（中文文献库入口）",
+        "GD200A 系列变频器用户手册 V2.7（英威腾官方PDF）": "英威腾 GD200A 系列变频器用户手册 V2.7（中文资料入口）",
+        "MD520 通用变频器安装指南（汇川官方 PDF，英文）": "汇川 MD520 通用变频器安装指南（中文资料入口；原资料为英文版）",
+        "MD290 产品样本接线图（官方 Inovance Europe 产品手册；端子布局仅作接线索引）": "汇川 MD290 产品样本与接线图（中文官网资料入口；端子布局仅作接线索引）",
+        "Siemens ProductCERT：GH180安全公告（覆盖6SR5订货号家族）": "西门子 GH180 产品安全公告（中文技术支持入口）",
     }
     title = str(row.get("title", "") or "")
     if title in translated_titles:
