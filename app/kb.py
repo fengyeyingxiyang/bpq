@@ -466,13 +466,32 @@ class KnowledgeBase:
             "过热": ("温度过高", "发热"),
             "通讯": ("通信", "通信故障"),
             "通信": ("通讯", "通信故障"),
-            "缺相": ("输入缺相", "输出缺相"),
             "短路": ("短路故障", "输出短路"),
         }
         phrases = [raw]
         for source, targets in synonyms.items():
             if source in raw:
                 phrases.extend(targets)
+
+        # Input-side and output-side phase loss are different electrical faults.
+        # Do not expand an explicitly directional query into the opposite side:
+        # "输入端缺相" must not receive the same synonym terms as "输出端缺相".
+        input_phase_cues = ("输入", "进线", "电源侧", "电源缺相", "input", "line side", "mains side")
+        output_phase_cues = ("输出", "出线", "电机侧", "电机缺相", "output", "motor side")
+        has_input_phase_context = any(cue in raw for cue in input_phase_cues)
+        has_output_phase_context = any(cue in raw for cue in output_phase_cues)
+        if "缺相" in raw or "phase loss" in raw:
+            if has_input_phase_context and not has_output_phase_context:
+                phrases.extend(("输入缺相", "进线缺相", "电源侧缺相", "input phase loss", "line side phase loss"))
+            elif has_output_phase_context and not has_input_phase_context:
+                phrases.extend(("输出缺相", "出线缺相", "电机侧缺相", "output phase loss", "motor side phase loss"))
+            else:
+                # A generic or mixed-side query should retain both candidates;
+                # it must not arbitrarily select an input/output diagnosis.
+                phrases.extend((
+                    "输入缺相", "进线缺相", "电源侧缺相",
+                    "输出缺相", "出线缺相", "电机侧缺相",
+                ))
         phrases = list(dict.fromkeys(phrases))
 
         stop_phrases = {
