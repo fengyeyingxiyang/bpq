@@ -364,9 +364,9 @@ def test_search_text_distinguishes_input_and_output_phase_loss(tmp_path):
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "IPF|输入缺相|输入侧电源缺相或进线熔断器断开|检查上级电源和输入熔断器|\\n"
-        "OPF|输出缺相|输出侧缺相或电机电缆断线|检查变频器输出和电机电缆|\\n",
+        "# series: DRIVE\n"
+        "IPF|输入缺相|输入侧电源缺相或进线熔断器断开|检查上级电源和输入熔断器|\n"
+        "OPF|输出缺相|输出侧缺相或电机电缆断线|检查变频器输出和电机电缆|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
