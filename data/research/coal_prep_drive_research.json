@@ -764,25 +764,6 @@
     },
     {
       "models": [
-        "MM440"
-      ],
-      "code": "F0004 / F0005 / F0011",
-      "symptom": "变频器过热/逆变器I2t/电机过热",
-      "possible_causes": [
-        "风扇或风道异常",
-        "负载率/工作制超限",
-        "电机长期低速高负荷或电机参数不正确"
-      ],
-      "checks": [
-        "检查风扇与通风空间",
-        "核对驱动容量和工作制",
-        "核对电机热保护参数及低速冷却条件"
-      ],
-      "grade": "A",
-      "source": "https://support.industry.siemens.com/cs/attachments/11886916/MM440_OPI_engl_B1.pdf"
-    },
-    {
-      "models": [
         "G120C"
       ],
       "code": "F07801",
