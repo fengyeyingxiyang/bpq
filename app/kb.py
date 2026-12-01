@@ -605,6 +605,53 @@ class KnowledgeBase:
                 phrases.extend(input_overvoltage_phrases)
                 phrases.extend(dc_bus_overvoltage_phrases)
 
+        # "Overload" is not a single diagnosis: motor thermal overload,
+        # process overload, drive thermal overload, and braking-resistor overload
+        # have different causes and checks. Preserve a stated equipment/process
+        # target; a generic query should keep all of the candidates available.
+        motor_overload_cues = ("电机", "马达", "motor")
+        drive_overload_cues = ("变频器", "驱动器", "逆变器", "drive", "inverter")
+        process_overload_cues = ("过程", "工艺", "process")
+        brake_overload_cues = ("制动电阻", "制动单元", "brakingresistor", "brakeresistor")
+        has_overload_context = any(
+            cue in raw for cue in (
+                "过载", "超负荷", "过负荷", "负载过大", "负荷过重",
+                "overload", "overloaded",
+            )
+        )
+        if has_overload_context:
+            overload_groups = (
+                (motor_overload_cues, (
+                    "电机过载", "马达过载", "电机热过载", "电机负载过大",
+                    "motoroverload",
+                )),
+                (drive_overload_cues, (
+                    "变频器过载", "驱动器过载", "逆变器过载",
+                    "变频器热过载", "变频器热状态超限",
+                    "driveoverload", "inverteroverload",
+                )),
+                (process_overload_cues, (
+                    "过程过载", "工艺过载", "过程负荷过大",
+                    "processoverload",
+                )),
+                (brake_overload_cues, (
+                    "制动电阻过载", "制动单元过载", "制动电阻热过载",
+                    "brakingresistoroverload", "brakeresistoroverload",
+                )),
+            )
+            matched_groups = [
+                phrases_for_group for cues, phrases_for_group in overload_groups
+                if any(cue in raw for cue in cues)
+            ]
+            if matched_groups:
+                # A query mentioning multiple targets should retain each named path.
+                for phrases_for_group in matched_groups:
+                    phrases.extend(phrases_for_group)
+            else:
+                # Generic overload wording must not arbitrarily select one subsystem.
+                for _, phrases_for_group in overload_groups:
+                    phrases.extend(phrases_for_group)
+
         phrases = list(dict.fromkeys(phrases))
 
         stop_phrases = {
