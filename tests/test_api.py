@@ -183,8 +183,10 @@ def test_drive_research_api(client):
     assert manuals["PowerFlex 6000G Medium Voltage VFD User Manual 6000-UM002H-EN-P（2024-08官方PDF）"]["url"].endswith("6000-um002_-zh-p.pdf")
     assert any(x["source"].startswith("https://www.danfoss.com/zh-cn/") for x in data["case_archive"] if x["series"] == "FC302")
     assert any("ad.siemens.com.cn/service/answer/" in x["source"] for x in data["case_archive"])
-    assert all("/us/en/" not in x["url"] for x in data["manuals"])
-    assert all("/us/en/" not in x["source"] for x in data["fault_cases"] + data["case_archive"])
+    for item in data["manuals"]:
+        assert not any(locale in item["url"] for locale in ("/us/en/", "/my/en/", "/in/en/"))
+    for item in data["fault_cases"] + data["case_archive"]:
+        assert not any(locale in item["source"] for locale in ("/us/en/", "/my/en/", "/in/en/"))
 
 
 def test_main_menu_exposes_field_diagnosis_and_symptom_flows(client):
