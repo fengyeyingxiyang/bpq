@@ -385,9 +385,9 @@ def test_search_text_distinguishes_input_and_output_short_circuit(tmp_path):
     from app.kb import KnowledgeBase
 
     (tmp_path / "drive.psv").write_text(
-        "# series: DRIVE\\n"
-        "ISF|输入短路|输入侧电缆短路或进线绝缘损坏|检查上级进线电缆绝缘|\\n"
-        "OSF|输出短路|输出侧短路或电机电缆损坏|检查电机及输出电缆|\\n",
+        "# series: DRIVE\n"
+        "ISF|输入短路|输入侧电缆短路或进线绝缘损坏|检查上级进线电缆绝缘|\n"
+        "OSF|输出短路|输出侧短路或电机电缆损坏|检查电机及输出电缆|\n",
         encoding="utf-8",
     )
     kb = KnowledgeBase(tmp_path)
