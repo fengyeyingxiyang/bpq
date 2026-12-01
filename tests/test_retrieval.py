@@ -424,7 +424,7 @@ def test_extract_codes_handles_dotted_numeric_suffix_and_rejects_truncated_token
     )
     kb = KnowledgeBase(tmp_path)
 
-    assert kb.extract_codes("面板显示 E002.1", "TEST") == (["E002.1"], [])
+    assert kb.extract_codes("面板显示 E002.1", "TEST") == (["E002.1"], [])\n    assert kb.extract_codes("面板显示 E0021", "TEST") == (["E0021"], [])\n    assert [item.code for item in kb.lookup("E002.1", "TEST", strict=True)] == ["E002.1"]\n    assert [item.code for item in kb.lookup("E0021", "TEST", strict=True)] == ["E0021"]
     assert kb.extract_codes("报警代码 E005.1", "TEST") == (["E005.1"], [])
     assert kb.extract_codes("故障为 E.OC1 和 F-001", "TEST") == (["E.OC1", "F-001"], [])
     assert kb.extract_codes("故障代码 2330", "TEST") == (["2330"], [])
