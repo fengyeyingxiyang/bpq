@@ -652,6 +652,74 @@ class KnowledgeBase:
                 for _, phrases_for_group in overload_groups:
                     phrases.extend(phrases_for_group)
 
+        # Thermal alarms can originate from different subsystems. A motor PTC
+        # event, an inverter power-stage overheat, a braking-unit thermal trip,
+        # a braking-resistor thermal overload, and a cabinet thermal fault are
+        # not interchangeable. Use an explicitly named target; keep generic heat
+        # wording broad rather than guessing which component is hot.
+        motor_thermal_cues = (
+            "电机", "马达", "ptc", "热敏电阻", "绕组", "轴承",
+            "motor", "stator", "winding", "bearing",
+        )
+        drive_thermal_cues = (
+            "变频器", "驱动器", "逆变器", "igbt", "功率模块", "功率级",
+            "afe", "整流器", "散热器", "drive", "inverter", "powerstage",
+            "heatsink",
+        )
+        brake_unit_thermal_cues = (
+            "制动单元", "制动模块", "brakingunit", "brakeunit",
+        )
+        brake_resistor_thermal_cues = (
+            "制动电阻", "brakingresistor", "brakeresistor",
+        )
+        cabinet_thermal_cues = (
+            "机柜", "柜体", "柜内", "机柜风机", "cabinet", "enclosure",
+        )
+        has_thermal_context = any(
+            cue in raw for cue in (
+                "过热", "发热", "发烫", "温度高", "温度过高",
+                "overheat", "overheating", "overtemperature", "temperaturehigh",
+            )
+        )
+        if has_thermal_context:
+            thermal_groups = (
+                (motor_thermal_cues, (
+                    "电机过热", "电机温度过高", "电机发热", "PTC过热",
+                    "绕组过热", "轴承温度过高", "motoroverheat",
+                    "motortemperaturehigh",
+                )),
+                (drive_thermal_cues, (
+                    "变频器过热", "驱动器过热", "逆变器过热", "IGBT过热",
+                    "功率模块过热", "功率级过热", "IGBT结温过高", "IGBT温度过高", "功率级温度过高", "AFE模块过热",
+                    "散热器温度过高", "driveoverheat", "inverteroverheat",
+                    "powerstageoverheat",
+                )),
+                (brake_unit_thermal_cues, (
+                    "制动单元过热", "制动模块过热", "制动单元温度过高",
+                    "brakingunitoverheat", "brakeunitoverheat",
+                )),
+                (brake_resistor_thermal_cues, (
+                    "制动电阻过热", "制动电阻热过载", "制动电阻温度过高",
+                    "brakingresistoroverheat", "brakeresistoroverheat",
+                )),
+                (cabinet_thermal_cues, (
+                    "机柜过热", "柜体过热", "柜内温度过高", "机柜温度过高",
+                    "机柜风机故障", "cabinetoverheat", "enclosureoverheat",
+                )),
+            )
+            matched_thermal_groups = [
+                phrases_for_group for cues, phrases_for_group in thermal_groups
+                if any(cue in raw for cue in cues)
+            ]
+            if matched_thermal_groups:
+                # Mixed-target queries keep each explicitly mentioned thermal path.
+                for phrases_for_group in matched_thermal_groups:
+                    phrases.extend(phrases_for_group)
+            else:
+                # Generic overheating symptoms can refer to any monitored subsystem.
+                for _, phrases_for_group in thermal_groups:
+                    phrases.extend(phrases_for_group)
+
         phrases = list(dict.fromkeys(phrases))
 
         stop_phrases = {
