@@ -760,7 +760,7 @@
   function driveTextMatches(item, q) {
     if (!q) return true;
     var value = [
-      item.code, item.title, item.symptom, item.stage, item.finding, item.repair, item.verification,
+      item.code, item.code_label, item.title, item.symptom, item.stage, item.finding, item.repair, item.verification,
       item.note, item.notes, item.kind, item.message_type, item.brand, item.series,
       (item.models || []).join(' '), (item.possible_causes || []).join(' '), (item.checks || []).join(' ')
     ].join(' ').toLowerCase();
@@ -838,7 +838,7 @@
         if (item.repair) details += '<b>处理建议</b><p>' + esc(item.repair) + '</p>';
         if (item.verification) details += '<b>复测验证</b><p>' + esc(item.verification) + '</p>';
         return '<article class="driveItem"><div class="driveMeta">' + meta + (item.site_priority ? '<span>' + esc(item.site_priority) + '</span>' : '') + (driveTab === 'archive' ? '<span>案例编号 ' + esc(item.case_id || '') + '</span>' : '') + '</div>' +
-          '<h3>' + (item.code ? '<span class="driveCode">' + esc(item.code) + '</span> ' : '') + esc(item.title || item.symptom || '故障案例') + '</h3>' +
+          '<h3>' + (item.code ? '<span class="driveCode">' + esc(item.code_label || item.code) + '</span> ' : '') + esc(item.title || item.symptom || '故障案例') + '</h3>' +
           (item.symptom ? '<p>' + esc(item.symptom) + '</p>' : '') +
           (item.note || item.notes || item.finding ? '<div class="driveResultNote">' + esc(item.note || item.notes || item.finding) + '</div>' : '') +
           '<details><summary>查看原因、检查和处理建议</summary>' + details + '</details>' +
