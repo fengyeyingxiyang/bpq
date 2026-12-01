@@ -399,7 +399,11 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
         if count:
             target = urlunsplit((parts.scheme, parts.netloc, localized_path, parts.query, parts.fragment))
 
-    elif host.endswith("siemens.com") or host.endswith("siemens.com.cn"):
+    elif host.endswith("siemens.com.cn"):
+        # The ad.siemens.com.cn service community is already the Chinese site.
+        pass
+
+    elif host.endswith("siemens.com"):
         if "/cs/cn/zh/" in path.lower():
             pass
         elif "g120c" in details:
