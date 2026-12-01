@@ -466,7 +466,6 @@ class KnowledgeBase:
             "过热": ("温度过高", "发热"),
             "通讯": ("通信", "通信故障"),
             "通信": ("通讯", "通信故障"),
-            "短路": ("短路故障", "输出短路"),
         }
         phrases = [raw]
         for source, targets in synonyms.items():
@@ -491,6 +490,37 @@ class KnowledgeBase:
                 phrases.extend((
                     "输入缺相", "进线缺相", "电源侧缺相",
                     "输出缺相", "出线缺相", "电机侧缺相",
+                ))
+
+        # Input/line-side short circuits and output/motor-cable short circuits
+        # also have different causes and checks. A generic "短路" query should
+        # keep both candidates; a directional query must not add the opposite side.
+        input_short_cues = (
+            "输入", "进线", "电源侧", "电源线", "输入电缆",
+            "input", "line side", "mains side",
+        )
+        output_short_cues = (
+            "输出", "出线", "电机侧", "电机电缆", "电机线",
+            "output", "motor side", "motor cable",
+        )
+        has_input_short_context = any(cue in raw for cue in input_short_cues)
+        has_output_short_context = any(cue in raw for cue in output_short_cues)
+        if "短路" in raw or "short circuit" in raw:
+            if has_input_short_context and not has_output_short_context:
+                phrases.extend((
+                    "输入短路", "进线短路", "电源侧短路", "输入电缆短路",
+                    "input short circuit", "line side short circuit",
+                ))
+            elif has_output_short_context and not has_input_short_context:
+                phrases.extend((
+                    "输出短路", "出线短路", "电机侧短路", "电机电缆短路",
+                    "output short circuit", "motor cable short circuit",
+                ))
+            else:
+                # Without a clear side, do not make a directional guess.
+                phrases.extend((
+                    "输入短路", "进线短路", "电源侧短路",
+                    "输出短路", "出线短路", "电机电缆短路",
                 ))
         phrases = list(dict.fromkeys(phrases))
 
