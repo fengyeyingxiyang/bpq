@@ -164,6 +164,23 @@ def test_drive_research_api(client):
     assert all(x["url"].startswith("https://") for x in data["manuals"])
     assert all(x["source"].startswith("https://") for x in data["fault_cases"])
 
+    manuals = {x["title"]: x for x in data["manuals"]}
+    assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url"] == "https://www.se.com/cn/zh/download/document/EAV64301/"
+    assert manuals["MICROMASTER 440 操作手册"]["url"] == "https://support.industry.siemens.com/cs/attachments/17142454/MM440_OPI_cn.pdf"
+    assert manuals["SINAMICS G120C 操作说明书"]["url"].endswith("G120C_op_instr_0223_zh-CHS.pdf")
+    assert manuals["ACS880 Primary Control Program Firmware Manual"]["url"].endswith("CN_ACS880_FW_manual_revD.pdf")
+    assert manuals["PowerFlex 750-Series AC Drives Programming Manual 750-PM001"]["url"].endswith("750-pm001_-zh-p.pdf")
+    assert manuals["汇川官方资料下载入口（含MD520快速安装与调试手册）"]["url"] == "https://www.inovance.com/product/details?productId=320"
+    assert manuals["Goodrive200A VFD Operation Manual V2.9"]["url"] == "https://www.invt.com.cn/product-detail-1013-27.html"
+
+    archive = {x["case_id"]: x for x in data["case_archive"]}
+    assert archive["fc360-live-zero-danfoss-guide-2026"]["source"].endswith("AQ275643041267zh-CN0601.pdf")
+    assert any(x["source"].endswith("3AXD50000016430_ZH_ACS580_FW_H_A5.pdf") for x in data["case_archive"])
+    assert any(x["source"].endswith("MM440_OPI_cn.pdf") for x in data["case_archive"])
+    assert manuals["PowerFlex 7000中压变频器故障排查指南 7000-TG002"]["url"] == "https://www.rockwellautomation.com.cn/support/documentation/literature-library.html"
+    assert "7000-TG002" in manuals["PowerFlex 7000中压变频器故障排查指南 7000-TG002"]["url_note"]
+    assert manuals["ATV630/650 安装手册 EAV64301 V13"]["url_label"].startswith("打开厂家中文版")
+
 
 def test_main_menu_exposes_field_diagnosis_and_symptom_flows(client):
     html = client.get("/").text
