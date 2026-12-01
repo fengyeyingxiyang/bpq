@@ -547,16 +547,18 @@ def _chinese_source_link(url: str, context: str = "") -> tuple[str, str, str]:
         or "schneider-electric.cn/zh/" in target.lower()
     )
     label = "打开厂家中文版资料 ↗" if is_chinese else "打开原始资料 ↗"
-    if target != raw and any(
-        marker in target.lower()
-        for marker in (
-            "literature-library.html",
-            "product/details",
-            "invt.com.cn/",
-            "support.industry.siemens.com/cs/cn/zh/",
-            "new.abb.com/drives/zh",
-            "danfoss.com/zh-cn/service-and-support/downloads/",
-            "www.inovance.com/",
+    if target != raw and (
+        any(
+            marker in target.lower()
+            for marker in (
+                "literature-library.html",
+                "product/details",
+                "invt.com.cn/",
+                "support.industry.siemens.com/cs/cn/zh/",
+                "new.abb.com/drives/zh",
+                "danfoss.com/zh-cn/service-and-support/downloads/",
+                "www.inovance.com/",
+            )
         )
         or target.rstrip("/") in {
             _SCHNEIDER_CHINESE_DOWNLOADS.rstrip("/"),
