@@ -633,3 +633,48 @@ def test_search_text_generic_start_problem_does_not_guess_a_protection_path(tmp_
 
     assert kb.search_text("启动不了") == []
 
+def test_search_text_distinguishes_overspeed_and_encoder_feedback_fault_modes(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\\n"
+        "SOF|电机过速|根据速度反馈或估计速度检测到转速超过TFR设定阈值|检查电机参数、负载和TFR/HSP设置|\\n"
+        "SPF|编码器反馈丢失|编码器断线或无脉冲输入信号|检查编码器、电缆和脉冲输入|\\n"
+        "EnF|编码器反馈故障|测得速度与估计速度之间的偏差超过允许值|检查编码器配置、信号和电源|\\n"
+        "AnF|负载不跟随|输出频率与速度反馈之间的偏差不正确|检查电机参数、机械耦合及编码器接线|\\n"
+        "ECF|编码器连接故障|编码器机械联轴器断裂或连接损坏|检查编码器机械耦合和连接|\\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    overspeed_hits = kb.search_text("电机转速过高导致超速", limit=5)
+    loss_hits = kb.search_text("编码器反馈丢失没有脉冲输入", limit=5)
+    mismatch_hits = kb.search_text("测量速度与估算速度不一致", limit=5)
+    load_follow_hits = kb.search_text("输出频率与速度反馈不匹配", limit=5)
+    coupling_hits = kb.search_text("编码器机械联轴器断裂", limit=5)
+    generic_encoder_hits = kb.search_text("编码器故障", limit=5)
+
+    assert overspeed_hits and overspeed_hits[0].code == "SOF", [(e.code, e.name) for e in overspeed_hits]
+    assert loss_hits and loss_hits[0].code == "SPF", [(e.code, e.name) for e in loss_hits]
+    assert mismatch_hits and mismatch_hits[0].code == "EnF", [(e.code, e.name) for e in mismatch_hits]
+    assert load_follow_hits and load_follow_hits[0].code == "AnF", [(e.code, e.name) for e in load_follow_hits]
+    assert coupling_hits and coupling_hits[0].code == "ECF", [(e.code, e.name) for e in coupling_hits]
+    assert {"SPF", "EnF", "AnF", "ECF"} <= {e.code for e in generic_encoder_hits}
+
+
+def test_search_text_generic_encoder_problem_keeps_all_encoder_candidates(tmp_path):
+    from app.kb import KnowledgeBase
+
+    (tmp_path / "drive.psv").write_text(
+        "# series: DRIVE\\n"
+        "SPF|编码器反馈丢失|编码器没有脉冲输入|检查反馈线路|\\n"
+        "EnF|编码器反馈故障|测得速度与估计速度偏差超限|检查编码器参数|\\n"
+        "AnF|负载不跟随|输出频率与速度反馈不匹配|检查机械耦合|\\n"
+        "ECF|编码器连接故障|编码器机械连接损坏|检查联轴器|\\n",
+        encoding="utf-8",
+    )
+    kb = KnowledgeBase(tmp_path)
+
+    hits = kb.search_text("encoder fault", limit=5)
+    assert {"SPF", "EnF", "AnF", "ECF"} <= {e.code for e in hits}
+
