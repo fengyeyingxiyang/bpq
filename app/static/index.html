@@ -760,7 +760,7 @@
   function driveTextMatches(item, q) {
     if (!q) return true;
     var value = [
-      item.code, item.title, item.symptom, item.finding, item.repair, item.verification,
+      item.code, item.title, item.symptom, item.stage, item.finding, item.repair, item.verification,
       item.note, item.notes, item.kind, item.brand, item.series,
       (item.models || []).join(' '), (item.possible_causes || []).join(' '), (item.checks || []).join(' ')
     ].join(' ').toLowerCase();
@@ -821,7 +821,7 @@
     }
     $('driveResults').innerHTML = found.map(function (item) {
       var candidate = (item.models || []).join(' ').indexOf('候选') >= 0 || String(item.title || '').indexOf('候选') >= 0 || /现场型号未确认|非现场已确认/.test(item.site_priority || '');
-      var meta = driveGrade(item.grade) + (candidate ? '<span class="chip">候选资料 · 待铭牌确认</span>' : '');
+      var meta = driveGrade(item.grade) + (item.stage ? '<span class="chip">故障阶段：' + esc(item.stage) + '</span>' : '') + (candidate ? '<span class="chip">候选资料 · 待铭牌确认</span>' : '');
       if (driveTab === 'cases' || driveTab === 'archive') {
         var causes = item.possible_causes || [];
         var checks = item.checks || [];
