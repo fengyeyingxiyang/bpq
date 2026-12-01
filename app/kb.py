@@ -96,6 +96,7 @@ class KnowledgeBase:
         self._base_series: dict[str, dict] = {}
         self._base_entries: list[Entry] = []
         self._base_alias: dict[str, str] = {}
+        self._base_ambiguous_aliases: set[str] = set()
         self._local: list[Entry] = []
         self._meta: dict[str, str] = {}  # series id -> device type chosen by the admin
         self.series: dict[str, dict] = {}
@@ -110,6 +111,7 @@ class KnowledgeBase:
     def load(self) -> None:
         """(Re)read the manual files in data_dir; entries added by the admin are kept."""
         self._base_series, self._base_entries, self._base_alias = {}, [], {}
+        self._base_ambiguous_aliases = set()
         files = {p.name: p for p in self.fallback_dir.glob("*.psv")} if self.fallback_dir and self.fallback_dir.is_dir() else {}
         files.update({p.name: p for p in self.data_dir.glob("*.psv")})  # an external file overrides the bundled one
         for name in sorted(files):
@@ -231,6 +233,18 @@ class KnowledgeBase:
                     out[canonical]["aliases"].append(match.group(0))
         return out
 
+    def _register_base_alias(self, alias: str, series_id: str) -> None:
+        """Register a built-in manual alias without allowing a later file to overwrite a conflict."""
+        key = norm(alias)
+        if not key or key in self._base_ambiguous_aliases:
+            return
+        existing = self._base_alias.get(key)
+        if existing and existing != series_id:
+            self._base_alias.pop(key, None)
+            self._base_ambiguous_aliases.add(key)
+        else:
+            self._base_alias[key] = series_id
+
     def _register_alias(self, alias: str, series_id: str) -> None:
         key = norm(alias)
         if not key or key in self._ambiguous_aliases:
@@ -245,7 +259,7 @@ class KnowledgeBase:
     def _rebuild(self) -> None:
         self.series = {k: dict(v) for k, v in self._base_series.items()}
         self._alias = dict(self._base_alias)
-        self._ambiguous_aliases = set()
+        self._ambiguous_aliases = set(self._base_ambiguous_aliases)
         self.entries, self._index = [], {}
         from .extract import guess_brand  # late import: extract imports this module
 
@@ -310,10 +324,10 @@ class KnowledgeBase:
             "count": 0,
         }
         self._base_series[series_id] = info
-        self._base_alias[norm(series_id)] = series_id
+        self._register_base_alias(series_id, series_id)
         for alias in meta.get("aliases", "").split(","):
             if alias.strip():
-                self._base_alias[norm(alias)] = series_id
+                self._register_base_alias(alias, series_id)
 
         for code_field, name, cause, remedy, reset in rows:
             for code in code_field.split("/"):
