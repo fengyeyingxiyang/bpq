@@ -155,6 +155,7 @@ class KnowledgeBase:
 
         case_counts: Counter = Counter()
         known_case_series: set[str] = set()
+        case_brands: dict[str, set[str]] = {}
         cases_path = self._catalog_path("cases/public_inverter_cases.jsonl")
         if cases_path:
             try:
@@ -166,6 +167,9 @@ class KnowledgeBase:
                     if series:
                         case_counts[series] += 1
                         known_case_series.add(series)
+                        brand = str(item.get("brand", "")).strip()
+                        if brand:
+                            case_brands.setdefault(series, set()).add(brand)
             except (OSError, ValueError) as exc:
                 log.warning("public case counts unavailable for model selector: %s", exc)
 
@@ -231,6 +235,33 @@ class KnowledgeBase:
                 match = re.search(pattern, raw_series, re.I)
                 if match:
                     out[canonical]["aliases"].append(match.group(0))
+        # Public archives can contain real series that are not in the current fleet catalog.
+        # Keep those models selectable so users can reach their source-attributed cases.
+        for case_series in sorted(known_case_series):
+            if case_series in out:
+                continue
+            existing = self._base_series.get(case_series)
+            brands = sorted(case_brands.get(case_series, set()))
+            brand = brands[0] if len(brands) == 1 else (" / ".join(brands) if brands else "其他")
+            if existing:
+                info = dict(existing)
+                info["case_count"] = case_counts.get(case_series, 0)
+                if not info.get("brand") and brand:
+                    info["brand"] = brand
+                    info["title"] = f"{brand} {case_series}".strip()
+            else:
+                info = {
+                    "id": case_series,
+                    "title": f"{brand} {case_series}".strip(),
+                    "source": "现场型号目录 / 公开案例库",
+                    "brand": brand,
+                    "count": 0,
+                    "case_count": case_counts.get(case_series, 0),
+                    "category": "变频器",
+                }
+            info.setdefault("aliases", [])
+            info["aliases"].append(case_series)
+            out[case_series] = info
         return out
 
     def _register_base_alias(self, alias: str, series_id: str) -> None:
