@@ -336,6 +336,12 @@
   }
   @media (max-width:390px) { .modes button { flex-basis:100%; } }
 
+
+  /* Flow and retrofit plan are peer-level workspace modules, not nested toolbox links. */
+  .modes button#modePlan { display:flex; }
+  #flowMenu { display:none !important; }
+  #flowList .flowhead { margin:8px 0 4px; }
+
 </style>
 </head>
 <body>
@@ -355,13 +361,11 @@
     <div class="modes">
       <button type="button" id="modeFault" class="on"><span class="nav-icon">⌕</span><span><b>故障代码</b><small>按代码查询原因与处理办法</small></span></button>
       <button type="button" id="modeDrive"><span class="nav-icon">▤</span><span><b>现场资料</b><small>故障诊断与维修案例</small></span></button>
-      <button type="button" id="modeFlow"><span class="nav-icon">⑂</span><span><b>现象排查</b><small>按设备症状逐步定位</small></span></button>
+      <button type="button" id="modeFlow"><span class="nav-icon">⑂</span><span><b>按现象排查</b><small>不需要故障代码，直接选择现象</small></span></button>
       <button type="button" id="modeDraw"><span class="nav-icon">▧</span><span><b>设备图纸</b><small>查找图纸与接线资料</small></span></button>
-      <button type="button" id="modePlan" hidden>改造方案</button>
+      <button type="button" id="modePlan"><span class="nav-icon">⌁</span><span><b>改造方案</b><small>描述改造需求，生成实施参考</small></span></button>
     </div>
   </section>
-
-  <div class="subnav" id="subnav" hidden><button type="button" id="navBack">← 返回</button><b id="navTitle"></b></div>
 
   <form id="form" class="card" autocomplete="off">
     <div class="row" id="eqRow" style="display:none">
@@ -1041,11 +1045,8 @@
     setClass($('modePlan'), 'on', m === 'plan');
     setClass($('modeFlow'), 'on', m === 'flow');
     setClass($('modeDraw'), 'on', m === 'draw');
-    var sub = m === 'flow' || m === 'plan';
-    document.querySelector('.modes').hidden = sub;
-    $('subnav').hidden = !sub;
-    $('navTitle').textContent = m === 'flow' ? '按现象排查' : m === 'plan' ? '改造方案' : '';
-    $('navBack').textContent = fromTools ? '← 现场工具箱' : '← 返回主菜单';
+    // 所有功能始终处于同一层级；切换模块时不再进入独立的二级导航页。
+    document.querySelector('.modes').hidden = false;
     $('form').hidden = m !== 'fault';
     $('driveForm').hidden = m !== 'drive';
     $('planForm').hidden = m !== 'plan';
@@ -1181,29 +1182,30 @@
     Array.prototype.forEach.call($('driveForm').querySelectorAll('[data-drive-tab]'), function (x) { setClass(x, 'on', x === b); });
     driveRender();
   });
-  $('navBack').onclick = function () { if (fromTools) location.href = '/tools.html'; else setMode(false); };
-  // ---- symptom flows (decision trees)
+  // ---- symptom flows: show one flat searchable list, without category/submenu navigation
   var flow = null, fpath = [];
-  var flowGroup = '';
+  function renderFlowChoices(list, query) {
+    var heading = query ? '找到 ' + list.length + ' 个相关流程' : '全部排查流程（' + list.length + '）';
+    var head = '<div class="flowhead"><span>' + heading + '</span></div>';
+    $('flowMenu').hidden = true;
+    $('flowList').hidden = false;
+    $('flowList').innerHTML = head + (list.length ? list.map(function (f) {
+      return '<button type="button" data-flow="' + esc(f.id) + '">' + esc(f.title) + '<span class="tag">约 ' + f.steps + ' 步</span></button>';
+    }).join('') : '<div class="tag" style="margin-top:8px">没有匹配的排查流程。换个关键词试试。</div>');
+  }
   function flowMenu() {
-    flowGroup = '';
-    $('flowList').innerHTML = '';
-    fetch('/api/flows/groups', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (gs) {
-      $('flowMenu').hidden = false;
-      $('flowMenu').innerHTML = gs.map(function (g) { return '<button type="button" data-group="' + esc(g.name) + '">' + esc(g.name) + '<small>' + g.count + ' 个流程</small></button>'; }).join('');
-      // keep an offline copy of every flow once the menu has been seen
-      fetch('/api/flows?q=').then(function (r) { return r.json(); }).then(function (list) { list.forEach(function (f) { fetch('/api/flows/' + encodeURIComponent(f.id)).catch(function () {}); }); }).catch(function () {});
-    }).catch(function () { $('flowMenu').textContent = '加载失败'; });
+    // This is now the complete list rather than a category menu.
+    fetch('/api/flows?q=', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+      renderFlowChoices(list, '');
+      // Keep an offline copy of each flow for use when the server connection is interrupted.
+      list.forEach(function (f) { fetch('/api/flows/' + encodeURIComponent(f.id)).catch(function () {}); });
+    }).catch(function () { $('flowList').textContent = '加载失败'; });
   }
   function flowList() {
     var q = $('fq').value.trim();
-    if (!q && !flowGroup) { flowMenu(); return; }
-    $('flowMenu').hidden = true;
-    fetch('/api/flows?q=' + encodeURIComponent(q) + '&group=' + encodeURIComponent(q ? '' : flowGroup), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
-      var head = '<div class="flowhead"><span>' + (q ? '找到 ' + list.length + ' 个相关流程' : esc(flowGroup)) + '</span><button type="button" class="small" data-fmenu="1">← 返回菜单</button></div>';
-      $('flowList').innerHTML = head + (list.length ? list.map(function (f) {
-        return '<button type="button" data-flow="' + esc(f.id) + '">' + esc(f.title) + '<span class="tag">约 ' + f.steps + ' 步</span></button>';
-      }).join('') : '<div class="tag" style="margin-top:8px">没有匹配的排查流程。换个说法试试，或点“返回菜单”选类别。</div>');
+    if (!q) { flowMenu(); return; }
+    fetch('/api/flows?q=' + encodeURIComponent(q), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+      renderFlowChoices(list, q);
     }).catch(function () { $('flowList').textContent = '加载失败'; });
   }
   function openFlow(id) {
@@ -1246,11 +1248,9 @@
     }
   });
   $('flowList').addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-flow]'); if (b) { openFlow(b.dataset.flow); return; }
-    if (ev.target.closest('[data-fmenu]')) { $('fq').value = ''; flowMenu(); }
+    var b = ev.target.closest('[data-flow]'); if (b) openFlow(b.dataset.flow);
   });
   var fqTimer = null;
-  $('flowMenu').addEventListener('click', function (ev) { var b = ev.target.closest('[data-group]'); if (b) { flowGroup = b.dataset.group; flowList(); } });
   $('fq').addEventListener('input', function () { clearTimeout(fqTimer); fqTimer = setTimeout(flowList, 250); });
   $('modeFlow').onclick = function () { setMode('flow'); if (!flow) { $('flowRun').hidden = true; $('flowList').hidden = false; $('fq').parentNode.hidden = false; } flowList(); };
   $('out').addEventListener('click', function (ev) { var b = ev.target.closest('[data-openflow]'); if (b) openFlow(b.dataset.openflow); });
