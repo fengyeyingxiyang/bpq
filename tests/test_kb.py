@@ -40,6 +40,22 @@ def test_field_catalog_models_are_selectable_and_resolvable(kb):
     assert listed["ACS880"]["count"] == 0
 
 
+def test_public_case_only_series_are_selectable_and_resolvable(kb):
+    listed = {item["id"]: item for item in kb.series_list()}
+    expected = {
+        "ACS580": ("ABB", 2),
+        "FC302": ("丹佛斯", 1),
+        "FC360": ("丹佛斯", 1),
+    }
+    for series, (brand, case_count) in expected.items():
+        assert series in listed
+        assert listed[series]["brand"] == brand
+        assert listed[series]["case_count"] == case_count
+        assert listed[series]["count"] == 0
+        assert listed[series]["source"] == "现场型号目录 / 公开案例库"
+        assert kb.resolve_series(series) == series
+
+
 def test_lookup_case_insensitive(kb):
     assert kb.lookup("ocf")
     assert kb.lookup(" O-C-F ")
