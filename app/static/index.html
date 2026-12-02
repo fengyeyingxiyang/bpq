@@ -108,16 +108,9 @@
     .modes button { font-size: 14px; }
     .driveItem { padding: 10px; }
   }
-  .subnav { margin-top: 8px; display: flex; align-items: center; gap: 10px; }
-  .subnav button { min-height: 40px; padding: 6px 12px; }
-  .nogap .subnav > * { margin-right: 10px; }
-  .subnav b { font-size: 16px; }
   .modes button { min-height: 44px; font-weight: 600; padding: 6px 4px; font-size: 15px; }
   .flowlist button, .flowopts button { display: block; width: 100%; text-align: left; margin-top: 8px; min-height: 44px; padding: 10px 12px; }
   .flowlist .tag { display: block; font-weight: 400; }
-  .flowmenu { display:block; margin-top:10px; }
-  .flowmenu button { min-height: 64px; padding: 10px; text-align: left; line-height: 1.3; }
-  .flowmenu button small { display: block; font-weight: 400;color: #627086; color: var(--muted); }
   .flowhead { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-weight: 600; }
   .flowq { font-size: 17px; font-weight: 600; margin: 10px 0 2px; }
   .flowpath { font-size: 12px;color: #627086; color: var(--muted); margin: 6px 0; }
@@ -203,18 +196,12 @@
   .driveTabs { display:block; margin:10px 0 12px; font-size:0; }
   .driveTabs button { display:inline-block; vertical-align:top; width:48.5%; margin:0 1% 6px 0; border-radius:10px; }
   .driveTabs button.on { color:#0b5cab; border-color:#0b5cab; background:#eaf2fb; }
-  .flowmenu { display:block; margin-top:10px; font-size:0; }
-  .flowmenu button { display:inline-block; vertical-align:top; width:48%; margin:0 1.5% 8px 0; font-size:15px; }
-  .flowmenu button small { margin-top:4px; }
   .driveItem { border-radius:13px; padding:14px; box-shadow:0 2px 8px rgba(26,46,73,.035); }
   .driveItem h3 { font-size:16px; line-height:1.5; }
   .driveMeta { line-height:1.8; }
   .driveGrade { display:inline-block; }
   .driveEmpty { background:#fafbfd; }
   .history button { border-color:#d8e0eb; }
-  .subnav { display:block; }
-  .subnav button { margin-right:8px; }
-  .subnav b { display:inline-block; vertical-align:middle; }
   .drow { display:block; text-align:left; min-height:48px; }
   .drow .t { display:inline-block; width:78%; vertical-align:middle; }
   .drow .chip { float:right; }
@@ -239,9 +226,6 @@
     .btns button.primary { flex:1 1 100%; width:100%; }
     .driveTabs { display:flex; flex-wrap:wrap; gap:6px; }
     .driveTabs button { width:auto; flex:1 1 calc(50% - 3px); margin:0; }
-    .flowmenu { display:flex; flex-wrap:wrap; gap:8px; }
-    .flowmenu button { width:auto; flex:1 1 calc(50% - 4px); margin:0; }
-    .subnav { display:flex; align-items:center; gap:10px; }
     .drow { display:flex; align-items:center; gap:8px; }
     .drow .t { display:block; width:auto; }
     .drow .chip { float:none; }
@@ -257,7 +241,6 @@
   .nogap .btns > * { margin:0 5px 10px 0; }
   .nogap .btns > .primary { margin:0; }
   .nogap .driveTabs > * { margin:0 6px 6px 0; }
-  .nogap .flowmenu > * { margin:0 8px 8px 0; }
   .nogap .driveMeta > * { margin:0 6px 4px 0; }
   .nogap .dev .facts > * { margin:0 6px 6px 0; }
   @supports (padding-top: env(safe-area-inset-top)) {
@@ -271,7 +254,6 @@
     h1 { font-size:21px; }
     .card { padding:13px; margin-top:11px; }
     .driveItem { padding:11px; }
-    .flowmenu button { min-height:58px; }
   }
 
 
@@ -321,7 +303,6 @@
   .driveTabs button { border-radius:9px; }
   .driveTabs button.on { background:#eaf1ff;border-color:#b8cdf5;color:#155eef; }
   .driveItem,.dev { border-radius:13px; }
-  .subnav { background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px; }
   @media (max-width:680px) {
     body { padding-left:11px;padding-right:11px; }
     .site-header { padding:18px 0 14px;gap:10px;flex-wrap:wrap; }
@@ -337,9 +318,6 @@
   @media (max-width:390px) { .modes button { flex-basis:100%; } }
 
 
-  /* Flow and retrofit plan are peer-level workspace modules, not nested toolbox links. */
-  .modes button#modePlan { display:flex; }
-  #flowMenu { display:none !important; }
   #flowList .flowhead { margin:8px 0 4px; }
 
 </style>
@@ -409,7 +387,6 @@
       <label for="fq">没有故障代码？描述一下现象</label>
       <input id="fq" type="text" autocomplete="off" placeholder="如：电机发烫、读数乱跳、PLC 连不上、柜子有焦味">
     </div>
-    <div id="flowMenu" class="flowmenu"></div>
     <div id="flowList" class="flowlist"></div>
     <div id="flowRun" hidden></div>
   </div>
@@ -1187,13 +1164,12 @@
   function renderFlowChoices(list, query) {
     var heading = query ? '找到 ' + list.length + ' 个相关流程' : '全部排查流程（' + list.length + '）';
     var head = '<div class="flowhead"><span>' + heading + '</span></div>';
-    $('flowMenu').hidden = true;
     $('flowList').hidden = false;
     $('flowList').innerHTML = head + (list.length ? list.map(function (f) {
       return '<button type="button" data-flow="' + esc(f.id) + '">' + esc(f.title) + '<span class="tag">约 ' + f.steps + ' 步</span></button>';
     }).join('') : '<div class="tag" style="margin-top:8px">没有匹配的排查流程。换个关键词试试。</div>');
   }
-  function flowMenu() {
+  function loadAllFlows() {
     // This is now the complete list rather than a category menu.
     fetch('/api/flows?q=', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
       renderFlowChoices(list, '');
@@ -1203,7 +1179,7 @@
   }
   function flowList() {
     var q = $('fq').value.trim();
-    if (!q) { flowMenu(); return; }
+    if (!q) { loadAllFlows(); return; }
     fetch('/api/flows?q=' + encodeURIComponent(q), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
       renderFlowChoices(list, q);
     }).catch(function () { $('flowList').textContent = '加载失败'; });
@@ -1215,7 +1191,7 @@
   }
   function stepFlow(nid) {
     var n = flow.nodes[nid], h = '';
-    $('flowList').hidden = true; $('flowMenu').hidden = true; $('fq').parentNode.hidden = true; $('flowRun').hidden = false;
+    $('flowList').hidden = true; $('fq').parentNode.hidden = true; $('flowRun').hidden = false;
     h += '<div class="flowpath"><b>' + esc(flow.title) + '</b>' + (fpath.length ? ' · 已选：' + fpath.map(function (p) { return esc(p.label); }).join(' → ') : '') + '</div>';
     if (flow.safety && !fpath.length) h += '<div class="notice warn">⚠ ' + esc(flow.safety) + '</div>';
     if (n.type === 'q') {
