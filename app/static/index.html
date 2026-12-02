@@ -287,23 +287,79 @@
     .toolslink { color:#75b9f7; }
   }
 
+
+  /* ===== Portal refresh: clean industrial workspace ===== */
+  :root { --bg:#f3f6fb; --card:#fff; --text:#17263b; --muted:#718096; --line:#e2e9f2; --brand:#155eef; --brand-ink:#fff; --code-bg:#edf3ff; }
+  body { background:linear-gradient(180deg,#eaf1fb 0,#f5f7fb 240px,#f5f7fb 100%); color:#17263b; padding:0 18px 36px; }
+  main { max-width:1080px; }
+  .site-header { display:flex; align-items:center; gap:14px; padding:28px 0 20px; }
+  .brand-mark { width:48px;height:48px; flex:0 0 48px; display:flex;align-items:center;justify-content:center;border-radius:15px;background:linear-gradient(145deg,#155eef,#0b3b91);color:#fff;font-size:25px;font-weight:800;box-shadow:0 8px 20px rgba(21,94,239,.22); }
+  .brand-copy { min-width:0; flex:1; }
+  .eyebrow { color:#52709a;font-size:10px;font-weight:800;letter-spacing:1.7px; }
+  .site-header h1 { font-size:25px;line-height:1.25;margin:3px 0;letter-spacing:.2px; }
+  .site-header .sub { font-size:13px;margin:0;color:#718096; }
+  .toolslink { white-space:nowrap; border:1px solid #d8e3f1;border-radius:12px;padding:10px 14px;background:rgba(255,255,255,.8);color:#234a80; }
+  .portal-nav { background:#fff;border:1px solid #e1e8f2;border-radius:18px;padding:15px 17px 13px;box-shadow:0 8px 28px rgba(31,57,91,.055);margin-bottom:16px; }
+  .portal-heading { display:flex;align-items:baseline;gap:10px;margin-bottom:11px;color:#213b5e;font-weight:750;font-size:14px; }
+  .portal-heading small { color:#8493a8;font-weight:400;font-size:12px; }
+  .modes { display:flex;flex-wrap:wrap;gap:9px;margin:0; }
+  .modes button { flex:1 1 205px;width:auto;min-width:0;min-height:66px;display:flex;align-items:center;gap:11px;text-align:left;padding:10px 13px;margin:0;border:1px solid #e3eaf4;border-radius:13px;background:#fbfcfe;color:#253b59; }
+  .modes button:hover { border-color:#a9c5f4;background:#f5f8ff; }
+  .modes button.on { background:#edf4ff;color:#155eef;border:1px solid #9bbcf7;box-shadow:inset 0 0 0 1px rgba(21,94,239,.05); }
+  .modes button .nav-icon { width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:#eaf0f8;color:#456487;display:flex;align-items:center;justify-content:center;font-size:21px; }
+  .modes button.on .nav-icon { background:#dce9ff;color:#155eef; }
+  .modes button b { display:block;font-size:14px;line-height:1.4; }
+  .modes button small { display:block;color:#8190a5;font-size:11px;font-weight:400;line-height:1.4;margin-top:2px; }
+  .modes button.on small { color:#5275aa; }
+  .card { border-radius:16px;padding:19px;margin-top:14px;box-shadow:0 5px 22px rgba(31,57,91,.045); }
+  #form.card { padding:22px; }
+  label { color:#53657d;font-weight:650; }
+  select,input[type=text],textarea { border-color:#dce5f0;background:#fbfcfe;border-radius:11px; }
+  button { border-radius:11px; }
+  button.primary { background:#155eef;border-color:#155eef; }
+  .driveTabs { border-bottom:1px solid #e6edf6;padding-bottom:8px; }
+  .driveTabs button { border-radius:9px; }
+  .driveTabs button.on { background:#eaf1ff;border-color:#b8cdf5;color:#155eef; }
+  .driveItem,.dev { border-radius:13px; }
+  .subnav { background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px; }
+  @media (max-width:680px) {
+    body { padding-left:11px;padding-right:11px; }
+    .site-header { padding:18px 0 14px;gap:10px;flex-wrap:wrap; }
+    .brand-mark { width:42px;height:42px;flex-basis:42px;border-radius:13px; }
+    .site-header h1 { font-size:21px; }
+    .site-header .toolslink { margin-left:auto;font-size:13px;padding:8px 10px; }
+    .portal-nav { padding:12px;border-radius:15px; }
+    .modes { gap:7px; }
+    .modes button { flex:1 1 calc(50% - 7px);min-height:62px;padding:9px; }
+    .modes button small { font-size:10px; }
+    #form.card { padding:14px; }
+  }
+  @media (max-width:390px) { .modes button { flex-basis:100%; } }
+
 </style>
 </head>
 <body>
 <main>
-  <header>
-    <h1 id="siteTitle">设备故障查询</h1>
-    <a class="toolslink" href="/tools.html">🧰 现场工具箱（选型计算、按现象排查、改造方案）</a>
-    <div class="sub" id="siteSub">输入故障代码，或拍下面板照片，给出说明、原因和处理办法</div>
+  <header class="site-header">
+    <div class="brand-mark">电</div>
+    <div class="brand-copy">
+      <div class="eyebrow">INDUSTRIAL DRIVE KNOWLEDGE</div>
+      <h1 id="siteTitle">设备故障查询</h1>
+      <div class="sub" id="siteSub">变频器故障诊断 · 现场维修经验 · 设备技术资料</div>
+    </div>
+    <a class="toolslink" href="/tools.html"><span aria-hidden="true">▦</span> 现场工具箱</a>
   </header>
 
-  <div class="modes">
-    <button type="button" id="modeFault" class="on">故障代码查询</button>
-    <button type="button" id="modeDrive">现场排故资料</button>
-    <button type="button" id="modeFlow">按现象排查</button>
-    <button type="button" id="modeDraw">设备图纸</button>
-    <button type="button" id="modePlan" hidden>改造方案</button>
-  </div>
+  <section class="portal-nav" aria-label="功能导航">
+    <div class="portal-heading"><span>工作台</span><small>选择需要使用的功能</small></div>
+    <div class="modes">
+      <button type="button" id="modeFault" class="on"><span class="nav-icon">⌕</span><span><b>故障代码</b><small>按代码查询原因与处理办法</small></span></button>
+      <button type="button" id="modeDrive"><span class="nav-icon">▤</span><span><b>现场资料</b><small>故障诊断与维修案例</small></span></button>
+      <button type="button" id="modeFlow"><span class="nav-icon">⑂</span><span><b>现象排查</b><small>按设备症状逐步定位</small></span></button>
+      <button type="button" id="modeDraw"><span class="nav-icon">▧</span><span><b>设备图纸</b><small>查找图纸与接线资料</small></span></button>
+      <button type="button" id="modePlan" hidden>改造方案</button>
+    </div>
+  </section>
 
   <div class="subnav" id="subnav" hidden><button type="button" id="navBack">← 返回</button><b id="navTitle"></b></div>
 

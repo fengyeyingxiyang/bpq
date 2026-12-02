@@ -76,12 +76,69 @@
   .nogap label > input[type=checkbox] { margin-right: 8px; }
   .nogap [style*="gap:8px"] > * + *, .nogap [style*="gap:10px"] > * + * { margin-left: 8px; }
   .nogap [style*="gap:2px"] > * + * { margin-left: 2px; }
+
+  /* ===== Admin console redesign ===== */
+  :root { --bg:#f2f5fa;--card:#fff;--text:#17263b;--muted:#718096;--line:#e1e8f1;--brand:#155eef;--brand-ink:#fff; }
+  body { background:linear-gradient(180deg,#eaf1fb 0,#f4f6fa 230px,#f4f6fa 100%);color:#17263b; }
+  main.admin-main { max-width:1220px;padding:0 22px 64px; }
+  .admin-header { display:flex;justify-content:space-between;align-items:center;gap:18px;padding:24px 0 18px; }
+  .admin-brand { display:flex;align-items:center;gap:13px;min-width:0; }
+  .admin-mark { width:48px;height:48px;display:flex;align-items:center;justify-content:center;border-radius:15px;background:linear-gradient(145deg,#155eef,#0b3b91);color:#fff;font-size:24px;font-weight:800;box-shadow:0 8px 20px rgba(21,94,239,.2); }
+  .admin-eyebrow { color:#52709a;font-size:10px;font-weight:800;letter-spacing:1.6px; }
+  .admin-header h1 { font-size:23px;margin:2px 0;letter-spacing:.2px; }
+  .admin-header .sub { margin:0;font-size:12px; }
+  .admin-header-actions { display:flex;align-items:center;gap:14px;font-size:13px;white-space:nowrap; }
+  .admin-header-actions a { text-decoration:none;font-weight:650;background:#fff;border:1px solid #dce6f3;border-radius:10px;padding:9px 12px; }
+  .admin-navigation { background:#fff;border:1px solid #e1e8f2;border-radius:17px;padding:12px 14px 13px;margin-bottom:14px;box-shadow:0 8px 28px rgba(31,57,91,.05); }
+  .nav-groups { display:flex;gap:7px;border-bottom:1px solid #edf1f6;padding-bottom:10px; }
+  .nav-group { border:0;background:transparent;color:#65758b;padding:9px 14px;border-radius:10px;font-size:14px;font-weight:650; }
+  .nav-group span { color:#98a6b8;font-size:10px;margin-right:7px;letter-spacing:.5px; }
+  .nav-group.on { background:#edf4ff;color:#155eef; }
+  .nav-group.on span { color:#155eef; }
+  .tabs { display:block;margin-top:10px; }
+  .tab-group { display:none;gap:8px;flex-wrap:wrap; }
+  .tab-group.active { display:flex; }
+  .tab-group button { border:1px solid transparent;background:transparent;border-radius:9px;padding:8px 14px;color:#52657e;font-size:14px;min-height:39px; }
+  .tab-group button:hover { background:#f5f8fd;border-color:#e5edf7; }
+  .tab-group button.on { background:#155eef;color:#fff;border-color:#155eef;box-shadow:0 3px 8px rgba(21,94,239,.15); }
+  #stats { padding:7px 2px 0;color:#6e7f95; }
+  .card { border-radius:15px;padding:17px;margin-top:13px;box-shadow:0 4px 18px rgba(31,57,91,.04); }
+  .card h2 { color:#213b5e;font-size:16px; }
+  input,select,textarea { background:#fbfcfe;border-color:#dce5f0;border-radius:10px; }
+  button { border-radius:10px; }
+  button.primary { background:#155eef;border-color:#155eef; }
+  .actions { gap:9px; }
+  .item { padding:13px 2px; }
+  .msg { border-radius:10px; }
+  @media (max-width:720px) {
+    main.admin-main { padding:0 11px 45px; }
+    .admin-header { padding:17px 0 13px;align-items:flex-start;flex-wrap:wrap; }
+    .admin-mark { width:42px;height:42px; }
+    .admin-header h1 { font-size:20px; }
+    .admin-header-actions { width:100%;justify-content:flex-end; }
+    .admin-navigation { padding:10px;border-radius:14px; }
+    .nav-groups { gap:3px; }
+    .nav-group { flex:1;padding:9px 5px;font-size:13px; }
+    .nav-group span { display:none; }
+    .tab-group { gap:5px; }
+    .tab-group button { flex:1 1 auto;padding:8px 10px;font-size:13px; }
+    .row2 { grid-template-columns:1fr;gap:0; }
+    .card { padding:13px; }
+  }
+  @media (max-width:380px) {
+    .admin-header-actions { justify-content:flex-start; }
+    .nav-group { font-size:12px; }
+    .tab-group button { flex-basis:calc(50% - 5px); }
+  }
+
 </style>
 </head>
 <body>
-<main>
-  <h1>知识库管理</h1>
-  <div class="sub">录入本厂设备的接线、图纸、现场故障案例；查询页会自动引用。<a href="/">返回查询页</a> <span id="ver" style="margin-left:8px"></span></div>
+<main class="admin-main">
+  <header class="admin-header">
+    <div class="admin-brand"><div class="admin-mark">知</div><div><div class="admin-eyebrow">INDUSTRIAL KNOWLEDGE CONSOLE</div><h1>设备知识库管理</h1><div class="sub">手册资料 · 故障条目 · 现场经验 · 设备档案</div></div></div>
+    <div class="admin-header-actions"><a href="/">查看查询页面 ↗</a><span id="ver"></span></div>
+  </header>
 
   <div class="card hide" id="adminOff">
     <h2>管理功能没有启用：程序没有读到 ADMIN_TOKEN</h2>
@@ -98,14 +155,27 @@
   </div>
 
   <div id="app" class="hide">
-    <div class="tabs">
-      <button data-tab="docs" class="on">手册</button>
-      <button data-tab="entries">故障码</button>
-      <button data-tab="review">审核 <span id="candN"></span></button>
-      <button data-tab="kb">知识库</button>
-      <button data-tab="equip">设备</button>
-      <button data-tab="stats">统计</button>
-      <button data-tab="tools">设置</button>
+    <div class="admin-navigation">
+      <div class="nav-groups" role="tablist" aria-label="管理模块">
+        <button type="button" class="nav-group on" data-nav-group="library"><span>01</span>资料中心</button>
+        <button type="button" class="nav-group" data-nav-group="field"><span>02</span>现场管理</button>
+        <button type="button" class="nav-group" data-nav-group="system"><span>03</span>系统管理</button>
+      </div>
+      <div class="tabs">
+        <div class="tab-group active" data-tab-group="library">
+          <button data-tab="docs" class="on">手册资料</button>
+          <button data-tab="entries">故障条目</button>
+          <button data-tab="review">待审核 <span id="candN"></span></button>
+        </div>
+        <div class="tab-group" data-tab-group="field">
+          <button data-tab="kb">排查知识库</button>
+          <button data-tab="equip">设备台账</button>
+        </div>
+        <div class="tab-group" data-tab-group="system">
+          <button data-tab="stats">运行统计</button>
+          <button data-tab="tools">系统设置</button>
+        </div>
+      </div>
     </div>
     <div id="stats" class="sub" style="margin-top:8px"></div>
     <div id="roBar" class="msg err hide" style="margin-top:8px"></div>
@@ -546,11 +616,26 @@
   $('token').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnLogin').click(); });
   $('btnLogout').onclick = function () { token = ''; try { sessionStorage.removeItem('adm'); } catch (e) {} location.reload(); };
 
-  // ---- tabs
-  document.querySelectorAll('.tabs button').forEach(function (b) {
-    b.onclick = function () {
-      document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
-      ['docs', 'entries', 'review', 'kb', 'equip', 'stats', 'tools'].forEach(function (t) { $('tab-' + t).classList.toggle('hide', t !== b.dataset.tab); });
+  // ---- grouped navigation: top-level groups reveal their own concise submenus
+  function activateAdminTab(b) {
+    if (!b || b.style.display === 'none') return;
+    document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    ['docs', 'entries', 'review', 'kb', 'equip', 'stats', 'tools'].forEach(function (t) { $('tab-' + t).classList.toggle('hide', t !== b.dataset.tab); });
+    var group = b.closest('.tab-group');
+    if (group) {
+      document.querySelectorAll('.tab-group').forEach(function (g) { g.classList.toggle('active', g === group); });
+      document.querySelectorAll('.nav-group').forEach(function (g) { g.classList.toggle('on', g.getAttribute('data-nav-group') === group.getAttribute('data-tab-group')); });
+    }
+  }
+  document.querySelectorAll('.tabs button[data-tab]').forEach(function (b) {
+    b.onclick = function () { activateAdminTab(b); };
+  });
+  document.querySelectorAll('.nav-group[data-nav-group]').forEach(function (g) {
+    g.onclick = function () {
+      var group = document.querySelector('.tab-group[data-tab-group="' + g.getAttribute('data-nav-group') + '"]');
+      if (!group) return;
+      var first = group.querySelector('.tabs button[data-tab], button[data-tab]');
+      if (first && first.style.display !== 'none') activateAdminTab(first);
     };
   });
 
