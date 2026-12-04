@@ -174,6 +174,7 @@
         <div class="tab-group" data-tab-group="system">
           <button data-tab="stats">运行统计</button>
           <button data-tab="tools">系统设置</button>
+          <button data-tab="access">首页访问限制</button>
         </div>
       </div>
     </div>
@@ -540,6 +541,19 @@
       </div>
       <div class="card"><button id="btnLogout">退出登录</button></div>
     </section>
+    <section id="tab-access" class="hide">
+      <div class="card">
+        <h2>首页访问限制</h2>
+        <div class="sub">开启后，访问首页、现场工具箱和查询功能前都需要输入访问码。验证通过后，当前浏览器 12 小时内无需重复输入。管理员后台 /admin 不受此限制，方便随时修改或关闭。</div>
+        <label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="siteAccessOn" style="width:auto"> 启用首页访问限制</label>
+        <div id="siteAccessState" class="sub" style="margin:6px 0 10px">正在读取设置…</div>
+        <label for="siteAccessCode">设置 / 修改访问码（4～64 个字符）</label>
+        <input id="siteAccessCode" type="password" maxlength="64" autocomplete="new-password" placeholder="留空表示不修改当前访问码">
+        <div class="sub" style="margin-top:6px">访问码只保存加盐后的校验值，不会在管理页面回显。修改访问码后，已登录的浏览器需要重新验证。</div>
+        <div class="actions"><button class="primary" id="btnSiteAccessSave">保存访问限制</button></div>
+        <div id="siteAccessMsg"></div>
+      </div>
+    </section>
   </div>
 </main>
 <script>
@@ -585,7 +599,7 @@
       $('seriesList').innerHTML = j.series.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('');
       applyPerms(); showStats(j.stats); showUndo(j);
       loadDocs(); loadEntries(); loadSeries(); loadMisses(); loadDevices(); loadCands(); loadCatalog(); pollJobs(); loadInbox(); loadSite(); loadAccounts(); loadDrawings(); loadBackups(); loadProgramInfo(); if (can('*')) loadUpgradeStatus();
-      if (can('settings')) { loadNotify(); loadLlm(); }
+      if (can('settings')) { loadNotify(); loadLlm(); loadSiteAccess(); }
     }).catch(function (e) {
       token = ''; try { sessionStorage.removeItem('adm'); } catch (x) {}
       $('login').classList.remove('hide'); $('app').classList.add('hide');
@@ -620,7 +634,7 @@
   function activateAdminTab(b) {
     if (!b || b.style.display === 'none') return;
     document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    ['docs', 'entries', 'review', 'kb', 'equip', 'stats', 'tools'].forEach(function (t) { $('tab-' + t).classList.toggle('hide', t !== b.dataset.tab); });
+    ['docs', 'entries', 'review', 'kb', 'equip', 'stats', 'tools', 'access'].forEach(function (t) { $('tab-' + t).classList.toggle('hide', t !== b.dataset.tab); });
     var group = b.closest('.tab-group');
     if (group) {
       document.querySelectorAll('.tab-group').forEach(function (g) { g.classList.toggle('active', g === group); });
@@ -1138,6 +1152,29 @@
     }).catch(function (e) { msg('siteMsg', e.message, 'err'); });
   };
 
+  // ---- homepage access-code gate
+  function loadSiteAccess() {
+    api('GET', '/site/access').then(function (j) {
+      $('siteAccessOn').checked = !!j.enabled;
+      $('siteAccessState').textContent = j.has_code
+        ? '访问码已设置。输入新访问码可修改；留空则保持现有访问码。'
+        : '尚未设置访问码。请先设置访问码，再启用访问限制。';
+    }).catch(function (e) { msg('siteAccessMsg', e.message, 'err'); });
+  }
+  $('btnSiteAccessSave').onclick = function () {
+    var payload = { enabled: $('siteAccessOn').checked, access_code: $('siteAccessCode').value };
+    $('btnSiteAccessSave').disabled = true;
+    apiJson('PUT', '/site/access', payload).then(function (j) {
+      $('siteAccessCode').value = '';
+      $('siteAccessOn').checked = !!j.enabled;
+      $('siteAccessState').textContent = j.has_code
+        ? '访问码已设置。输入新访问码可修改；留空则保持现有访问码。'
+        : '尚未设置访问码。';
+      msg('siteAccessMsg', j.enabled ? '首页访问限制已开启。普通访问者需要输入访问码。' : '首页访问限制已关闭。首页恢复正常访问。');
+    }).catch(function (e) { msg('siteAccessMsg', e.message, 'err'); })
+      .then(function () { $('btnSiteAccessSave').disabled = false; });
+  };
+
   // ---- entries
   var entries = [];
   function loadEntries() {
@@ -1446,14 +1483,14 @@
   function applyPerms() {
     var rules = { '官方手册库': ['manuals'], '手册文件夹': ['manuals'], '新增资料': ['manuals'], '编辑资料': ['manuals'], '新增故障条目': ['edit_entries', 'approve_cases'], '编辑故障条目': ['edit_entries', 'approve_cases'],
       '没查到的代码': ['edit_entries'], 'Excel 导入': ['edit_entries'], '系列 / 品牌管理': ['edit_entries'], '新增设备': ['equipment'], '编辑设备': ['equipment'], '批量导入设备': ['equipment'],
-      '大模型设置': ['settings'], '页面标题': ['settings'], '通知': ['settings'], '重新读取手册库': ['settings'], '备份': ['backup'], '从备份恢复': ['backup'], '操作记录': ['audit'], '软件升级': ['*'], '程序运行控制': ['*'],
+      '大模型设置': ['settings'], '页面标题': ['settings'], '首页访问限制': ['settings'], '通知': ['settings'], '重新读取手册库': ['settings'], '备份': ['backup'], '从备份恢复': ['backup'], '操作记录': ['audit'], '软件升级': ['*'], '程序运行控制': ['*'],
       '改造方案模板': ['knowledge'], '排查经验库': ['knowledge'], '排查流程': ['knowledge'], '账户与权限': ['*'] };
     Array.prototype.forEach.call(document.querySelectorAll('section .card'), function (c) {
       var h = c.querySelector('h2'); if (!h) return;
       var t = h.textContent.trim();
       Object.keys(rules).forEach(function (k) { if (t.indexOf(k) === 0) c.style.display = can.apply(null, rules[k]) ? '' : 'none'; });
     });
-    var tabNeed = { review: ['manuals'] };
+    var tabNeed = { review: ['manuals'], access: ['settings'] };
     Array.prototype.forEach.call(document.querySelectorAll('.tabs button[data-tab]'), function (b) { var n = tabNeed[b.getAttribute('data-tab')]; if (n) b.style.display = can.apply(null, n) ? '' : 'none'; });
   }
   function acPermBoxes(sel) {
