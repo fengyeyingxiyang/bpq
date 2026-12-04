@@ -14,6 +14,7 @@ from .config import data_file
 from .accounts import allowed, missing_text, required
 
 from .deps import accounts, equip, kb, notifier, settings, store
+from .site_access import load_site_data
 
 
 def _fault_logged(dev_id: str, rec: dict) -> None:
@@ -49,11 +50,7 @@ def _site_path() -> Path:
 
 def _site() -> dict:
     """Title/subtitle shown on the query page: admin setting > SITE_TITLE in .env > built-in default."""
-    data: dict = {}
-    try:
-        data = json.loads(_site_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        pass
+    data = load_site_data(_site_path())
     title = str(data.get("title") or settings.site_title or DEFAULT_TITLE).strip()[:40]
     sub = data.get("subtitle")
     sub = DEFAULT_SUBTITLE if sub is None else str(sub).strip()[:80]
