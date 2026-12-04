@@ -126,7 +126,7 @@ def verify_access_code(path: str | Path, supplied: str) -> bool:
         expected = str(record["hash"])
         if len(expected) != 64 or iterations < 100_000 or iterations > 1_000_000:
             return False
-        actual = hashlib.pbkdf2_hmac("sha256", supplied.encode("utf-8"), salt, iterations, dklen=32).hex()
+        actual = hashlib.pbkdf2_hmac("sha256", supplied.strip().encode("utf-8"), salt, iterations, dklen=32).hex()
     except (KeyError, TypeError, ValueError):
         return False
     return hmac.compare_digest(actual, expected)
