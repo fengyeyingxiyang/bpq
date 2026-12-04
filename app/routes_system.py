@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import re
 import time
-from pathlib import Path
 
 from fastapi import BackgroundTasks, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -24,7 +23,7 @@ from .core import DEFAULT_SUBTITLE, DEFAULT_TITLE, _client_ip, _note, _site, _si
 from .site_access import (
     COOKIE_NAME, COOKIE_TTL, access_status, clear_unlock_failures,
     configure_access, issue_access_cookie, record_unlock_failure,
-    unlock_rate_limited, verify_access_code,
+    unlock_rate_limited, update_site_data, verify_access_code,
 )
 
 
@@ -311,22 +310,19 @@ def admin_get_site() -> dict:
 @admin.put("/site")
 def admin_set_site(body: SiteIn, request: Request) -> dict:
     """Empty title = go back to the .env / built-in default."""
-    try:
-        old = json.loads(_site_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        old = {}
-    # Preserve settings owned by other modules (notably the homepage access-code hash).
-    data = dict(old)
-    data["title"] = str(old.get("title", "")) if body.title is None else " ".join(body.title.split())[:40]
-    if body.subtitle is not None:
-        data["subtitle"] = " ".join(body.subtitle.split())[:80]
-    elif "subtitle" not in data and body.title is None:
-        data["subtitle"] = DEFAULT_SUBTITLE
-    data["drawings_download"] = bool(old.get("drawings_download")) if body.drawings_download is None else body.drawings_download
-    Path(settings.local_dir).mkdir(parents=True, exist_ok=True)
-    tmp = _site_path().with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(_site_path())
-    if body.drawings_download is not None and bool(old.get("drawings_download")) != body.drawings_download:
+    old_download = False
+
+    def update(data: dict) -> dict:
+        nonlocal old_download
+        old_download = bool(data.get("drawings_download"))
+        # Preserve settings owned by other modules (notably the homepage access-code hash).
+        data["title"] = str(data.get("title", "")) if body.title is None else " ".join(body.title.split())[:40]
+        if body.subtitle is not None:
+            data["subtitle"] = " ".join(body.subtitle.split())[:80]
+        data["drawings_download"] = old_download if body.drawings_download is None else body.drawings_download
+        return data
+
+    update_site_data(_site_path(), update)
+    if body.drawings_download is not None and old_download != body.drawings_download:
         _note(request, "开放图纸下载" if body.drawings_download else "关闭图纸下载（只能预览）")
     return _site()
