@@ -1481,6 +1481,8 @@
   }
   function canUndo() { return can('backup', 'manuals', 'edit_entries', 'approve_cases'); }
   function applyPerms() {
+    var accessTab = document.querySelector('.tabs button[data-tab="access"]');
+    if (accessTab) accessTab.style.display = can('settings') ? '' : 'none';
     var rules = { '官方手册库': ['manuals'], '手册文件夹': ['manuals'], '新增资料': ['manuals'], '编辑资料': ['manuals'], '新增故障条目': ['edit_entries', 'approve_cases'], '编辑故障条目': ['edit_entries', 'approve_cases'],
       '没查到的代码': ['edit_entries'], 'Excel 导入': ['edit_entries'], '系列 / 品牌管理': ['edit_entries'], '新增设备': ['equipment'], '编辑设备': ['equipment'], '批量导入设备': ['equipment'],
       '大模型设置': ['settings'], '页面标题': ['settings'], '首页访问限制': ['settings'], '通知': ['settings'], '重新读取手册库': ['settings'], '备份': ['backup'], '从备份恢复': ['backup'], '操作记录': ['audit'], '软件升级': ['*'], '程序运行控制': ['*'],

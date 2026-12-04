@@ -46,7 +46,7 @@ def required(method: str, path: str, entry_is_case: bool = False):
     if method in ("GET", "HEAD"):
         if p == "/export" or p.startswith("/backups"):
             return ("backup",)
-        if p in ("/llm", "/notify"):
+        if p in ("/llm", "/notify", "/site/access"):
             return ("settings",)
         if p == "/audit":
             return ("audit",)

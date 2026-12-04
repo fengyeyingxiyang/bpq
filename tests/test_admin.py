@@ -401,15 +401,16 @@ def test_home_access_code_inputs_are_bounded_and_rate_limited(client, monkeypatc
 
 
 def test_admin_access_settings_requires_settings_permission(client):
-    from app.accounts import Accounts
-
-    # An account without settings permission cannot change the public access gate.
+    # An account without settings permission cannot inspect or change the public access gate.
     acct, token = main.accounts.add("只读设备管理员", ["equipment"], {"管理员"})
-    response = client.put(
+    headers = {"Authorization": "Bearer " + token}
+    read_response = client.get("/api/admin/site/access", headers=headers)
+    assert read_response.status_code == 403
+    write_response = client.put(
         "/api/admin/site/access",
-        headers={"Authorization": "Bearer " + token},
+        headers=headers,
         json={"enabled": True, "access_code": "1234"},
     )
-    assert response.status_code == 403
+    assert write_response.status_code == 403
     main.accounts.delete(acct["id"])
 
