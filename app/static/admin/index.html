@@ -84,22 +84,21 @@
   .admin-header { display:flex;justify-content:space-between;align-items:center;gap:18px;padding:24px 0 18px; }
   .admin-brand { display:flex;align-items:center;gap:13px;min-width:0; }
   .admin-mark { width:48px;height:48px;display:flex;align-items:center;justify-content:center;border-radius:15px;background:linear-gradient(145deg,#155eef,#0b3b91);color:#fff;font-size:24px;font-weight:800;box-shadow:0 8px 20px rgba(21,94,239,.2); }
-  .admin-eyebrow { color:#52709a;font-size:10px;font-weight:800;letter-spacing:1.6px; }
-  .admin-header h1 { font-size:23px;margin:2px 0;letter-spacing:.2px; }
+  .admin-header h1 { font-size:23px;margin:0 0 2px;letter-spacing:.2px; }
   .admin-header .sub { margin:0;font-size:12px; }
   .admin-header-actions { display:flex;align-items:center;gap:14px;font-size:13px;white-space:nowrap; }
   .admin-header-actions a { text-decoration:none;font-weight:650;background:#fff;border:1px solid #dce6f3;border-radius:10px;padding:9px 12px; }
   .admin-navigation { background:#fff;border:1px solid #e1e8f2;border-radius:17px;padding:12px 14px 13px;margin-bottom:14px;box-shadow:0 8px 28px rgba(31,57,91,.05); }
-  /* Keep the primary group tabs and their secondary actions on one compact size scale. */
-  .nav-groups { display:flex;align-items:center;gap:6px;border-bottom:1px solid #edf1f6;padding-bottom:8px; }
-  .nav-group { display:inline-flex;align-items:center;gap:7px;min-height:35px;border:0;background:transparent;color:#65758b;padding:6px 12px;border-radius:9px;font-size:13px;font-weight:650;line-height:1.15;white-space:nowrap; }
-  .nav-group span { display:inline-flex;align-items:center;justify-content:center;width:19px;height:18px;margin:0;border-radius:5px;background:#f1f4f8;color:#8796aa;font-size:9px;font-weight:750;letter-spacing:.25px;line-height:1; }
+  /* Clear two-level navigation: compact category tabs above naturally sized section tabs. */
+  .nav-groups { display:flex;align-items:center;gap:8px;border-bottom:1px solid #edf1f6;padding-bottom:9px; }
+  .nav-group { display:inline-flex;align-items:center;gap:8px;min-height:38px;border:0;background:transparent;color:#65758b;padding:7px 15px;border-radius:10px;font-size:14px;font-weight:650;line-height:1.15;white-space:nowrap; }
+  .nav-group span { display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin:0;border-radius:6px;background:#f1f4f8;color:#8796aa;font-size:10px;font-weight:750;letter-spacing:.2px;line-height:1; }
   .nav-group.on { background:#edf4ff;color:#155eef; }
   .nav-group.on span { background:#dce9ff;color:#155eef; }
-  .tabs { display:block;margin-top:8px; }
-  .tab-group { display:none;gap:6px;flex-wrap:wrap; }
+  .tabs { display:block;margin-top:9px; }
+  .tab-group { display:none;align-items:center;gap:8px;flex-wrap:wrap; }
   .tab-group.active { display:flex; }
-  .tab-group button { border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 12px;color:#52657e;font-size:13px;font-weight:550;line-height:1.2;min-height:35px; }
+  .tab-group button { flex:0 0 auto;min-width:112px;text-align:center;border:1px solid transparent;background:transparent;border-radius:9px;padding:7px 14px;color:#52657e;font-size:13px;font-weight:550;line-height:1.2;min-height:36px; }
   .tab-group button:hover { background:#f5f8fd;border-color:#e5edf7; }
   .tab-group button.on { background:#155eef;color:#fff;border-color:#155eef;box-shadow:0 2px 6px rgba(21,94,239,.14); }
   #stats { padding:7px 2px 0;color:#6e7f95; }
@@ -119,20 +118,21 @@
     .admin-header-actions { width:100%;justify-content:flex-end;flex-wrap:wrap;white-space:normal; }
     .admin-header-actions #ver { flex:1 1 100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:right;font-size:11px;line-height:1.45; }
     .admin-navigation { padding:10px;border-radius:14px; }
-    .nav-groups { gap:4px;padding-bottom:7px; }
-    .nav-group { flex:1;justify-content:center;min-width:0;padding:6px 4px;font-size:12px; }
+    .nav-groups { gap:5px;padding-bottom:8px; }
+    .nav-group { flex:1;justify-content:center;min-width:0;min-height:36px;padding:6px 5px;font-size:13px; }
     .nav-group span { display:none; }
-    .tabs { margin-top:7px; }
-    .tab-group { gap:5px; }
-    .tab-group button { flex:1 1 auto;min-height:34px;padding:6px 9px;font-size:12px; }
+    .tabs { margin-top:8px; }
+    .tab-group { gap:6px; }
+    .tab-group button { min-width:96px;min-height:34px;padding:6px 12px;font-size:12px; }
     .row2 { grid-template-columns:1fr;gap:0; }
     .card { padding:13px; }
   }
   @media (max-width:380px) {
     .admin-header-actions { justify-content:flex-start;gap:6px; }
     .admin-header-actions #ver { font-size:10px;text-align:left; }
-    .nav-group { font-size:11px;padding-left:3px;padding-right:3px; }
-    .tab-group button { flex-basis:calc(50% - 5px); }
+    .nav-group { font-size:12px;padding-left:3px;padding-right:3px; }
+    .tab-group { gap:5px; }
+    .tab-group button { min-width:90px;padding-left:10px;padding-right:10px; }
   }
 
 </style>
@@ -140,7 +140,7 @@
 <body>
 <main class="admin-main">
   <header class="admin-header">
-    <div class="admin-brand"><div class="admin-mark">知</div><div><div class="admin-eyebrow">INDUSTRIAL KNOWLEDGE CONSOLE</div><h1>设备知识库管理</h1><div class="sub">手册资料 · 故障条目 · 现场经验 · 设备档案</div></div></div>
+    <div class="admin-brand"><div class="admin-mark">知</div><div><h1>设备知识库管理</h1><div class="sub">手册资料 · 故障条目 · 现场经验 · 设备档案</div></div></div>
     <div class="admin-header-actions"><a href="/">查看查询页面 ↗</a><span id="ver"></span></div>
   </header>
 
