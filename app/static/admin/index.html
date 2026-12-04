@@ -544,7 +544,7 @@
     <section id="tab-access" class="hide">
       <div class="card">
         <h2>首页访问限制</h2>
-        <div class="sub">开启后，访问首页、现场工具箱和查询功能前都需要输入访问码。验证通过后，当前浏览器 12 小时内无需重复输入。管理员后台 /admin 不受此限制，方便随时修改或关闭。</div>
+        <div class="sub">开启后，访问首页、现场工具箱和查询功能前都需要输入访问码。验证通过后，当前浏览器 12 小时内无需重复输入。管理员后台 /admin 不受此限制，方便随时修改或关闭。<br>注意：这是入口级访问限制，不等同于账号权限或文件加密；浏览器此前缓存的离线资料无法远程清除。公网部署请使用 HTTPS，并设置较长的随机访问码。</div>
         <label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="siteAccessOn" style="width:auto"> 启用首页访问限制</label>
         <div id="siteAccessState" class="sub" style="margin:6px 0 10px">正在读取设置…</div>
         <label for="siteAccessCode">设置 / 修改访问码（4～64 个字符）</label>

@@ -368,6 +368,38 @@ def test_home_access_code_requires_code_before_enabling(client, monkeypatch, tmp
     assert 'id="modeFault"' in client.get("/").text
 
 
+def test_home_access_code_inputs_are_bounded_and_rate_limited(client, monkeypatch, tmp_path):
+    import app.site_access as site_access
+
+    monkeypatch.setattr(main.settings, "local_dir", str(tmp_path))
+    site_access._unlock_failures.clear()
+    try:
+        configured = client.put(
+            "/api/admin/site/access",
+            headers=H,
+            json={"enabled": True, "access_code": "2468"},
+        )
+        assert configured.status_code == 200, configured.text
+
+        # API callers must not bypass the browser's 4-64 character input limit.
+        assert client.put(
+            "/api/admin/site/access",
+            headers=H,
+            json={"enabled": False, "access_code": "x" * 65},
+        ).status_code == 422
+        assert client.post("/api/access/unlock", json={"code": "123"}).status_code == 422
+        assert client.post("/api/access/unlock", json={"code": "x" * 65}).status_code == 422
+
+        for _ in range(10):
+            response = client.post("/api/access/unlock", json={"code": "0000"})
+            assert response.status_code == 401, response.text
+
+        # Once the IP reaches the configured threshold, even a correct code is throttled.
+        assert client.post("/api/access/unlock", json={"code": "2468"}).status_code == 429
+    finally:
+        site_access._unlock_failures.clear()
+
+
 def test_admin_access_settings_requires_settings_permission(client):
     from app.accounts import Accounts
 

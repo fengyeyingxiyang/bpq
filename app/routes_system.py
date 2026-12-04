@@ -7,7 +7,7 @@ import time
 
 from fastapi import BackgroundTasks, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from . import llmcfg, ocr
@@ -255,11 +255,11 @@ class SiteIn(BaseModel):
 
 class SiteAccessIn(BaseModel):
     enabled: bool = False
-    access_code: str | None = None  # empty = keep the current code
+    access_code: str | None = Field(default=None, max_length=64)  # empty = keep the current code
 
 
 class AccessUnlockIn(BaseModel):
-    code: str
+    code: str = Field(min_length=4, max_length=64)
 
 
 @admin.get("/site/access")
