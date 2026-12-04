@@ -1,5 +1,5 @@
-// Offline shell: the query page, the calculators and the last series/site lists keep working without a connection.
-// Answers (/api/diagnose, /api/plan) need the server; the pages say so when it cannot be reached.
+// Offline shell: query, field toolbox, calculators and cached reference lists remain available without a connection.
+// AI answers and server-backed operations still require the server.
 const CACHE = "fa-shell-v4";
 const SHELL = ["/", "/tools.html", "/calc.js", "/manifest.json", "/icon-192.png"];
 const OFFLINE_OK = ["/api/series", "/api/site", "/api/health", "/api/drive-research"];
