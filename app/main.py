@@ -9,12 +9,14 @@ from contextlib import asynccontextmanager
 import time
 
 from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from types import SimpleNamespace
 
 from . import ocr, risk, routes_drawings, routes_equipment, routes_upgrade, version  # noqa: F401
 from .config import BUNDLE_DIR
+from .site_access import COOKIE_NAME, LOGIN_HTML, access_status, valid_access_cookie
 from .llm import LLMError  # noqa: F401
 from .prompts import SMALL_SYSTEM_PROMPT, plain_answer  # noqa: F401
 
@@ -113,6 +115,30 @@ app = FastAPI(title="Inverter Fault Assistant", docs_url=None, redoc_url=None, l
 
 @app.middleware("http")
 async def _audit_admin_changes(request: Request, call_next):
+    path = request.url.path
+    # The administrator's own console/API must remain reachable so the gate can be managed.
+    is_admin_path = path == "/admin" or path.startswith("/admin/") or path == "/api/admin" or path.startswith("/api/admin/")
+    is_unlock_path = path.rstrip("/") == "/api/access/unlock"
+    public_assets = {"/sw.js", "/manifest.json", "/icon-192.png", "/icon-512.png", "/calc.js", "/favicon.ico"}
+    protected_path = (
+        path in {"/", "/index.html", "/tools.html"}
+        or path.startswith("/api/")
+    )
+    if (
+        not is_admin_path
+        and not is_unlock_path
+        and path not in public_assets
+        and protected_path
+        and access_status(_site_path())["enabled"]
+        and not valid_access_cookie(_site_path(), request.cookies.get(COOKIE_NAME))
+    ):
+        no_cache = {"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"}
+        if request.method in ("GET", "HEAD") and path in {"/", "/index.html", "/tools.html"}:
+            return HTMLResponse(LOGIN_HTML, headers=no_cache)
+        if path.startswith("/api/"):
+            return JSONResponse({"detail": "请先输入访问码，通过验证后再访问首页功能"}, status_code=401, headers=no_cache)
+        return Response("需要访问码验证", status_code=401, headers=no_cache)
+
     response = await call_next(request)
     path = request.url.path
     if path.startswith("/api/admin/") and request.method not in ("GET", "HEAD", "OPTIONS") and hasattr(request.state, "who"):
