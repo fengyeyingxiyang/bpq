@@ -338,10 +338,7 @@
     <div class="portal-heading"><span>工作台</span><small>选择需要使用的功能</small></div>
     <div class="modes">
       <button type="button" id="modeFault" class="on"><span class="nav-icon">⌕</span><span><b>故障代码</b><small>按代码查询原因与处理办法</small></span></button>
-      <button type="button" id="modeDrive" hidden><span class="nav-icon">▤</span><span><b>现场资料</b><small>故障诊断与维修案例</small></span></button>
-      <button type="button" id="modeFlow" hidden><span class="nav-icon">⑂</span><span><b>按现象排查</b><small>不需要故障代码，直接选择现象</small></span></button>
       <button type="button" id="modeDraw"><span class="nav-icon">▧</span><span><b>设备图纸</b><small>查找图纸与接线资料</small></span></button>
-      <button type="button" id="modePlan" hidden><span class="nav-icon">⌁</span><span><b>改造方案</b><small>描述改造需求，生成实施参考</small></span></button>
     </div>
   </section>
 
@@ -1018,12 +1015,9 @@
   function setMode(m) {
     if (m === false) m = 'fault'; if (m === true) m = 'plan';
     setClass($('modeFault'), 'on', m === 'fault');
-    setClass($('modeDrive'), 'on', m === 'drive');
-    setClass($('modePlan'), 'on', m === 'plan');
-    setClass($('modeFlow'), 'on', m === 'flow');
     setClass($('modeDraw'), 'on', m === 'draw');
-    // 现场资料、现象排查和改造方案只从现场工具箱进入；独立页面不重复显示首页菜单。
-    document.querySelector('.portal-nav').hidden = fromTools;
+    var isToolMode = m === 'drive' || m === 'flow' || m === 'plan';
+    document.querySelector('.portal-nav').hidden = fromTools || isToolMode;
     $('form').hidden = m !== 'fault';
     $('driveForm').hidden = m !== 'drive';
     $('planForm').hidden = m !== 'plan';
@@ -1149,7 +1143,10 @@
         '</article>';
     }).join('');
   }
-  $('modeDrive').onclick = function () { setMode('drive'); driveLoad(); };
+  function openDriveMode() {
+    setMode('drive');
+    driveLoad();
+  }
   $('driveModel').addEventListener('change', driveRender);
   $('driveQuery').addEventListener('input', function () { clearTimeout(driveTimer); driveTimer = setTimeout(driveRender, 180); });
   $('driveForm').addEventListener('click', function (ev) {
@@ -1228,7 +1225,15 @@
   });
   var fqTimer = null;
   $('fq').addEventListener('input', function () { clearTimeout(fqTimer); fqTimer = setTimeout(flowList, 250); });
-  $('modeFlow').onclick = function () { setMode('flow'); if (!flow) { $('flowRun').hidden = true; $('flowList').hidden = false; $('fq').parentNode.hidden = false; } flowList(); };
+  function openFlowMode() {
+    setMode('flow');
+    if (!flow) {
+      $('flowRun').hidden = true;
+      $('flowList').hidden = false;
+      $('fq').parentNode.hidden = false;
+    }
+    flowList();
+  }
   $('out').addEventListener('click', function (ev) { var b = ev.target.closest('[data-openflow]'); if (b) openFlow(b.dataset.openflow); });
 
   // ---- equipment drawings: search by equipment number, view online, download only when the admin allows it
@@ -1348,14 +1353,14 @@
   // scanned QR code on the equipment: /?eq=251 opens its drawings
   try { var eq = new URLSearchParams(location.search).get('eq'); if (eq) { setMode('draw'); $('dq').value = eq; drawSearch(); } } catch (e) {}
 
-  $('modePlan').onclick = function () {
+  function openPlanMode() {
     setMode(true);
     fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) {
       $('planMode').textContent = h.llm && h.llm !== 'none'
         ? '当前：方案模板 + 大模型（会结合你的设备情况改写，仍以模板和手册为准）'
         : '当前：纯方案模板（未启用大模型）。描述越具体，匹配越准。';
     }).catch(function () {});
-  };
+  }
   // same grouped series choices as the fault form
   var seriesFill = setInterval(function () {
     if ($('series').options.length > 1) {
@@ -1460,14 +1465,25 @@
   renderHist();
   restoreSession();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
-  if (fromTools) {
+
+  // 现场资料、现象排查和改造方案只从现场工具箱进入，作为独立工作页面显示。
+  var toolPageTitles = { drive: '现场资料', flow: '现象排查', plan: '改造方案' };
+  if (toolPageTitles[startMode]) {
     var backLink = document.querySelector('.toolslink');
-    if (backLink) { backLink.href = '/tools.html'; backLink.textContent = '▦ 返回现场工具箱'; }
-    var title = startMode === 'drive' ? '现场资料' : startMode === 'flow' ? '现象排查' : startMode === 'plan' ? '改造方案' : '现场工具箱';
-    $('siteTitle').textContent = title;
+    if (backLink) {
+      backLink.href = '/tools.html';
+      backLink.textContent = '▦ 返回现场工具箱';
+    }
+    $('siteTitle').textContent = toolPageTitles[startMode];
     $('siteSub').textContent = '现场工具箱 · 设备维修与技术支持';
   }
-  if (startMode === 'flow') $('modeFlow').onclick(); else if (startMode === 'plan') $('modePlan').onclick(); else if (startMode === 'drive') $('modeDrive').onclick();
+  if (fromTools && !toolPageTitles[startMode]) {
+    window.location.replace('/tools.html');
+    return;
+  }
+  if (startMode === 'flow') openFlowMode();
+  else if (startMode === 'plan') openPlanMode();
+  else if (startMode === 'drive') openDriveMode();
 })();
 </script>
 </body>
