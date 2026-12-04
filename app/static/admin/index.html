@@ -116,7 +116,8 @@
     .admin-header { padding:17px 0 13px;align-items:flex-start;flex-wrap:wrap; }
     .admin-mark { width:42px;height:42px; }
     .admin-header h1 { font-size:20px; }
-    .admin-header-actions { width:100%;justify-content:flex-end; }
+    .admin-header-actions { width:100%;justify-content:flex-end;flex-wrap:wrap;white-space:normal; }
+    .admin-header-actions #ver { flex:1 1 100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:right;font-size:11px;line-height:1.45; }
     .admin-navigation { padding:10px;border-radius:14px; }
     .nav-groups { gap:4px;padding-bottom:7px; }
     .nav-group { flex:1;justify-content:center;min-width:0;padding:6px 4px;font-size:12px; }
@@ -128,7 +129,8 @@
     .card { padding:13px; }
   }
   @media (max-width:380px) {
-    .admin-header-actions { justify-content:flex-start; }
+    .admin-header-actions { justify-content:flex-start;gap:6px; }
+    .admin-header-actions #ver { font-size:10px;text-align:left; }
     .nav-group { font-size:11px;padding-left:3px;padding-right:3px; }
     .tab-group button { flex-basis:calc(50% - 5px); }
   }
