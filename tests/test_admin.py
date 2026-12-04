@@ -281,3 +281,100 @@ def test_site_title_default_and_custom(client):
 def test_site_title_from_env(client, monkeypatch):
     monkeypatch.setattr(main.settings, "site_title", "环境变量标题")
     assert client.get("/api/site").json()["title"] == "环境变量标题"
+
+
+def test_home_access_code_gate_unlock_change_and_disable(client, monkeypatch, tmp_path):
+    from app.site_access import COOKIE_NAME
+
+    monkeypatch.setattr(main.settings, "local_dir", str(tmp_path))
+
+    # The admin console remains available while the public workspace is locked.
+    saved = client.put(
+        "/api/admin/site/access",
+        headers=H,
+        json={"enabled": True, "access_code": "2468"},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json() == {"enabled": True, "has_code": True}
+    assert client.get("/admin/").status_code == 200
+
+    locked = client.get("/")
+    assert locked.status_code == 200
+    assert "请输入访问码" in locked.text
+    assert client.get("/tools.html").text == locked.text
+    assert client.get("/index.html").text == locked.text
+    assert client.get("/api/health").status_code == 401
+    assert client.get("/api/site").status_code == 401
+
+    wrong = client.post("/api/access/unlock", json={"code": "0000"})
+    assert wrong.status_code == 401
+    assert "访问码不正确" in wrong.json()["detail"]
+
+    unlocked = client.post("/api/access/unlock", json={"code": "2468"})
+    assert unlocked.status_code == 200, unlocked.text
+    assert COOKIE_NAME in unlocked.headers.get("set-cookie", "")
+    assert client.get("/").status_code == 200
+    assert 'id="modeFault"' in client.get("/").text
+    assert client.get("/tools.html").status_code == 200
+    assert client.get("/api/health").status_code == 200
+
+    # Saving the normal site title must not erase the access-code settings.
+    title = client.put(
+        "/api/admin/site",
+        headers=H,
+        json={"title": "测试查询首页", "subtitle": "内部使用"},
+    )
+    assert title.status_code == 200
+    assert client.get("/api/admin/site/access", headers=H).json() == {
+        "enabled": True,
+        "has_code": True,
+    }
+
+    # Changing the code rotates the signing secret, so old browser sessions no longer work.
+    changed = client.put(
+        "/api/admin/site/access",
+        headers=H,
+        json={"enabled": True, "access_code": "97531"},
+    )
+    assert changed.status_code == 200
+    assert "请输入访问码" in client.get("/").text
+    assert client.post("/api/access/unlock", json={"code": "2468"}).status_code == 401
+    assert client.post("/api/access/unlock", json={"code": "97531"}).status_code == 200
+    assert 'id="modeFault"' in client.get("/").text
+
+    disabled = client.put(
+        "/api/admin/site/access",
+        headers=H,
+        json={"enabled": False},
+    )
+    assert disabled.status_code == 200
+    assert disabled.json() == {"enabled": False, "has_code": True}
+    assert 'id="modeFault"' in client.get("/").text
+
+
+def test_home_access_code_requires_code_before_enabling(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(main.settings, "local_dir", str(tmp_path))
+    result = client.put(
+        "/api/admin/site/access",
+        headers=H,
+        json={"enabled": True},
+    )
+    assert result.status_code == 400
+    assert "请先设置访问码" in result.json()["detail"]
+    assert client.get("/").status_code == 200
+    assert 'id="modeFault"' in client.get("/").text
+
+
+def test_admin_access_settings_requires_settings_permission(client):
+    from app.accounts import Accounts
+
+    # An account without settings permission cannot change the public access gate.
+    acct, token = main.accounts.add("只读设备管理员", ["equipment"], {"管理员"})
+    response = client.put(
+        "/api/admin/site/access",
+        headers={"Authorization": "Bearer " + token},
+        json={"enabled": True, "access_code": "1234"},
+    )
+    assert response.status_code == 403
+    main.accounts.delete(acct["id"])
+
