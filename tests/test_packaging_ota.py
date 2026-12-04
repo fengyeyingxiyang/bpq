@@ -220,6 +220,16 @@ def test_previous_build_selection_ignores_failed_other_branch_and_other_workflow
     assert previous["run_number"] == 1
 
 
+def test_version_tag_build_uses_default_branch_for_ota_baseline():
+    workflow = (
+        Path(__file__).resolve().parents[1] / ".github" / "workflows" / "build-release.yml"
+    ).read_text(encoding="utf-8")
+    assert (
+        "OTA_BASELINE_BRANCH: \u0024{{ startsWith(github.ref, 'refs/tags/v') "
+        "&& 'codex/menu-ota-v101' || github.head_ref || github.ref_name }}"
+    ) in workflow
+
+
 def test_previous_run_artifact_prefers_dedicated_baseline_and_skips_expired():
     downloader = _load_previous_release_downloader()
     artifacts = [

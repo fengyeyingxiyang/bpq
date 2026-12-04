@@ -91,7 +91,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CURRENT_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
-          OTA_BASELINE_BRANCH: ${{ github.head_ref || github.ref_name }}
+          # For a version tag, find the most recent successful build from the default release branch.
+          # A tag name is not a branch, so using github.ref_name here would miss the current OTA baseline.
+          OTA_BASELINE_BRANCH: ${{ startsWith(github.ref, 'refs/tags/v') && 'codex/menu-ota-v101' || github.head_ref || github.ref_name }}
         run: python packaging/download_previous_release.py ${{ matrix.name }}
       - name: Build incremental OTA package
         run: python packaging/make_ota.py ${{ matrix.name }}
