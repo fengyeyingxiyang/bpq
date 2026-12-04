@@ -296,6 +296,9 @@ def test_home_access_code_gate_unlock_change_and_disable(client, monkeypatch, tm
     )
     assert saved.status_code == 200, saved.text
     assert saved.json() == {"enabled": True, "has_code": True}
+    stored = (tmp_path / "site.json").read_text(encoding="utf-8")
+    assert "2468" not in stored
+    assert len(__import__("json").loads(stored)["access"]["hash"]) == 64
     assert client.get("/admin/").status_code == 200
 
     locked = client.get("/")
