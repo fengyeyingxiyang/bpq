@@ -91,19 +91,19 @@
   .admin-navigation { background:#fff;border:1px solid #e1e8f2;border-radius:17px;padding:12px 14px 13px;margin-bottom:14px;box-shadow:0 8px 28px rgba(31,57,91,.05); }
   /* Desktop navigation: strong category selector, lighter page-level tabs. */
   .nav-groups { display:flex;align-items:center;gap:9px;padding:7px;background:#f1f5fb;border:1px solid #e7edf6;border-radius:13px; }
-  .nav-groups::before { content:"管理模块";flex:0 0 82px;padding-left:7px;color:#8090a8;font-size:12px;font-weight:750;letter-spacing:.5px; }
+  .nav-groups::before { content:"管理模块";flex:0 0 82px;display:flex;align-items:center;justify-content:center;min-height:30px;padding:4px 6px;background:#e8eef8;border:1px solid #d8e2f1;border-radius:7px;color:#456487;font-size:12px;font-weight:800;letter-spacing:.4px;box-shadow:inset 3px 0 0 #7895bf; }
   .nav-group { flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-width:0;min-height:46px;border:1px solid transparent;background:transparent;color:#52657e;padding:9px 16px;border-radius:10px;font-size:15px;font-weight:700;line-height:1.15;white-space:nowrap;transition:background .15s,border-color .15s,color .15s; }
   .nav-group span { display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;margin:0;border-radius:7px;background:#e4ebf5;color:#687d99;font-size:11px;font-weight:800;letter-spacing:.2px;line-height:1; }
   .nav-group:hover:not(.on) { background:#fff;border-color:#e1e8f2;color:#155eef; }
   .nav-group.on { background:#155eef;color:#fff;border-color:#155eef;box-shadow:0 4px 11px rgba(21,94,239,.18); }
   .nav-group.on span { background:rgba(255,255,255,.18);color:#fff; }
   .tabs { display:grid;grid-template-columns:82px minmax(0,1fr);align-items:center;gap:0;margin-top:12px;padding:0 7px; }
-  .tabs::before { content:"功能菜单";color:#8090a8;font-size:12px;font-weight:750;letter-spacing:.5px; }
-  .tab-group { display:none;align-items:center;gap:24px;flex-wrap:wrap;border-bottom:1px solid #e8edf4; }
+  .tabs::before { content:"功能菜单";display:flex;align-items:center;justify-content:center;min-height:30px;padding:4px 6px;background:#e8f4f1;border:1px solid #d5e9e3;border-radius:7px;color:#39766d;font-size:12px;font-weight:800;letter-spacing:.4px;box-shadow:inset 3px 0 0 #73aa9d; }
+  .tab-group { display:none;align-items:center;gap:28px;flex-wrap:wrap;border-bottom:1px solid #e8edf4; }
   .tab-group.active { display:flex; }
-  .tab-group button { flex:0 0 auto;min-width:0;text-align:center;border:0;border-bottom:3px solid transparent;background:transparent;border-radius:0;padding:10px 5px 9px;color:#718096;font-size:14px;font-weight:600;line-height:1.2;min-height:42px; }
+  .tab-group button { flex:0 0 auto;min-width:0;text-align:center;border:0;border-bottom:3px solid transparent;background:transparent;border-radius:0;padding:11px 7px 10px;color:#64758d;font-size:16px;font-weight:650;line-height:1.25;min-height:48px; }
   .tab-group button:hover { background:#f5f8fd;color:#155eef;border-bottom-color:#c8d9fa;border-radius:7px 7px 0 0; }
-  .tab-group button.on { background:transparent;color:#155eef;border:0;border-bottom:3px solid #155eef;border-radius:0;box-shadow:none;font-weight:750; }
+  .tab-group button.on { background:transparent;color:#155eef;border:0;border-bottom:3px solid #155eef;border-radius:0;box-shadow:none;font-weight:800; }
   #stats { padding:7px 2px 0;color:#6e7f95; }
   .card { border-radius:15px;padding:17px;margin-top:13px;box-shadow:0 4px 18px rgba(31,57,91,.04); }
   .card h2 { color:#213b5e;font-size:16px; }
