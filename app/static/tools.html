@@ -21,33 +21,47 @@
   h1 { font-size:20px; margin:18px 0 2px; } h2 { font-size:16px; margin:0 0 8px; }
   .sub, .tag {color: #627086; color: var(--muted); font-size:13px; }
   .tabs { display:flex; gap:6px; flex-wrap:wrap; margin:12px 0; }
-  .tool-home { margin:18px 0 16px; padding:18px; border:1px solid #dfe8f4; border-radius:18px; background:linear-gradient(135deg,#fff 0%,#f3f7ff 100%); box-shadow:0 8px 26px rgba(31,57,91,.06); }
-  .tool-home-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+  .tool-home { margin:16px 0 12px; padding:16px; border:1px solid #dfe8f4; border-radius:16px; background:#fff; background:linear-gradient(135deg,#fff 0%,#f3f7ff 100%); box-shadow:0 6px 20px rgba(31,57,91,.055); }
+  .tool-home-head { display:block; margin-bottom:12px; }
   .tool-home-head h2 { margin:3px 0 2px; font-size:19px; color:#1b3558; }
   .tool-home-head p { margin:0; color:#718096; font-size:13px; }
   .eyebrow { color:#52709a; font-size:10px; font-weight:800; letter-spacing:1.5px; }
-  .tool-home-mark { width:44px; height:44px; flex:0 0 44px; display:flex; align-items:center; justify-content:center; border-radius:14px; color:#155eef; background:#e5efff; font-size:24px; }
-  .tool-entry-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
-  .tool-entry { min-width:0; min-height:112px; display:flex; align-items:flex-start; gap:10px; padding:13px; border:1px solid #e1e9f4; border-radius:13px; background:rgba(255,255,255,.9); color:#253b59; text-decoration:none; transition:border-color .15s,transform .15s,box-shadow .15s; }
-  .tool-entry:hover { border-color:#9bbcf7; transform:translateY(-2px); box-shadow:0 7px 18px rgba(21,94,239,.08); text-decoration:none; }
-  .entry-icon { width:34px; height:34px; flex:0 0 34px; display:flex; align-items:center; justify-content:center; border-radius:10px; background:#edf3ff; color:#155eef; font-size:19px; }
-  .entry-copy { flex:1; min-width:0; }
-  .entry-copy b { display:block; font-size:15px; line-height:1.5; }
+  .tool-home-mark { display:none; }
+  .tool-entry-list { display:block; margin:10px -1% 0; font-size:0; }
+  .tool-entry { display:inline-block; vertical-align:top; width:31.2%; min-height:104px; margin:0 1% 8px; padding:12px; border:1px solid #e1e9f4; border-radius:12px; background:#fff; color:#253b59; text-decoration:none; font-size:15px; }
+  .tool-entry:hover { border-color:#9bbcf7; background:#f8faff; text-decoration:none; }
+  .entry-icon { display:inline-block; vertical-align:top; width:32px; height:32px; margin-right:7px; border-radius:9px; background:#edf3ff; color:#155eef; text-align:center; line-height:32px; font-size:18px; }
+  .entry-copy { display:inline-block; vertical-align:top; width:calc(100% - 46px); }
+  .entry-copy b { display:block; font-size:15px; line-height:1.45; }
   .entry-copy small { display:block; margin-top:5px; color:#7b8ba2; font-size:12px; line-height:1.5; }
-  .entry-arrow { color:#8ba0bc; font-size:22px; line-height:1; }
-  .tool-section-title { display:flex; align-items:baseline; gap:10px; margin:18px 2px 8px; color:#213b5e; font-size:15px; font-weight:750; }
-  .tool-section-title small { color:#8493a8; font-size:12px; font-weight:400; }
-  @media (max-width:620px) { .tool-entry-grid { grid-template-columns:1fr; gap:8px; } .tool-entry { min-height:76px; align-items:center; } .tool-home { padding:14px; } }
+  .entry-arrow { display:none; }
+  .tool-section-title { display:block; margin:16px 2px 7px; color:#213b5e; font-size:15px; font-weight:750; }
+  .tool-section-title small { margin-left:8px; color:#8493a8; font-size:12px; font-weight:400; }
+  @supports (display:flex) {
+    .tool-home-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .tool-home-mark { display:flex; align-items:center; justify-content:center; width:42px; height:42px; flex:0 0 42px; border-radius:13px; color:#155eef; background:#e5efff; font-size:23px; }
+    .tool-entry-list { display:flex; flex-wrap:wrap; gap:10px; margin:10px 0 0; }
+    .tool-entry { display:flex; align-items:flex-start; gap:9px; flex:1 1 calc(33.333% - 10px); width:auto; min-width:0; min-height:104px; margin:0; }
+    .entry-icon { display:flex; align-items:center; justify-content:center; flex:0 0 32px; margin:0; line-height:1; }
+    .entry-copy { display:block; flex:1; min-width:0; width:auto; }
+    .entry-arrow { display:block; color:#8ba0bc; font-size:21px; line-height:1; }
+    .tool-section-title { display:flex; align-items:baseline; gap:10px; }
+    .tool-section-title small { margin-left:0; }
+  }
+  @media (max-width:620px) {
+    .tool-entry { width:98%; min-height:0; }
+    .tool-home { padding:13px; }
+    @supports (display:flex) { .tool-entry { flex:1 1 100%; width:auto; } }
+  }
   @media (prefers-color-scheme:dark) {
-    .tool-home { background:linear-gradient(135deg,#182331,#17243a); border-color:#304158; }
+    .tool-home { background:#182331; border-color:#304158; }
     .tool-home-head h2,.tool-section-title { color:#e2ebf8; }
     .tool-home-head p,.entry-copy small,.tool-section-title small { color:#9aabc2; }
     .tool-entry { background:#1c2938; border-color:#35465c; color:#e6edf7; }
-    .tool-entry:hover { border-color:#6d9ee8; }
+    .tool-entry:hover { border-color:#6d9ee8; background:#202f42; }
     .entry-icon,.tool-home-mark { background:#263b59; color:#8bb8ff; }
     .entry-arrow { color:#9aabc2; }
   }
-
   .tabs button { flex:1; min-width:70px; padding:9px 4px;border: 1px solid #dde3ec; border: 1px solid var(--line);background: #ffffff; background: var(--card);color: #1b2430; color: var(--text); border-radius:10px; font-size:14px; }
   .tabs button.on {background: #0b5cab; background: var(--brand);color: #ffffff; color: var(--brand-ink);border-color: #0b5cab; border-color: var(--brand); }
   .card {background: #ffffff; background: var(--card);border: 1px solid #dde3ec; border: 1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
@@ -107,19 +121,35 @@
 <body>
 <main>
   <h1>现场工具箱</h1>
-  <div class="sub">结果是估算和起步参考，最终以设备铭牌、变频器手册和电气规范为准。可离线使用。 <a href="/">← 回到变频器故障查询</a></div>
-  <section class="tool-home" aria-label="现场工具箱功能入口">
+  <div class="sub">现场资料、现象排查、改造方案与常用电气计算。 <a href="/">← 返回故障查询首页</a></div>
+  <section class="tool-home" aria-label="现场功能">
     <div class="tool-home-head">
-      <div><div class="eyebrow">FIELD SERVICE WORKSPACE</div><h2>现场作业入口</h2><p>把常用资料、故障分析和改造辅助集中在一个地方</p></div>
+      <div>
+        <div class="eyebrow">FIELD SERVICE WORKSPACE</div>
+        <h2>现场功能</h2>
+        <p>常用资料与现场作业入口，直接进入所需功能</p>
+      </div>
       <span class="tool-home-mark" aria-hidden="true">⚙</span>
     </div>
-    <div class="tool-entry-grid">
-      <a class="tool-entry" href="/?m=drive&amp;from=tools"><span class="entry-icon">▤</span><span class="entry-copy"><b>现场资料</b><small>按设备型号检索故障诊断、维修经验与案例</small></span><span class="entry-arrow">›</span></a>
-      <a class="tool-entry" href="/?m=flow&amp;from=tools"><span class="entry-icon">⌁</span><span class="entry-copy"><b>现象排查</b><small>没有故障代码时，按现场症状逐步定位问题</small></span><span class="entry-arrow">›</span></a>
-      <a class="tool-entry" href="/?m=plan&amp;from=tools"><span class="entry-icon">⚡</span><span class="entry-copy"><b>改造方案</b><small>输入设备与控制需求，生成改造实施参考</small></span><span class="entry-arrow">›</span></a>
+    <div class="tool-entry-list">
+      <a class="tool-entry" href="/?m=drive&amp;from=tools">
+        <span class="entry-icon" aria-hidden="true">▤</span>
+        <span class="entry-copy"><b>现场资料</b><small>查询厂家资料、故障诊断和维修案例</small></span>
+        <span class="entry-arrow" aria-hidden="true">›</span>
+      </a>
+      <a class="tool-entry" href="/?m=flow&amp;from=tools">
+        <span class="entry-icon" aria-hidden="true">⑂</span>
+        <span class="entry-copy"><b>现象排查</b><small>没有故障代码时，按现场症状逐步定位问题</small></span>
+        <span class="entry-arrow" aria-hidden="true">›</span>
+      </a>
+      <a class="tool-entry" href="/?m=plan&amp;from=tools">
+        <span class="entry-icon" aria-hidden="true">⌁</span>
+        <span class="entry-copy"><b>改造方案</b><small>根据改造需求生成实施参考与检查清单</small></span>
+        <span class="entry-arrow" aria-hidden="true">›</span>
+      </a>
     </div>
   </section>
-  <div class="tool-section-title"><span>现场计算工具</span><small>常用电气计算与调试辅助</small></div>
+  <div class="tool-section-title"><span>常用计算工具</span><small>电气选型、信号换算与控制调试</small></div>
   <div class="tabs" id="tabs">
     <button data-t="sel" class="on">选型计算</button><button data-t="brk">制动电阻</button><button data-t="sig">4-20mA</button><button data-t="pid">PID整定</button>
   </div>
