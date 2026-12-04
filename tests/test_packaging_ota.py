@@ -220,6 +220,17 @@ def test_previous_build_selection_ignores_failed_other_branch_and_other_workflow
     assert previous["run_number"] == 1
 
 
+def test_explicit_release_commit_creates_and_uploads_a_stable_release():
+    workflow = (
+        Path(__file__).resolve().parents[1] / ".github" / "workflows" / "build-release.yml"
+    ).read_text(encoding="utf-8")
+    assert "contains(github.event.head_commit.message, '[publish-release]')" in workflow
+    assert "outputs:\n      tag_name: ${{ steps.resolve_tag.outputs.tag_name }}" in workflow
+    assert "tag_name: ${{ needs.release.outputs.tag_name }}" in workflow
+    assert "needs.release.outputs.tag_name != ''" in workflow
+    assert "needs.release.outputs.tag_name == ''" in workflow
+
+
 def test_version_tag_build_uses_default_branch_for_ota_baseline():
     workflow = (
         Path(__file__).resolve().parents[1] / ".github" / "workflows" / "build-release.yml"
