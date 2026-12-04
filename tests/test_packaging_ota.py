@@ -220,6 +220,23 @@ def test_previous_build_selection_ignores_failed_other_branch_and_other_workflow
     assert previous["run_number"] == 1
 
 
+def test_release_tag_resolution_uses_previous_successful_version_and_tag_events():
+    path = Path(__file__).resolve().parents[1] / "packaging" / "resolve_release_tag.py"
+    spec = importlib.util.spec_from_file_location("bpq_resolve_release_tag", path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+
+    assert module.resolve_tag(
+        "refs/heads/codex/menu-ota-v101", "codex/menu-ota-v101", "V1.94"
+    ) == "v1.95"
+    assert module.resolve_tag("refs/tags/v2.07", "v2.07", "V1.94") == "v2.07"
+    with pytest.raises(ValueError, match="Invalid product version"):
+        module.resolve_tag("refs/heads/codex/menu-ota-v101", "codex/menu-ota-v101", "bad")
+    with pytest.raises(ValueError, match="Invalid release tag"):
+        module.resolve_tag("refs/tags/vbad", "vbad", "V1.94")
+
+
 def test_explicit_release_commit_creates_and_uploads_a_stable_release():
     workflow = (
         Path(__file__).resolve().parents[1] / ".github" / "workflows" / "build-release.yml"
