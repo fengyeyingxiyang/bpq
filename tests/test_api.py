@@ -233,7 +233,7 @@ def test_drive_ui_hides_manufacturer_tab_and_external_case_links(client):
     assert 'data-drive-tab="manuals"' not in html
 
     render_start = html.index("function driveRender()")
-    render_end = html.index("$('modeDrive').onclick", render_start)
+    render_end = html.index("function openDriveMode()", render_start)
     drive_renderer = html[render_start:render_end]
     assert "item.source" not in drive_renderer
     assert "item.url" not in drive_renderer
