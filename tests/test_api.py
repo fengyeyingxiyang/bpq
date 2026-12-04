@@ -271,17 +271,27 @@ def test_admin_manual_catalog_uses_chinese_links_and_titles():
         assert not any(marker in item["title"].lower() for marker in title_english_markers), item["title"]
 
 
-def test_main_menu_exposes_field_diagnosis_and_symptom_flows(client):
-    html = client.get("/").text
-    assert 'id="modeDrive"' in html
-    assert 'id="modeFlow"' in html
-    assert 'id="driveForm"' in html
-    assert "/api/drive-research" in html
+def test_field_modules_are_moved_into_the_toolbox(client):
+    home = client.get("/").text
+    toolbox = client.get("/tools.html").text
+    nav = home.split('<section class="portal-nav"', 1)[1].split("</section>", 1)[0]
+
+    assert 'id="modeFault"' in nav
+    assert 'id="modeDraw"' in nav
+    assert 'id="modeDrive"' not in nav
+    assert 'id="modeFlow"' not in nav
+    assert 'id="modePlan"' not in nav
+
+    assert 'href="/?m=drive&amp;from=tools"' in toolbox
+    assert 'href="/?m=flow&amp;from=tools"' in toolbox
+    assert 'href="/?m=plan&amp;from=tools"' in toolbox
+    assert 'id="driveForm"' in home
+    assert "/api/drive-research" in home
 
 
 def test_sw_caches_field_research_api_and_bumps_shell_version(client):
     sw = client.get("/sw.js").text
-    assert 'fa-shell-v3' in sw
+    assert 'fa-shell-v4' in sw
     assert '"/api/drive-research"' in sw
 
 
